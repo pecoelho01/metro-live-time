@@ -24,6 +24,7 @@ Remover as secções opcionais que não tiverem conteúdo relevante.
 | --- | --- |
 | `pnpm test` |  |
 | `pnpm check` |  |
+| `pnpm test:e2e`, se tocar na interface ou em rotas (testes e2e acrescentados ou alterados) |  |
 | Desktop (1280 px) e mobile (320 e 390 px), se tocar na interface |  |
 
 ## Riscos e limitações

@@ -1,0 +1,11 @@
+{
+  "last24Hours": 1,
+  "last7Days": 4,
+  "last30Days": 9,
+  "lines": {
+    "Azul": { "last24Hours": 0, "last7Days": 1, "last30Days": 2 },
+    "Amarela": { "last24Hours": 1, "last7Days": 1, "last30Days": 3 },
+    "Verde": { "last24Hours": 0, "last7Days": 0, "last30Days": 1 },
+    "Vermelha": { "last24Hours": 0, "last7Days": 2, "last30Days": 3 }
+  }
+}

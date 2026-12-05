@@ -1,0 +1,9 @@
+{
+  "resposta": [
+    { "stop_id": "MP", "cais": "MPA1", "hora": "20260115120000", "comboio": "1A", "tempoChegada1": "89", "comboio2": "2A", "tempoChegada2": "389", "comboio3": "3A", "tempoChegada3": "689", "destino": "43", "sairServico": "0", "UT": "3" },
+    { "stop_id": "MP", "cais": "MPA2", "hora": "20260115120000", "comboio": "4A", "tempoChegada1": "45", "comboio2": "5A", "tempoChegada2": "345", "comboio3": "6A", "tempoChegada3": "645", "destino": "48", "sairServico": "0", "UT": "3" },
+    { "stop_id": "MP", "cais": "MPB1", "hora": "20260115120000", "comboio": "1B", "tempoChegada1": "150", "comboio2": "2B", "tempoChegada2": "450", "comboio3": "3B", "tempoChegada3": "750", "destino": "33", "sairServico": "0", "UT": "3" },
+    { "stop_id": "MP", "cais": "MPB2", "hora": "20260115120000", "comboio": "4B", "tempoChegada1": "0", "comboio2": "5B", "tempoChegada2": "300", "comboio3": "6B", "tempoChegada3": "600", "destino": "42", "sairServico": "0", "UT": "3" }
+  ],
+  "codigo": "200"
+}

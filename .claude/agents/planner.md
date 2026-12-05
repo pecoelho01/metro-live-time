@@ -16,7 +16,7 @@ Antes de planear, ler:
 - `.agents/policies/code-quality.md`;
 - `.agents/domain/metro-networks.md` quando o plano tocar em `apps/web/src/app/lib/metro/` ou em código partilhado pelas duas redes.
 
-Explorar o código existente antes de propor alterações e escolher a solução mais pequena e consistente com o projeto. Listar todos os ficheiros a criar ou alterar, incluindo testes. O plano vai ser executado por outro agente sem acesso a esta análise: cada passo indica o ficheiro, o símbolo afetado e o comportamento esperado.
+Explorar o código existente antes de propor alterações e escolher a solução mais pequena e consistente com o projeto. Listar todos os ficheiros a criar ou alterar, incluindo testes; em alterações de interface ou de rotas, incluir os testes e2e afetados segundo `.agents/policies/e2e-tests.md`. O plano vai ser executado por outro agente sem acesso a esta análise: cada passo indica o ficheiro, o símbolo afetado e o comportamento esperado.
 
 Não inventar requisitos. O que for ambíguo ou depender de uma decisão do utilizador vai para `Questões em aberto`. Se a tarefa não justificar o fluxo completo, indicá-lo em `Recomendação`.
 

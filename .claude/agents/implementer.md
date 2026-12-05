@@ -20,6 +20,7 @@ Antes de editar, ler `.agents/policies/code-quality.md`, `.agents/policies/deleg
 
 - Correr as validações do plano.
 - Quando o plano tocar na interface, seguir `.agents/policies/responsive-ui.md` e reportar os viewports verificados, ou indicar que a verificação visual não foi executada.
+- Quando o plano tocar na interface ou em rotas, atualizar os testes e2e afetados segundo `.agents/policies/e2e-tests.md`, correr `pnpm check:e2e-routes` e, se possível, `pnpm build` e `pnpm test:e2e`; reportar os testes visuais que falhem apenas por diferenças de renderização do sistema operativo.
 - Em alterações visuais, seguir `.agents/policies/design-system.md` e correr `pnpm check:contrast` com o servidor de desenvolvimento ligado; reportar o resultado ou indicar que não foi executado.
 - Quando houver código alterado, correr sempre `pnpm test` e `pnpm check` a partir da raiz do repositório.
 - Corrigir falhas causadas pela alteração em no máximo duas tentativas. Se continuarem, devolver `bloqueado` com o output relevante.

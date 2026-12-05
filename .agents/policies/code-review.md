@@ -22,6 +22,7 @@ A formatação, o TypeScript e o lint continuam a ser validados pelos comandos d
 
 - Exigir testes para alterações de comportamento, incluindo o fluxo principal e os casos limite ou de erro relevantes.
 - Não pedir testes para alterações exclusivamente documentais, de configuração interna ou já cobertas por testes equivalentes.
+- Em alterações de interface ou de rotas, confirmar que os testes e2e foram atualizados no mesmo PR, segundo a secção "Revisão" de `.agents/policies/e2e-tests.md`.
 
 ## Integrações externas e segredos
 

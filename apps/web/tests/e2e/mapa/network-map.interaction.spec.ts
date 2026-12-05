@@ -1,0 +1,89 @@
+import { expect, test } from "../fixtures/test";
+import {
+  clickYellowTrain,
+  mapTrains,
+  openTrainDetailsWithKeyboard,
+  stationDetails,
+  stationHitArea,
+  trainDetails,
+} from "../helpers/map";
+
+// Limite de segurança para descer o zoom até ao mínimo, que depende do tamanho do ecrã.
+const MAXIMUM_ZOOM_OUT_CLICKS = 10;
+
+test.describe("mapa da rede", () => {
+  test("filtra os comboios por linha", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+    const filters = page.locator(".network-map__filters");
+    await expect(mapTrains(page)).toHaveCount(12);
+
+    await filters.getByRole("button", { name: "Azul" }).click();
+
+    await expect(filters.getByRole("button", { name: "Azul" })).toHaveAttribute("aria-pressed", "true");
+    await expect(filters.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "false");
+    await expect(mapTrains(page)).toHaveCount(6);
+  });
+
+  test("aumenta o zoom, volta a enquadrar a rede e respeita o zoom mínimo", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+    const mapDiagram = page.locator(".network-map__svg");
+    await expect(mapDiagram).toBeVisible();
+    const initialWidth = (await mapDiagram.boundingBox())?.width ?? 0;
+
+    await page.getByRole("button", { name: "Aumentar zoom" }).click();
+    await expect.poll(async () => (await mapDiagram.boundingBox())?.width ?? 0).toBeGreaterThan(initialWidth);
+
+    await page.getByRole("button", { name: "Centrar a rede" }).click();
+    await expect.poll(async () => Math.round((await mapDiagram.boundingBox())?.width ?? 0))
+      .toBe(Math.round(initialWidth));
+
+    const zoomOutButton = page.getByRole("button", { name: "Diminuir zoom" });
+    for (let click = 0; click < MAXIMUM_ZOOM_OUT_CLICKS && await zoomOutButton.isEnabled(); click += 1) {
+      await zoomOutButton.click();
+    }
+    await expect(zoomOutButton).toBeDisabled();
+  });
+
+  test("mostra e fecha os detalhes de um comboio", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+
+    await clickYellowTrain(page);
+    await expect(trainDetails(page)).toContainText("Amarela");
+    await expect(trainDetails(page)).toContainText("Odivelas");
+
+    await page.getByRole("button", { name: "Fechar detalhes" }).click();
+    await expect(trainDetails(page)).toBeHidden();
+  });
+
+  test("abre os detalhes de um comboio com o teclado", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+
+    await openTrainDetailsWithKeyboard(page);
+
+    await expect(trainDetails(page)).toContainText("Odivelas");
+  });
+
+  test("tocar numa estação abre a folha da estação e daí os tempos de espera", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+
+    await stationHitArea(page, "Alameda").click();
+    const alamedaDetails = stationDetails(page, "Alameda");
+    await expect(alamedaDetails.getByRole("list", { name: "Linhas" })).toContainText("Verde");
+    await expect(alamedaDetails.getByRole("list", { name: "Linhas" })).toContainText("Vermelha");
+
+    await alamedaDetails.getByRole("link", { name: "Ver tempos de espera" }).click();
+    await expect(page).toHaveURL(/\/lisboa\/estacoes\/alameda$/);
+  });
+
+  test("abre a folha de uma estação com o teclado e mostra só uma folha de cada vez", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+    await openTrainDetailsWithKeyboard(page);
+    await expect(trainDetails(page)).toBeVisible();
+
+    await page.getByRole("button", { name: "Estação Alameda" }).focus();
+    await page.keyboard.press("Enter");
+
+    await expect(stationDetails(page, "Alameda")).toBeVisible();
+    await expect(trainDetails(page)).toBeHidden();
+  });
+});

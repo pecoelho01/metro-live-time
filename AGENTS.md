@@ -26,6 +26,7 @@ Ler a política aplicável antes de executar a tarefa:
 - Implementação e qualidade do código: `.agents/policies/code-quality.md`
 - Interface responsiva (desktop e mobile, viewports e breakpoints): `.agents/policies/responsive-ui.md`
 - Design e contraste (superfícies de vidro, tokens, cor do texto, `pnpm check:contrast`): `.agents/policies/design-system.md`
+- Testes e2e (manter os testes Playwright atualizados com cada alteração de interface ou rota): `.agents/policies/e2e-tests.md`
 - Code review: `.agents/policies/code-review.md`
 - Delegação em agentes e routing de reviewers: `.agents/policies/delegation.md`
 - Branches, worktrees e commits: `.agents/policies/git-workflow.md`

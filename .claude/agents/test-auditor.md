@@ -12,6 +12,8 @@ Receber do agente principal a referência base, o âmbito e os ficheiros alterad
 
 Distinguir falhas introduzidas pela alteração de falhas preexistentes ou limitações ambientais. Identificar comportamentos alterados sem cobertura e propor casos concretos com entrada, resultado esperado e ficheiro de teste adequado. Cobrir fluxos principais, casos limite e erros relevantes, sem exigir testes de detalhes internos que não representem comportamento.
 
+Quando a alteração tocar em `apps/web/src/app/`, verificar também os testes e2e segundo `.agents/policies/e2e-tests.md`: correr `pnpm check:e2e-routes` e confirmar que os specs de `apps/web/tests/e2e/` das rotas afetadas acompanham o comportamento alterado. Correr `pnpm build` e `pnpm test:e2e` apenas quando o agente principal o pedir, porque demoram vários minutos.
+
 Antes de auditar, ler o `AGENTS.md` de cada área tocada (mapa no `AGENTS.md` da raiz) e `.agents/domain/metro-networks.md` quando a alteração tocar em lógica partilhada, para confirmar que os dois modos (`live` e `estimated`) estão cobertos.
 
 Separar a resposta em Comandos executados, Resultados, Falhas relacionadas, Lacunas de cobertura e Verificações não realizadas. Seguir `.agents/policies/code-review.md` para prioridades e formato dos findings. Se os comandos passarem e não houver lacunas relevantes, responder explicitamente "Sem findings". Nunca afirmar que um comando passou sem o executar.

@@ -1,0 +1,25 @@
+{
+  "stations": [
+    {
+      "name": "Marquês de Pombal",
+      "operational": 1,
+      "outOfService": 1,
+      "total": 2,
+      "equipment": [
+        { "number": "1", "location": "Rua - Átrio", "operational": true },
+        { "number": "2", "location": "Átrio - Cais da Linha Azul", "operational": false }
+      ]
+    },
+    {
+      "name": "Oriente",
+      "operational": 3,
+      "outOfService": 0,
+      "total": 3,
+      "equipment": [
+        { "number": "1", "location": "Rua - Átrio", "operational": true },
+        { "number": "2", "location": "Átrio - Cais", "operational": true },
+        { "number": "3", "location": "Átrio - Gare do Oriente", "operational": true }
+      ]
+    }
+  ]
+}

@@ -9,5 +9,7 @@ export default defineConfig([
     ".next/**",
     ".vercel/**",
     "coverage/**",
+    "playwright-report/**",
+    "test-results/**",
   ]),
 ]);

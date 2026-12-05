@@ -20,9 +20,13 @@
     "test:web": "pnpm --filter @metrolivetime/web run test",
     "test:coverage": "pnpm --filter @metrolivetime/web run test:coverage",
     "test:watch": "pnpm --filter @metrolivetime/web run test:watch",
+    "test:e2e": "pnpm --filter @metrolivetime/web run test:e2e",
+    "test:e2e:update": "pnpm --filter @metrolivetime/web run test:e2e:update",
     "test:worktree-cleanup": "node --test scripts/worktree-cleanup.test.mjs",
+    "test:e2e-scripts": "node --test scripts/check-e2e-routes.test.mjs scripts/summarize-e2e-perf.test.mjs",
     "test:contrast": "node --test scripts/contrast.test.mjs scripts/check-contrast-options.test.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
+    "check:e2e-routes": "node scripts/check-e2e-routes.mjs",
     "worktrees:audit": "node scripts/worktree-cleanup.mjs",
     "worktrees:audit:install": "node scripts/install-worktree-audit.mjs"
   },
