@@ -452,6 +452,16 @@
       padding-bottom: calc(90px + env(safe-area-inset-bottom));
     }
 
+    /*
+     * No Safari do iOS, os elementos fixos são cortados no topo da barra flutuante e
+     * por trás dela só se vê a grelha. Os brilhos desvanecem antes desse limite para
+     * a passagem ser gradual em vez de um corte seco.
+     */
+    body::before {
+      -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 160px), transparent);
+      mask-image: linear-gradient(to bottom, #000 calc(100% - 160px), transparent);
+    }
+
     .mobile-app-header {
       border-radius: var(--glass-radius-bar);
     }
