@@ -4,18 +4,18 @@ import type { Route } from "next";
 import Image from "next/image";
 import { useCallback, useLayoutEffect, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/app/ui/ThemeToggle";
 import { NetworkSwitchLink } from "@/app/(metro)/[network]/ui/NetworkSwitchLink";
 import { SettingsLink } from "@/app/(metro)/[network]/ui/SettingsLink";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
 const navigation = [
-  { segment: "", label: "Início", icon: "home", prefetch: undefined },
-  { segment: "viagem", label: "Viagem", icon: "journey", prefetch: false },
-  { segment: "linhas", label: "Linhas", icon: "lines", prefetch: undefined },
-  { segment: "mapa", label: "Mapa", icon: "map", prefetch: false },
-  { segment: "sobre", label: "Sobre", icon: "about", prefetch: undefined },
+  { segment: "", label: "Início", icon: "home" },
+  { segment: "viagem", label: "Viagem", icon: "journey" },
+  { segment: "linhas", label: "Linhas", icon: "lines" },
+  { segment: "mapa", label: "Mapa", icon: "map" },
+  { segment: "sobre", label: "Sobre", icon: "about" },
 ] as const;
 
 type NavigationIconName = (typeof navigation)[number]["icon"];
@@ -91,15 +91,17 @@ function NavigationLinkStatus({ href, onPendingChange }: { href: string; onPendi
   return null;
 }
 
+/** Um link que deixa de estar pendente só limpa o estado se ainda for ele o item pendente. */
+function nextPendingHref(currentHref: string | null, href: string, pending: boolean) {
+  if (pending) return href;
+  return currentHref === href ? null : currentHref;
+}
+
 export function MainNavigation({ network }: { network: NetworkConfig }) {
   const pathname = usePathname() || "";
-  const router = useRouter();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const handlePendingChange = useCallback<PendingChangeHandler>((href, pending) => {
-    setPendingHref((currentHref) => {
-      if (pending) return href;
-      return currentHref === href ? null : currentHref;
-    });
+    setPendingHref((currentHref) => nextPendingHref(currentHref, href, pending));
   }, []);
 
   return (
@@ -129,18 +131,12 @@ export function MainNavigation({ network }: { network: NetworkConfig }) {
             : pathname === href || pathname.startsWith(`${href}/estacoes/`);
           // Durante uma navegação pendente, só o item tocado fica destacado; aria-current segue a página real.
           const highlighted = pendingHref ? pendingHref === href : isCurrentPage;
-          // Viagem e Mapa não fazem prefetch automático, para não descarregar o Leaflet em todas
-          // as páginas. O prefetch por intenção dá ao router o loading.tsx antes do toque.
-          const prefetchOnIntent = item.prefetch === false ? () => router.prefetch(href as Route) : undefined;
 
           return (
             <Link
               key={item.segment || "home"}
               className={`menu-item${highlighted ? " active" : ""}`}
               href={href as Route}
-              prefetch={item.prefetch}
-              onPointerEnter={prefetchOnIntent}
-              onTouchStart={prefetchOnIntent}
               aria-label={item.label}
               aria-current={isCurrentPage ? "page" : undefined}
               title={item.label}

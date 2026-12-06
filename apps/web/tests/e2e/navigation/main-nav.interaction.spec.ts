@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Response } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 
 const NAVIGATION_TARGETS = [
@@ -9,11 +9,12 @@ const NAVIGATION_TARGETS = [
   { label: "Início", path: "/lisboa", heading: "Próximos metros" },
 ];
 
-// Viagem e Mapa só fazem prefetch quando o utilizador mostra intenção (rato por cima ou toque), #110.
-const PREFETCH_ON_INTENT_TARGETS = [
+// Viagem e Mapa eram as secções sem prefetch, onde o toque esperava pelo servidor (#110).
+const SLOW_START_TARGETS = [
   { label: "Viagem", segment: "viagem", heading: "Pesquisa a tua viagem" },
   { label: "Mapa", segment: "mapa", heading: "Mapa em tempo real" },
 ];
+const PREFETCHED_SEGMENTS = ["viagem", "linhas", "mapa", "sobre"];
 const ROUTE_TREE_PREFETCH = "/_tree";
 
 function mainMenu(page: Page) {
@@ -33,9 +34,15 @@ function isRscRequestFor(url: string, path: string) {
   return pathname === path && searchParams.has("_rsc");
 }
 
+function isRouteTreeResponseFor(response: Response, path: string) {
+  const isRouteTree = response.request().headers()["next-router-segment-prefetch"] === ROUTE_TREE_PREFETCH;
+  return isRouteTree && isRscRequestFor(response.url(), path);
+}
+
 /**
  * Retém as respostas RSC de uma rota até `release()`, para simular um servidor lento sem depender de tempos.
  * Com `letRouteTreeThrough`, a árvore da rota passa logo: o router fica a conhecer o loading.tsx antes da página.
+ * Tem de ser chamado antes de `page.goto`, porque o prefetch começa quando a barra aparece.
  */
 async function holdRouteResponses(page: Page, path: string, { letRouteTreeThrough }: { letRouteTreeThrough: boolean }) {
   let release = () => {};
@@ -64,12 +71,13 @@ test.describe("navegação principal", () => {
     }
   });
 
-  for (const target of PREFETCH_ON_INTENT_TARGETS) {
+  for (const target of SLOW_START_TARGETS) {
     test(`destaca ${target.label} logo no toque, antes de o servidor responder`, async ({ page }) => {
-      await page.goto("/lisboa");
+      const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: false });
+      // Com respostas retidas a rede nunca fica parada, por isso não se espera por "networkidle".
+      await page.goto("/lisboa", { waitUntil: "load" });
       const activeBackground = await backgroundOf(menuLink(page, "Início"));
       const inactiveBackground = await backgroundOf(menuLink(page, "Sobre"));
-      const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: false });
 
       await menuLink(page, target.label).click();
 
@@ -84,19 +92,16 @@ test.describe("navegação principal", () => {
       await expect(menuLink(page, target.label)).toHaveAttribute("aria-current", "page");
     });
 
-    test(`mostra logo o ecrã de espera ao abrir ${target.label} depois do prefetch por intenção`, async ({ page }) => {
-      await page.goto("/lisboa");
-      const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: true });
-      const routeTreeLoaded = page.waitForResponse((response) => (
-        isRscRequestFor(response.url(), `/lisboa/${target.segment}`)
-        && response.request().headers()["next-router-segment-prefetch"] === ROUTE_TREE_PREFETCH
-      ));
-
-      await menuLink(page, target.label).hover();
+    test(`mostra logo o ecrã de espera quando ${target.label} ainda não chegou`, async ({ page }) => {
+      const path = `/lisboa/${target.segment}`;
+      const releaseResponses = await holdRouteResponses(page, path, { letRouteTreeThrough: true });
+      const routeTreeLoaded = page.waitForResponse((response) => isRouteTreeResponseFor(response, path));
+      await page.goto("/lisboa", { waitUntil: "load" });
       await routeTreeLoaded;
+
       await menuLink(page, target.label).click();
 
-      await expect(page).toHaveURL(new RegExp(`/lisboa/${target.segment}$`));
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(page.getByRole("status").filter({ hasText: "O metro está a chegar" })).toBeVisible();
 
       releaseResponses();
@@ -105,26 +110,16 @@ test.describe("navegação principal", () => {
   }
 
   for (const network of ["lisboa", "porto"]) {
-    test(`Viagem e Mapa só fazem prefetch com intenção (${network})`, async ({ page, hasTouch }) => {
+    test(`faz prefetch de todas as secções ao abrir a página (${network})`, async ({ page }) => {
       const prefetchedPaths = new Set<string>();
       page.on("request", (request) => {
         if (request.headers()["next-router-prefetch"]) prefetchedPaths.add(new URL(request.url()).pathname);
       });
+
       await page.goto(`/${network}`);
 
-      // O prefetch automático descarregaria o Leaflet do mapa em todas as páginas.
-      for (const target of PREFETCH_ON_INTENT_TARGETS) {
-        expect(prefetchedPaths, `prefetch automático de ${target.label}`).not.toContain(`/${network}/${target.segment}`);
-      }
-
-      for (const target of PREFETCH_ON_INTENT_TARGETS) {
-        const path = `/${network}/${target.segment}`;
-        const prefetchRequest = page.waitForRequest((request) => (
-          new URL(request.url()).pathname === path && Boolean(request.headers()["next-router-prefetch"])
-        ));
-        if (hasTouch) await menuLink(page, target.label).dispatchEvent("touchstart");
-        else await menuLink(page, target.label).hover();
-        await prefetchRequest;
+      for (const segment of PREFETCHED_SEGMENTS) {
+        await expect.poll(() => prefetchedPaths.has(`/${network}/${segment}`), `prefetch de /${segment}`).toBe(true);
       }
     });
   }
