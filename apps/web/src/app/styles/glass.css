@@ -114,14 +114,7 @@
         transparent 38vmax
       );
     content: "";
-    /*
-     * Altura da viewport grande (`lvh`) em vez de `inset: 0`: no Safari do iOS, um
-     * elemento fixo com `bottom: 0` acaba acima da barra flutuante e a zona por trás
-     * dela ficava sem brilhos.
-     */
-    height: 100vh;
-    height: 100lvh;
-    inset: 0 0 auto;
+    inset: 0;
     pointer-events: none;
     position: fixed;
     z-index: -1;
