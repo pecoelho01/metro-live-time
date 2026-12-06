@@ -9,8 +9,41 @@ const NAVIGATION_TARGETS = [
   { label: "Início", path: "/lisboa", heading: "Próximos metros" },
 ];
 
+// Viagem e Mapa só fazem prefetch quando o utilizador mostra intenção (rato por cima ou toque), #110.
+const PREFETCH_ON_INTENT_TARGETS = [
+  { label: "Viagem", segment: "viagem", heading: "Pesquisa a tua viagem" },
+  { label: "Mapa", segment: "mapa", heading: "Mapa em tempo real" },
+];
+const ROUTE_TREE_PREFETCH = "/_tree";
+
 function mainMenu(page: Page) {
   return page.getByRole("navigation", { name: "Menu principal" });
+}
+
+function menuLink(page: Page, label: string) {
+  return mainMenu(page).getByRole("link", { name: label, exact: true });
+}
+
+function isRscRequestFor(url: string, path: string) {
+  const { pathname, searchParams } = new URL(url);
+  return pathname === path && searchParams.has("_rsc");
+}
+
+/**
+ * Retém as respostas RSC de uma rota até `release()`, para simular um servidor lento sem depender de tempos.
+ * Com `letRouteTreeThrough`, a árvore da rota passa logo: o router fica a conhecer o loading.tsx antes da página.
+ */
+async function holdRouteResponses(page: Page, path: string, { letRouteTreeThrough }: { letRouteTreeThrough: boolean }) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+
+  await page.route((url) => isRscRequestFor(url.href, path), async (route) => {
+    const isRouteTree = route.request().headers()["next-router-segment-prefetch"] === ROUTE_TREE_PREFETCH;
+    if (!(letRouteTreeThrough && isRouteTree)) await released;
+    await route.continue();
+  });
+
+  return release;
 }
 
 test.describe("navegação principal", () => {
@@ -26,6 +59,68 @@ test.describe("navegação principal", () => {
         .toHaveAttribute("aria-current", "page");
     }
   });
+
+  for (const target of PREFETCH_ON_INTENT_TARGETS) {
+    test(`destaca ${target.label} logo no toque, antes de o servidor responder`, async ({ page }) => {
+      await page.goto("/lisboa");
+      const activeBackground = await menuLink(page, "Início").evaluate((link) => getComputedStyle(link).backgroundColor);
+      const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: false });
+
+      await menuLink(page, target.label).click();
+
+      // O pathname ainda não mudou, mas o item tocado já tem o aspeto de ativo.
+      await expect(page).toHaveURL(/\/lisboa$/);
+      await expect(menuLink(page, target.label)).toHaveCSS("background-color", activeBackground);
+
+      releaseResponses();
+      await expect(page.getByRole("heading", { name: target.heading, exact: true })).toBeVisible();
+      await expect(menuLink(page, target.label)).toHaveAttribute("aria-current", "page");
+    });
+
+    test(`mostra logo o ecrã de espera ao abrir ${target.label} depois do prefetch por intenção`, async ({ page }) => {
+      await page.goto("/lisboa");
+      const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: true });
+      const routeTreeLoaded = page.waitForResponse((response) => (
+        isRscRequestFor(response.url(), `/lisboa/${target.segment}`)
+        && response.request().headers()["next-router-segment-prefetch"] === ROUTE_TREE_PREFETCH
+      ));
+
+      await menuLink(page, target.label).hover();
+      await routeTreeLoaded;
+      await menuLink(page, target.label).click();
+
+      await expect(page).toHaveURL(new RegExp(`/lisboa/${target.segment}$`));
+      await expect(page.getByRole("status").filter({ hasText: "O metro está a chegar" })).toBeVisible();
+
+      releaseResponses();
+      await expect(page.getByRole("heading", { name: target.heading, exact: true })).toBeVisible();
+    });
+  }
+
+  for (const network of ["lisboa", "porto"]) {
+    test(`Viagem e Mapa só fazem prefetch com intenção (${network})`, async ({ page, hasTouch }) => {
+      const prefetchedPaths = new Set<string>();
+      page.on("request", (request) => {
+        if (request.headers()["next-router-prefetch"]) prefetchedPaths.add(new URL(request.url()).pathname);
+      });
+      await page.goto(`/${network}`);
+
+      // O prefetch automático descarregaria o Leaflet do mapa em todas as páginas.
+      for (const target of PREFETCH_ON_INTENT_TARGETS) {
+        expect(prefetchedPaths, `prefetch automático de ${target.label}`).not.toContain(`/${network}/${target.segment}`);
+      }
+
+      for (const target of PREFETCH_ON_INTENT_TARGETS) {
+        const path = `/${network}/${target.segment}`;
+        const prefetchRequest = page.waitForRequest((request) => (
+          new URL(request.url()).pathname === path && Boolean(request.headers()["next-router-prefetch"])
+        ));
+        if (hasTouch) await menuLink(page, target.label).dispatchEvent("touchstart");
+        else await menuLink(page, target.label).hover();
+        await prefetchRequest;
+      }
+    });
+  }
 
   test("o Início fica marcado na página de uma estação", async ({ page }) => {
     await page.goto("/lisboa/estacoes/marques-de-pombal");
