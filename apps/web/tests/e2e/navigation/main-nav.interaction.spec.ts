@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 
 const NAVIGATION_TARGETS = [
@@ -22,6 +22,10 @@ function mainMenu(page: Page) {
 
 function menuLink(page: Page, label: string) {
   return mainMenu(page).getByRole("link", { name: label, exact: true });
+}
+
+function backgroundOf(link: Locator) {
+  return link.evaluate((element) => getComputedStyle(element).backgroundColor);
 }
 
 function isRscRequestFor(url: string, path: string) {
@@ -63,14 +67,17 @@ test.describe("navegação principal", () => {
   for (const target of PREFETCH_ON_INTENT_TARGETS) {
     test(`destaca ${target.label} logo no toque, antes de o servidor responder`, async ({ page }) => {
       await page.goto("/lisboa");
-      const activeBackground = await menuLink(page, "Início").evaluate((link) => getComputedStyle(link).backgroundColor);
+      const activeBackground = await backgroundOf(menuLink(page, "Início"));
+      const inactiveBackground = await backgroundOf(menuLink(page, "Sobre"));
       const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: false });
 
       await menuLink(page, target.label).click();
 
-      // O pathname ainda não mudou, mas o item tocado já tem o aspeto de ativo.
+      // O pathname ainda não mudou, mas só o item tocado tem o aspeto de ativo.
       await expect(page).toHaveURL(/\/lisboa$/);
       await expect(menuLink(page, target.label)).toHaveCSS("background-color", activeBackground);
+      await expect(menuLink(page, "Início")).toHaveCSS("background-color", inactiveBackground);
+      await expect(menuLink(page, "Início")).toHaveAttribute("aria-current", "page");
 
       releaseResponses();
       await expect(page.getByRole("heading", { name: target.heading, exact: true })).toBeVisible();

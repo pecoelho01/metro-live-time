@@ -2,6 +2,7 @@
 
 import type { Route } from "next";
 import Image from "next/image";
+import { useCallback, useLayoutEffect, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ThemeToggle } from "@/app/ui/ThemeToggle";
@@ -20,9 +21,6 @@ const navigation = [
 type NavigationIconName = (typeof navigation)[number]["icon"];
 
 function NavigationIcon({ name }: { name: NavigationIconName }) {
-  // Só um descendente do Link conhece o estado da navegação. O CSS usa data-pending
-  // para destacar o item logo no toque, sem esperar que o pathname mude.
-  const { pending } = useLinkStatus();
   const paths = {
     home: (
       <>
@@ -71,16 +69,38 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
       className="menu-icon"
       viewBox="0 0 24 24"
       aria-hidden="true"
-      data-pending={pending || undefined}
     >
       {paths[name]}
     </svg>
   );
 }
 
+type PendingChangeHandler = (href: string, pending: boolean) => void;
+
+/**
+ * Só um descendente do Link conhece o estado da navegação (useLinkStatus). Este componente comunica-o à
+ * barra antes da pintura, para o item tocado ficar destacado logo, sem esperar que o pathname mude.
+ */
+function NavigationLinkStatus({ href, onPendingChange }: { href: string; onPendingChange: PendingChangeHandler }) {
+  const { pending } = useLinkStatus();
+
+  useLayoutEffect(() => {
+    onPendingChange(href, pending);
+  }, [href, pending, onPendingChange]);
+
+  return null;
+}
+
 export function MainNavigation({ network }: { network: NetworkConfig }) {
   const pathname = usePathname() || "";
   const router = useRouter();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const handlePendingChange = useCallback<PendingChangeHandler>((href, pending) => {
+    setPendingHref((currentHref) => {
+      if (pending) return href;
+      return currentHref === href ? null : currentHref;
+    });
+  }, []);
 
   return (
     <nav className="main-menu" aria-label="Menu principal">
@@ -104,9 +124,11 @@ export function MainNavigation({ network }: { network: NetworkConfig }) {
         {navigation.map((item) => {
           const suffix = item.segment ? `/${item.segment}` : "";
           const href = `/${network.slug}${suffix}`;
-          const active = item.segment
+          const isCurrentPage = item.segment
             ? pathname === href || pathname.startsWith(`${href}/`)
             : pathname === href || pathname.startsWith(`${href}/estacoes/`);
+          // Durante uma navegação pendente, só o item tocado fica destacado; aria-current segue a página real.
+          const highlighted = pendingHref ? pendingHref === href : isCurrentPage;
           // Viagem e Mapa não fazem prefetch automático, para não descarregar o Leaflet em todas
           // as páginas. O prefetch por intenção dá ao router o loading.tsx antes do toque.
           const prefetchOnIntent = item.prefetch === false ? () => router.prefetch(href as Route) : undefined;
@@ -114,16 +136,17 @@ export function MainNavigation({ network }: { network: NetworkConfig }) {
           return (
             <Link
               key={item.segment || "home"}
-              className={`menu-item${active ? " active" : ""}`}
+              className={`menu-item${highlighted ? " active" : ""}`}
               href={href as Route}
               prefetch={item.prefetch}
               onPointerEnter={prefetchOnIntent}
               onTouchStart={prefetchOnIntent}
               aria-label={item.label}
-              aria-current={active ? "page" : undefined}
+              aria-current={isCurrentPage ? "page" : undefined}
               title={item.label}
             >
               <NavigationIcon name={item.icon} />
+              <NavigationLinkStatus href={href} onPendingChange={handlePendingChange} />
             </Link>
           );
         })}

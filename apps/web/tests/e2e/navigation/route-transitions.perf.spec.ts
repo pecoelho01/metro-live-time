@@ -20,21 +20,22 @@ function menuLink(page: Page, label: string) {
 }
 
 /**
- * Mede o tempo entre o clique e o primeiro frame em que o item aparece pendente (data-pending) ou ativo
- * (aria-current). O observador é instalado antes do clique, num passo separado, para não perder a mudança.
+ * Mede o tempo entre o clique e o primeiro frame em que o item aparece destacado (classe active),
+ * seja por estar pendente ou por já ser a página atual. O observador é instalado antes do clique, num passo
+ * separado, para não perder a mudança.
  */
 async function measureFeedbackMs(page: Page, label: string) {
   await menuLink(page, label).evaluate((link) => {
     const feedback = new Promise<number>((resolve) => {
       let clickedAt = 0;
-      const showsFeedback = () => link.getAttribute("aria-current") === "page" || link.querySelector("[data-pending]");
+      const showsFeedback = () => link.classList.contains("active");
       const observer = new MutationObserver(() => {
         if (!clickedAt || !showsFeedback()) return;
         observer.disconnect();
         requestAnimationFrame(() => resolve(performance.now() - clickedAt));
       });
       link.addEventListener("click", () => { clickedAt = performance.now(); }, { capture: true, once: true });
-      observer.observe(link, { attributes: true, subtree: true });
+      observer.observe(link, { attributes: true, attributeFilter: ["class"] });
     });
     Object.assign(window, { e2eNavigationFeedback: feedback });
   });
