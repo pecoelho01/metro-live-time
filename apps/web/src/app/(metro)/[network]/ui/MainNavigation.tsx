@@ -2,7 +2,8 @@
 
 import type { Route } from "next";
 import Image from "next/image";
-import Link from "next/link";
+import { useCallback, useLayoutEffect, useState } from "react";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/app/ui/ThemeToggle";
 import { NetworkSwitchLink } from "@/app/(metro)/[network]/ui/NetworkSwitchLink";
@@ -10,11 +11,11 @@ import { SettingsLink } from "@/app/(metro)/[network]/ui/SettingsLink";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
 const navigation = [
-  { segment: "", label: "Início", icon: "home", prefetch: undefined },
-  { segment: "viagem", label: "Viagem", icon: "journey", prefetch: false },
-  { segment: "linhas", label: "Linhas", icon: "lines", prefetch: undefined },
-  { segment: "mapa", label: "Mapa", icon: "map", prefetch: false },
-  { segment: "sobre", label: "Sobre", icon: "about", prefetch: undefined },
+  { segment: "", label: "Início", icon: "home" },
+  { segment: "viagem", label: "Viagem", icon: "journey" },
+  { segment: "linhas", label: "Linhas", icon: "lines" },
+  { segment: "mapa", label: "Mapa", icon: "map" },
+  { segment: "sobre", label: "Sobre", icon: "about" },
 ] as const;
 
 type NavigationIconName = (typeof navigation)[number]["icon"];
@@ -74,8 +75,34 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
   );
 }
 
+type PendingChangeHandler = (href: string, pending: boolean) => void;
+
+/**
+ * Só um descendente do Link conhece o estado da navegação (useLinkStatus). Este componente comunica-o à
+ * barra antes da pintura, para o item tocado ficar destacado logo, sem esperar que o pathname mude.
+ */
+function NavigationLinkStatus({ href, onPendingChange }: { href: string; onPendingChange: PendingChangeHandler }) {
+  const { pending } = useLinkStatus();
+
+  useLayoutEffect(() => {
+    onPendingChange(href, pending);
+  }, [href, pending, onPendingChange]);
+
+  return null;
+}
+
+/** Um link que deixa de estar pendente só limpa o estado se ainda for ele o item pendente. */
+function nextPendingHref(currentHref: string | null, href: string, pending: boolean) {
+  if (pending) return href;
+  return currentHref === href ? null : currentHref;
+}
+
 export function MainNavigation({ network }: { network: NetworkConfig }) {
   const pathname = usePathname() || "";
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const handlePendingChange = useCallback<PendingChangeHandler>((href, pending) => {
+    setPendingHref((currentHref) => nextPendingHref(currentHref, href, pending));
+  }, []);
 
   return (
     <nav className="main-menu" aria-label="Menu principal">
@@ -99,21 +126,23 @@ export function MainNavigation({ network }: { network: NetworkConfig }) {
         {navigation.map((item) => {
           const suffix = item.segment ? `/${item.segment}` : "";
           const href = `/${network.slug}${suffix}`;
-          const active = item.segment
+          const isCurrentPage = item.segment
             ? pathname === href || pathname.startsWith(`${href}/`)
             : pathname === href || pathname.startsWith(`${href}/estacoes/`);
+          // Durante uma navegação pendente, só o item tocado fica destacado; aria-current segue a página real.
+          const highlighted = pendingHref ? pendingHref === href : isCurrentPage;
 
           return (
             <Link
               key={item.segment || "home"}
-              className={`menu-item${active ? " active" : ""}`}
+              className={`menu-item${highlighted ? " active" : ""}`}
               href={href as Route}
-              prefetch={item.prefetch}
               aria-label={item.label}
-              aria-current={active ? "page" : undefined}
+              aria-current={isCurrentPage ? "page" : undefined}
               title={item.label}
             >
               <NavigationIcon name={item.icon} />
+              <NavigationLinkStatus href={href} onPendingChange={handlePendingChange} />
             </Link>
           );
         })}
