@@ -1126,7 +1126,7 @@
     color: var(--ink);
   }
 
-  .shell:has(#homeView) .menu-item.active {
+  .shell:has(#homeView) .menu-item:is(.active, :has(> [data-pending])) {
     background: var(--active);
     border-color: var(--line);
     box-shadow: inset 0 -2px 0 var(--scan);
@@ -1577,7 +1577,7 @@
       width: 21px;
     }
 
-    .shell:has(#homeView) .menu-item.active {
+    .shell:has(#homeView) .menu-item:is(.active, :has(> [data-pending])) {
       box-shadow: inset 0 2px 0 var(--scan);
     }
 

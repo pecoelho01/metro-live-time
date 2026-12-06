@@ -118,7 +118,7 @@
   border-left: 1px solid var(--line);
 }
 
-.menu-item.active {
+.menu-item:is(.active, :has(> [data-pending])) {
   background: var(--active);
   color: var(--on-active);
 }
@@ -469,7 +469,7 @@
   width: 17px;
 }
 
-.menu-item.active {
+.menu-item:is(.active, :has(> [data-pending])) {
   box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--on-active) 30%, transparent);
 }
 
@@ -575,7 +575,7 @@
     min-height: 58px;
   }
 
-  .menu-item.active {
+  .menu-item:is(.active, :has(> [data-pending])) {
     box-shadow: inset 0 3px 0 currentColor;
   }
 

@@ -2,8 +2,8 @@
 
 import type { Route } from "next";
 import Image from "next/image";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link, { useLinkStatus } from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { ThemeToggle } from "@/app/ui/ThemeToggle";
 import { NetworkSwitchLink } from "@/app/(metro)/[network]/ui/NetworkSwitchLink";
 import { SettingsLink } from "@/app/(metro)/[network]/ui/SettingsLink";
@@ -20,6 +20,9 @@ const navigation = [
 type NavigationIconName = (typeof navigation)[number]["icon"];
 
 function NavigationIcon({ name }: { name: NavigationIconName }) {
+  // Só um descendente do Link conhece o estado da navegação. O CSS usa data-pending
+  // para destacar o item logo no toque, sem esperar que o pathname mude.
+  const { pending } = useLinkStatus();
   const paths = {
     home: (
       <>
@@ -68,6 +71,7 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
       className="menu-icon"
       viewBox="0 0 24 24"
       aria-hidden="true"
+      data-pending={pending || undefined}
     >
       {paths[name]}
     </svg>
@@ -76,6 +80,7 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
 
 export function MainNavigation({ network }: { network: NetworkConfig }) {
   const pathname = usePathname() || "";
+  const router = useRouter();
 
   return (
     <nav className="main-menu" aria-label="Menu principal">
@@ -102,6 +107,9 @@ export function MainNavigation({ network }: { network: NetworkConfig }) {
           const active = item.segment
             ? pathname === href || pathname.startsWith(`${href}/`)
             : pathname === href || pathname.startsWith(`${href}/estacoes/`);
+          // Viagem e Mapa não fazem prefetch automático, para não descarregar o Leaflet em todas
+          // as páginas. O prefetch por intenção dá ao router o loading.tsx antes do toque.
+          const prefetchOnIntent = item.prefetch === false ? () => router.prefetch(href as Route) : undefined;
 
           return (
             <Link
@@ -109,6 +117,8 @@ export function MainNavigation({ network }: { network: NetworkConfig }) {
               className={`menu-item${active ? " active" : ""}`}
               href={href as Route}
               prefetch={item.prefetch}
+              onPointerEnter={prefetchOnIntent}
+              onTouchStart={prefetchOnIntent}
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
               title={item.label}

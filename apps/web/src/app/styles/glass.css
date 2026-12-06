@@ -436,7 +436,7 @@
     min-height: 44px;
   }
 
-  .menu-item.active {
+  .menu-item:is(.active, :has(> [data-pending])) {
     background: var(--glass-active-bg);
     box-shadow: var(--glass-active-shadow);
     outline: 1px solid var(--glass-active-border);
@@ -480,7 +480,7 @@
       min-height: 50px;
     }
 
-    .menu-item.active {
+    .menu-item:is(.active, :has(> [data-pending])) {
       box-shadow: var(--glass-active-shadow);
     }
 
