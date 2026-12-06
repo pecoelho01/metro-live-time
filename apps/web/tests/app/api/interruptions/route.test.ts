@@ -22,7 +22,7 @@ describe("Route Handler de interrupções", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe(
-      "public, max-age=60, s-maxage=60, stale-while-revalidate=120",
+      "public, max-age=90, s-maxage=300, stale-while-revalidate=2700",
     );
     await expect(response.json()).resolves.toEqual(summary);
   });
