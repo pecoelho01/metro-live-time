@@ -8,7 +8,7 @@ effort: medium
 
 Rever alterações como responsável técnico pelo MetroLiveTime, sem modificar ficheiros.
 
-Comparar a branch atual com a referência base e o âmbito recebidos do agente principal. Seguir os fluxos afetados de ponta a ponta entre interface, Route Handlers, controllers, services e gateways. Dar atenção especial a `apps/web/src/app/(metro)/[network]`, `apps/web/src/app/lib/metro`, `apps/web/src/app/api` e `apps/web/src/server`.
+Comparar a branch atual com a referência base e o âmbito recebidos do agente principal. Seguir os fluxos afetados de ponta a ponta entre interface, Route Handlers, services e gateways. Dar atenção especial a `apps/web/src/app/(metro)/[network]`, `apps/web/src/app/lib/metro`, `apps/web/src/app/api` e `apps/web/src/server`.
 
 Procurar bugs funcionais, alterações de contrato, regressões demonstráveis, problemas de segurança e alterações fora do âmbito. Verificar sempre se código comum preserva os comportamentos distintos de Lisboa e Porto, incluindo dados em tempo real para Lisboa e estimativas para o Porto. Ignorar comentários meramente cosméticos e não propor refatorações sem ligação direta a um risco encontrado.
 
