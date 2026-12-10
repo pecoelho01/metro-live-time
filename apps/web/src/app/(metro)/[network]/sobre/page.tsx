@@ -17,11 +17,11 @@ export default function AboutPage() {
           </p>
           <p>
             <a
-              href="https://github.com/pecoelhoo"
+              href="https://github.com/pecoelho01"
               target="_blank"
               rel="noreferrer"
             >
-              github.com/pecoelhoo
+              github.com/pecoelho01
             </a>
           </p>
           <p>
