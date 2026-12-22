@@ -2,7 +2,7 @@
 name: planner
 description: Planeador read-only do MetroLiveTime. Analisa um pedido e devolve um plano no formato de .agents/policies/delegation.md, com áreas, ficheiros, passos, critérios de aceitação, validações e reviewers. Usar na skill metro-implement ou quando o utilizador pedir explicitamente um plano.
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 ---
 

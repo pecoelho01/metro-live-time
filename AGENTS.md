@@ -37,7 +37,13 @@ As políticas referenciadas são obrigatórias quando aplicáveis. Em caso de co
 
 ## Routing
 
-Por defeito, o agente principal executa a tarefa diretamente. Quando a tarefa cumprir os critérios de `.agents/policies/delegation.md` (várias áreas, contratos de API, lógica partilhada entre redes, integrações externas, Supabase, segredos ou requisitos ambíguos), sugerir ao utilizador o fluxo `/metro-implement`, sem o iniciar por iniciativa própria.
+Antes de implementar, classificar a tarefa como pequena, média ou grande segundo a secção `Tamanho da tarefa` de `.agents/policies/delegation.md`, e indicar ao utilizador, numa linha, o tamanho escolhido e o motivo:
+
+- **Pequena** (uma área, até dois ficheiros de código, requisito claro, ou só documentação): o agente principal faz a tarefa diretamente.
+- **Média** (três ou mais ficheiros de código, sem critérios de tarefa grande): o agente principal escreve o plano, delega a implementação no `implementer` e lança os reviewers obrigatórios.
+- **Grande** (várias áreas, contratos de API, lógica partilhada entre redes, integrações externas, Supabase, segredos ou requisitos ambíguos): sugerir ao utilizador o fluxo `/metro-implement`, sem o iniciar por iniciativa própria. Se o utilizador recusar o fluxo, o plano precisa da sua aprovação.
+
+Se a tarefa crescer e passar a cumprir um critério de tarefa grande, parar e avisar o utilizador antes de continuar.
 
 Os reviewers a acionar dependem das áreas tocadas e estão definidos na mesma política.
 
@@ -46,7 +52,7 @@ Os reviewers a acionar dependem das áreas tocadas e estão definidos na mesma p
 Os agentes abaixo guardam conhecimento específico do MetroLiveTime:
 
 - `planner`: planeamento read-only; devolve um plano no formato de `delegation.md`.
-- `implementer`: executa um plano aprovado e corre as validações, sem criar commits.
+- `implementer`: executa um plano e corre as validações, sem criar commits. Usado em tarefas médias e no fluxo `/metro-implement`.
 - `reviewer`: revisão read-only de correção, contratos, regressões, segurança e diferenças entre Lisboa e Porto.
 - `integration_guardian`: revisão read-only de integrações externas, cache e segredos. Usar quando a alteração tocar em `apps/web/src/app/api`, `apps/web/src/server`, Supabase ou fornecedores externos.
 - `test_auditor`: executa `pnpm test` e `pnpm check` e identifica lacunas de cobertura, sem alterar código.
