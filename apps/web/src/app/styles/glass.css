@@ -1,5 +1,6 @@
 /*
- * Liquid glass: superfícies translúcidas sobre a grelha de fundo.
+ * Liquid glass: o vidro (translucidez e desfoque) existe só na camada flutuante (navegação,
+ * controlos do mapa, menus e diálogos). O conteúdo usa superfícies opacas.
  * Fica na última camada da cascata para não ter de competir com a especificidade
  * das regras existentes (por exemplo, `#homeView ...`). Mantém cores, tipografia
  * e layout atuais e altera apenas superfícies, contornos, raios e sombras.
@@ -7,48 +8,68 @@
 
 @layer glass {
   :root {
-    --glass-blur: blur(18px) saturate(160%);
-    /* 58% (e não menos) para o texto secundário manter 4.5:1 sobre os brilhos. */
-    --glass-bg: rgba(255, 255, 255, 0.58);
-    --glass-bg-soft: rgba(255, 255, 255, 0.38);
-    --glass-bg-strong: rgba(255, 255, 255, 0.62);
-    /* Sobreposições (diálogos, listas de sugestões) ficam por cima de outro conteúdo e são
-       opacas: mesmo a 94-98% o texto grande da página via-se através do diálogo de favoritos. */
-    --glass-bg-overlay: #ffffff;
-    --glass-border: rgba(255, 255, 255, 0.95);
+    /*
+     * Vidro. Com `--ink` por cima, o pior caso medido chega a 4.5:1 a partir de 53% de opacidade
+     * (tema claro sobre preto) e de 64% (tema escuro sobre branco). `--muted`, `--subtle` e
+     * `--live-ink` precisariam de cerca de 93%, por isso não se usam sobre vidro.
+     */
+    --glass-blur-radius: 20px;
+    --glass-saturation: 180%;
+    /* Com refração o desfoque é menor, para a distorção das bordas se ver. */
+    --glass-refraction-blur: 10px;
+    --glass-tint: #ffffff;
+    --glass-opacity: 66%;
+    /* Menus e diálogos ficam por cima de texto grande e precisam de mais opacidade. */
+    --glass-opacity-thick: 86%;
+    --glass-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-saturation));
+    --glass-bg: color-mix(in srgb, var(--glass-tint) var(--glass-opacity), transparent);
+    --glass-bg-thick: color-mix(in srgb, var(--glass-tint) var(--glass-opacity-thick), transparent);
+    --glass-border: rgba(255, 255, 255, 0.8);
     --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-    --glass-shadow: 0 10px 28px rgba(20, 33, 38, 0.08);
-    --glass-shadow-tight: 0 3px 10px rgba(20, 33, 38, 0.07);
-    --glass-input-shadow: inset 0 2px 6px rgba(20, 33, 38, 0.06);
-    --glass-active-bg: color-mix(in srgb, var(--active) 92%, transparent);
+    /* O anel de 1px separa o vidro claro do conteúdo branco que passa por baixo. A sombra não vai
+       além de 8%: escurecia o texto verde junto à barra para menos de 4.5:1. */
+    --glass-shadow: 0 0 0 1px rgba(20, 33, 38, 0.06), 0 10px 28px rgba(20, 33, 38, 0.08);
+    --glass-active-bg: var(--active);
     --glass-active-border: rgba(255, 255, 255, 0.35);
     --glass-active-shadow: 0 6px 16px rgba(20, 33, 38, 0.22);
+    /* Raios. O raio interior é sempre o exterior menos o espaçamento (cantos concêntricos). */
     --glass-radius-panel: 24px;
     --glass-radius-card: 18px;
-    /* Barras de navegação (desktop e cabeçalho mobile), um pouco mais justas do que os painéis. */
+    /* Barras de navegação e controlos do mapa, um pouco mais justos do que os painéis. */
     --glass-radius-bar: 22px;
+    --glass-padding: 4px;
 
-    /* Tokens existentes reinterpretados em vidro. `--surface` mantém-se opaco
-       porque também é usado em traços e preenchimentos de SVG no mapa. */
-    --chrome: var(--glass-bg);
-    --panel: var(--glass-bg-soft);
+    /* Conteúdo: opaco nos dois temas, com contorno e sombra discretos. */
+    --content-bg: #ffffff;
+    --content-bg-soft: #f4f7f8;
+    --content-border: var(--line);
+    --content-shadow: 0 6px 18px rgba(20, 33, 38, 0.05);
+    --content-shadow-tight: 0 2px 6px rgba(20, 33, 38, 0.05);
+    --content-input-shadow: inset 0 2px 6px rgba(20, 33, 38, 0.06);
+
+    /* Tokens existentes reinterpretados como superfícies opacas. */
+    --chrome: var(--content-bg);
+    --panel: var(--content-bg-soft);
     --radius: 14px;
-    --shadow-soft: var(--glass-shadow);
-    --shadow-tight: var(--glass-shadow-tight);
+    --shadow-soft: var(--content-shadow);
+    --shadow-tight: var(--content-shadow-tight);
   }
 
   [data-theme="dark"] {
-    --glass-bg: rgba(26, 30, 33, 0.56);
-    --glass-bg-soft: rgba(255, 255, 255, 0.04);
-    --glass-bg-strong: rgba(40, 45, 49, 0.72);
-    --glass-bg-overlay: #121416;
-    --glass-border: rgba(255, 255, 255, 0.1);
-    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
-    --glass-shadow-tight: 0 3px 12px rgba(0, 0, 0, 0.32);
-    --glass-input-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3);
+    --glass-tint: #1a1e21;
+    /* Acima dos 64% exigidos, porque os mosaicos do mapa são claros mesmo no tema escuro. */
+    --glass-opacity: 72%;
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
     --glass-active-border: rgba(255, 255, 255, 0.5);
     --glass-active-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    /* Ligeiramente acima do fundo preto da página, para os painéis se distinguirem. */
+    --content-bg: #0e1012;
+    --content-bg-soft: #171a1d;
+    --content-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+    --content-shadow-tight: 0 2px 8px rgba(0, 0, 0, 0.26);
+    --content-input-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3);
   }
 
   /* A cor sólida fica no `html`; o `body` só desenha a grelha, por cima dos brilhos. */
@@ -61,15 +82,13 @@
   }
 
   /*
-   * Brilhos nas cores das linhas por baixo do vidro, para o desfoque ter cor para
+   * Brilhos nas cores das linhas no fundo da página, para o vidro ter cor para
    * refratar. Ficam fixos ao ecrã e não reagem ao rato, por isso não custam nada no scroll.
    * Por defeito (Lisboa e escolha de rede) usam as linhas de Lisboa.
    */
   :root {
-    /* Texto secundário escurecido para manter 4.5:1 (WCAG AA) sobre o vidro,
-       mesmo no centro de um brilho. O valor anterior (#849199) ficava em ~2.6:1.
-       A opacidade do vidro e a intensidade dos brilhos foram afinadas em conjunto
-       com este valor; medir o contraste de novo se algum deles mudar. */
+    /* Texto secundário escurecido para manter 4.5:1 (WCAG AA) sobre o conteúdo e sobre
+       o fundo, mesmo no centro de um brilho. O valor anterior (#849199) ficava em ~2.6:1. */
     --subtle: #626e75;
     --glow-strength: 18%;
     --glow-1: var(--blue);
@@ -120,30 +139,15 @@
     z-index: -1;
   }
 
-  /* Barras de navegação: vidro com desfoque. */
-  .main-menu,
-  .mobile-app-header {
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-highlight), var(--glass-shadow);
-  }
-
-  /*
-   * Painéis principais. O vidro (fundo e desfoque) fica num ::before e não no próprio painel:
-   * um elemento com backdrop-filter passa a ser a referência dos descendentes position: fixed,
-   * e o diálogo de favoritos em mobile ficava preso ao painel (e cortado pelo overflow: clip)
-   * em vez de ao ecrã.
-   */
+  /* Painéis principais: opacos. */
   .results,
   #homeView .picker,
   #homeView .results,
   .network-choice__inner {
-    background: transparent;
-    border: 1px solid var(--glass-border);
+    background: var(--content-bg);
+    border: 1px solid var(--content-border);
     border-radius: var(--glass-radius-panel);
-    box-shadow: var(--glass-highlight), var(--glass-shadow);
+    box-shadow: var(--content-shadow);
     isolation: isolate;
   }
 
@@ -153,23 +157,8 @@
     position: relative;
   }
 
-  .results::before,
-  #homeView .picker::before,
-  #homeView .results::before,
-  .network-choice__inner::before {
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    background: var(--glass-bg);
-    border-radius: inherit;
-    content: "";
-    inset: 0;
-    pointer-events: none;
-    position: absolute;
-    z-index: -1;
-  }
-
-  /* Abaixo de 860 px o picker deixa de ser sticky; precisa de posição para o ::before.
-     O `top` da versão sticky deslocaria o painel em position: relative. */
+  /* Abaixo de 860 px o picker deixa de ser sticky; o `top` da versão sticky
+     deslocaria o painel em position: relative. */
   @media (max-width: 860px) {
     #homeView .picker {
       position: relative;
@@ -181,7 +170,7 @@
     background: transparent;
   }
 
-  /* Cartões dentro dos painéis: vidro leve, sem desfoque adicional. */
+  /* Cartões dentro dos painéis e cabeçalho mobile. */
   .network-option,
   #homeView .direction,
   .station-quick-fact.station-quick-fact--shortcut,
@@ -196,9 +185,9 @@
   .settings-line,
   .feedback-box,
   .outage-panel {
-    background-color: var(--glass-bg-soft);
+    background-color: var(--content-bg-soft);
     border-radius: var(--glass-radius-card);
-    box-shadow: var(--glass-highlight), var(--glass-shadow-tight);
+    box-shadow: var(--content-shadow-tight);
   }
 
   .network-option,
@@ -211,42 +200,35 @@
   .settings-card,
   .settings-line:not(.selected),
   .feedback-box {
-    border: 1px solid var(--glass-border);
+    border: 1px solid var(--content-border);
+  }
+
+  .mobile-app-header {
+    background: var(--content-bg);
+    border: 1px solid var(--content-border);
+    box-shadow: var(--content-shadow);
   }
 
   /* Mantém a barra lateral de estado dos atalhos da estação. */
   .station-quick-fact.station-quick-fact--shortcut {
-    box-shadow: inset 3px 0 0 var(--scan), var(--glass-shadow-tight);
+    box-shadow: inset 3px 0 0 var(--scan), var(--content-shadow-tight);
   }
 
   .station-accessibility-shortcut:has(.accessibility-overview__status.limited) {
-    box-shadow: inset 3px 0 0 var(--warn), var(--glass-shadow-tight);
+    box-shadow: inset 3px 0 0 var(--warn), var(--content-shadow-tight);
   }
 
   .map-dashboard-card--primary {
     background-color: transparent;
   }
 
-  /* O resumo do mapa passa de bloco único a cartões de vidro separados. */
+  /* O resumo do mapa passa de bloco único a cartões separados. */
   #mapView .map-dashboard {
     background: transparent;
     border: 0;
     box-shadow: none;
     gap: 10px;
     overflow: visible;
-  }
-
-  /* Os mosaicos do mapa são claros mesmo no tema escuro: o vidro escuro a 56% ficava
-     cinzento e o texto claro por cima descia para ~2:1. Dentro do mapa fica quase opaco. */
-  [data-theme="dark"] .network-map {
-    --glass-bg: rgba(14, 16, 18, 0.9);
-    --chrome: rgba(14, 16, 18, 0.9);
-  }
-
-  .network-map__filters button.active {
-    background: var(--glass-active-bg);
-    border-color: var(--glass-active-border);
-    box-shadow: var(--glass-active-shadow);
   }
 
   #homeView .direction {
@@ -256,10 +238,6 @@
   /* Dentro do cartão, o título deixa de encostar ao contorno arredondado. */
   #homeView .direction-header {
     padding-inline: 14px;
-  }
-
-  .network-option:disabled {
-    background-color: color-mix(in srgb, var(--glass-bg-soft) 60%, transparent);
   }
 
   /* Campos de formulário. */
@@ -272,10 +250,10 @@
   .favorite-save-select,
   .favorite-save-popup input,
   .favorite-group-form input {
-    background-color: var(--glass-bg-soft);
-    border: 1px solid var(--glass-border);
+    background-color: var(--content-bg-soft);
+    border: 1px solid var(--content-border);
     border-radius: var(--radius);
-    box-shadow: var(--glass-input-shadow);
+    box-shadow: var(--content-input-shadow);
   }
 
   .station-picker input:focus,
@@ -284,7 +262,7 @@
   #homeView .station-picker select:focus,
   .journey-field input:focus,
   .journey-field select:focus {
-    background-color: var(--glass-bg-strong);
+    background-color: var(--content-bg);
   }
 
   /* Seta das listas: as regras anteriores de `#homeView` substituíam o fundo e apagavam-na. */
@@ -310,8 +288,6 @@
   .network-switch,
   .follow-train-button,
   .line-notification-button,
-  .network-map__filters button,
-  .network-map__zoom button,
   .settings-danger button,
   .refresh {
     border-radius: 999px;
@@ -330,45 +306,23 @@
     box-shadow: 0 6px 16px color-mix(in srgb, var(--scan) 30%, transparent);
   }
 
+  /* Botões secundários no conteúdo: opacos. */
   .icon-button,
   .network-switch,
   .station-favorite-toggle,
-  .favorite-toggle,
-  .network-map__zoom button,
-  .network-map__filters button {
-    background: var(--glass-bg);
-    border-color: var(--glass-border);
+  .favorite-toggle {
+    background: var(--content-bg);
+    border-color: var(--content-border);
   }
 
-  /* O estado ativo usa a cápsula escura: sem isto, o fundo de vidro acima apagava-o e o
-     texto (--on-active, branco no tema claro) ficava sobre vidro quase branco. */
+  /* O estado ativo usa a cápsula escura: sem isto, o fundo opaco acima apagava-o e o
+     texto (--on-active, branco no tema claro) ficava sobre branco. */
   .favorite-toggle.active,
   .station-favorite-toggle.active {
     background: var(--glass-active-bg);
     border-color: var(--glass-active-border);
     box-shadow: var(--glass-active-shadow);
     color: var(--on-active);
-  }
-
-  /* Sobreposições: diálogo de favoritos, sugestões de destino e detalhes do comboio e da estação no mapa.
-     Opacas, por isso sem desfoque; o vidro fica no contorno, no raio e na sombra. */
-  .favorite-save-popup,
-  .journey-destination-options,
-  .map-details {
-    background: var(--glass-bg-overlay);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--glass-radius-card);
-    box-shadow: var(--glass-highlight), var(--glass-shadow);
-  }
-
-  .favorite-save-popup button {
-    border-radius: 999px;
-  }
-
-  .settings-link.active {
-    background: var(--glass-active-bg);
-    border-color: var(--glass-active-border);
-    box-shadow: var(--glass-active-shadow);
   }
 
   .notice,
@@ -385,15 +339,15 @@
   }
 
   .settings-status > div {
-    border-color: var(--glass-border);
+    border-color: var(--content-border);
   }
 
   /* Separadores da estação em cápsula segmentada. */
   .station-detail-tabs {
-    background: var(--glass-bg-soft);
-    border: 1px solid var(--glass-border);
+    background: var(--content-bg-soft);
+    border: 1px solid var(--content-border);
     border-radius: 999px;
-    box-shadow: var(--glass-input-shadow);
+    box-shadow: var(--content-input-shadow);
     gap: 4px;
     padding: 4px;
   }
@@ -411,7 +365,106 @@
     box-shadow: var(--glass-active-shadow);
   }
 
-  /* Navegação desktop: barra flutuante com os destinos numa cápsula. */
+  /* Vidro fino: barra de navegação e controlos do mapa. */
+  .main-menu,
+  .network-map__filters,
+  .network-map__zoom {
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
+  }
+
+  /* Vidro espesso: diálogo de favoritos, sugestões de destino e detalhes por cima do mapa. */
+  .favorite-save-popup,
+  .journey-destination-options,
+  .map-details {
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    animation: glass-enter 180ms ease-out;
+    background: var(--glass-bg-thick);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--glass-radius-card);
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
+  }
+
+  /* Sem `to` nem fill-mode: no fim o elemento fica sem transform. */
+  @keyframes glass-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  /* Sobre vidro só há texto em `--ink`, ver a nota dos tokens. */
+  .main-menu,
+  .network-map__filters,
+  .network-map__zoom,
+  .favorite-save-popup,
+  .journey-destination-options,
+  .map-details {
+    --muted: var(--ink);
+    --subtle: var(--ink);
+    --live-ink: var(--ink);
+  }
+
+  /* Botões e campos dentro dos diálogos: opacos, nunca vidro sobre vidro. */
+  .favorite-save-popup button {
+    border-radius: 999px;
+  }
+
+  .favorite-save-popup > button:not(.favorite-save-close),
+  .favorite-save-popup .favorite-save-select,
+  .favorite-save-popup input,
+  .map-details__close {
+    background-color: var(--content-bg);
+  }
+
+  /* A opção escolhida com as setas não recebe foco: o contorno marca-a sobre o vidro claro. */
+  .journey-destination-option:hover,
+  .journey-destination-option.active {
+    background: var(--content-bg);
+  }
+
+  .journey-destination-option.active {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+
+  /* Cada grupo de controlos do mapa é uma única cápsula de vidro. */
+  .network-map__filters,
+  .network-map__zoom {
+    gap: var(--glass-padding);
+    padding: var(--glass-padding);
+  }
+
+  .network-map__filters {
+    border-radius: var(--glass-radius-bar);
+  }
+
+  .network-map__zoom,
+  .network-map__zoom button {
+    border-radius: 999px;
+  }
+
+  .network-map__filters button,
+  .network-map__zoom button {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .network-map__filters button {
+    border-radius: calc(var(--glass-radius-bar) - var(--glass-padding));
+  }
+
+  .network-map__filters button.active {
+    background: var(--glass-active-bg);
+    border-color: var(--glass-active-border);
+    color: var(--on-active);
+  }
+
+  /* Navegação desktop: barra flutuante. */
   .main-menu {
     border-radius: var(--glass-radius-bar);
     padding: 0 12px 0 0;
@@ -423,28 +476,94 @@
 
   .main-menu__links {
     align-self: center;
-    background: var(--glass-bg-soft);
-    border-radius: 999px;
+    background: transparent;
     gap: 4px;
-    padding: 4px;
+    padding: var(--glass-padding);
   }
 
   .menu-item,
   .menu-item + .menu-item {
     border: 0;
-    border-radius: 999px;
+    border-radius: calc(var(--glass-radius-bar) - var(--glass-padding));
     min-height: 44px;
   }
 
   .menu-item.active {
     background: var(--glass-active-bg);
-    box-shadow: var(--glass-active-shadow);
-    outline: 1px solid var(--glass-active-border);
-    outline-offset: -1px;
+    box-shadow: inset 0 0 0 1px var(--glass-active-border), var(--glass-active-shadow);
   }
 
   .main-menu__meta {
     padding-right: 0;
+  }
+
+  .main-menu .icon-button,
+  .main-menu .network-switch {
+    background: transparent;
+    border-color: var(--content-border);
+  }
+
+  .settings-link.active,
+  .main-menu .settings-link.active {
+    background: var(--glass-active-bg);
+    border-color: var(--glass-active-border);
+    box-shadow: var(--glass-active-shadow);
+  }
+
+  /* Refração nas bordas, só em Chromium (ver GlassRefraction.tsx). */
+  .glass-refraction {
+    position: absolute;
+  }
+
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    /* O desfoque vem antes do url(): a distorção aplica-se ao fundo já desfocado. */
+    .main-menu[data-refraction="on"] {
+      backdrop-filter: blur(var(--glass-refraction-blur)) saturate(var(--glass-saturation)) url(#glass-refraction);
+    }
+  }
+
+  /* Transições só em cor, contorno, opacidade e transform; nunca no desfoque. */
+  .menu-item,
+  .main-menu .icon-button,
+  .main-menu .network-switch,
+  .network-map__filters button,
+  .network-map__zoom button {
+    transition-duration: 180ms;
+    transition-property: background-color, border-color, color, opacity, transform;
+    transition-timing-function: ease-out;
+  }
+
+  .menu-item:active,
+  .main-menu .icon-button:active,
+  .main-menu .network-switch:active,
+  .network-map__filters button:active,
+  .network-map__zoom button:not(:disabled):active {
+    transform: scale(0.96);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .menu-item:active,
+    .main-menu .icon-button:active,
+    .main-menu .network-switch:active,
+    .network-map__filters button:active,
+    .network-map__zoom button:not(:disabled):active {
+      transform: none;
+    }
+  }
+
+  /* Foco por teclado. As estações e os comboios do mapa (SVG) têm estilo próprio. */
+  :where(a, button, input, select, textarea, summary, [tabindex], [role="button"], [role="option"], [role="tab"]):where(
+      :not(.metro-map-station, .metro-map-train)
+    ):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  /* Nestes contentores um contorno exterior seria cortado. */
+  .network-map__scroller:focus-visible,
+  .status-card__toggle:focus-visible,
+  .journey-destination-option:focus-visible {
+    outline-offset: -2px;
   }
 
   @media (max-width: 760px) {
@@ -470,9 +589,25 @@
       border-radius: 999px;
     }
 
+    /* Os filtros fazem scroll horizontal: a cápsula só ocupa a largura de que precisa. */
+    .network-map__filters {
+      max-width: calc(100% - 20px);
+      right: auto;
+    }
+
+    /* Abaixo da cápsula dos filtros (10 + 54 px). */
+    .network-map__zoom,
+    .network-map__status {
+      top: 72px;
+    }
+
+    /* Largura da cápsula do zoom e folga. */
+    .network-map__status {
+      right: 74px;
+    }
+
     /* Tab bar flutuante em cápsula. */
     .main-menu {
-      border: 1px solid var(--glass-border);
       border-radius: 999px;
       bottom: calc(10px + env(safe-area-inset-bottom));
       left: calc(10px + env(safe-area-inset-left));
@@ -486,12 +621,10 @@
       padding: 0;
     }
 
-    .menu-item {
+    .menu-item,
+    .menu-item + .menu-item {
+      border-radius: 999px;
       min-height: 50px;
-    }
-
-    .menu-item.active {
-      box-shadow: var(--glass-active-shadow);
     }
 
     .results,
@@ -515,14 +648,48 @@
     }
   }
 
-  /* Sem desfoque disponível, o vidro passa a superfície quase opaca para manter o contraste. */
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    :root {
-      --glass-bg: rgba(255, 255, 255, 0.92);
+  /* Em ecrãs baixos os detalhes do mapa cobrem parte do zoom: enquanto estão abertos, o zoom
+     fica opaco para não haver vidro sobre vidro. */
+  @media (max-width: 760px) and (max-height: 700px), (max-height: 500px) {
+    .network-map:has(.map-details) .network-map__zoom {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background: var(--content-bg);
     }
+  }
 
+  /*
+   * Preferências e falta de suporte. Ficam no fim para ganharem a cascata. A refração também
+   * não se aplica nestes casos (ver a regra acima).
+   */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root,
     [data-theme="dark"] {
-      --glass-bg: rgba(18, 20, 22, 0.94);
+      --glass-opacity: 100%;
+      --glass-opacity-thick: 100%;
+      --glass-filter: none;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :root,
+    [data-theme="dark"] {
+      --glass-opacity: 100%;
+      --glass-opacity-thick: 100%;
+      --glass-filter: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    :root,
+    [data-theme="dark"] {
+      --glass-opacity: 100%;
+      --glass-opacity-thick: 100%;
+      --glass-filter: none;
+      --glass-border: var(--ink);
+      --content-border: var(--ink);
+      --muted: var(--ink);
+      --subtle: var(--ink);
     }
   }
 }

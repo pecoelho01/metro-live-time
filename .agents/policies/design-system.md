@@ -1,6 +1,6 @@
 # Política de design (liquid glass)
 
-A interface do MetroLiveTime usa um estilo de vidro translúcido ("liquid glass") sobre uma grelha com brilhos nas cores das linhas. O estilo só se mantém coerente se todas as alterações usarem as mesmas peças. Esta política aplica-se a quem implementa e a quem revê alterações visuais em `apps/web/src/app/` e complementa `.agents/policies/responsive-ui.md`.
+A interface do MetroLiveTime tem duas camadas. O vidro translúcido ("liquid glass": translucidez e desfoque) existe **só na camada flutuante**: navegação, controlos do mapa, menus e diálogos. O conteúdo (painéis, cartões, campos, cabeçalho mobile) usa superfícies **opacas**, sobre uma grelha com brilhos nas cores das linhas. O estilo só se mantém coerente se todas as alterações usarem as mesmas peças. Esta política aplica-se a quem implementa e a quem revê alterações visuais em `apps/web/src/app/` e complementa `.agents/policies/responsive-ui.md`.
 
 ## Quando se aplica
 
@@ -14,7 +14,7 @@ A interface do MetroLiveTime usa um estilo de vidro translúcido ("liquid glass"
 | --- | --- |
 | `apps/web/src/app/styles/foundation.css` | Tokens base (cores, tipografia) e elementos HTML |
 | `apps/web/src/app/styles/layout.css` | Estrutura, navegação e componentes partilhados |
-| `apps/web/src/app/styles/glass.css` | Camada `glass`: tokens de vidro, superfícies, brilhos e afinações de contraste |
+| `apps/web/src/app/styles/glass.css` | Camada `glass`: tokens, vidro dos controlos, superfícies do conteúdo, brilhos, foco e preferências de acessibilidade |
 | `apps/web/src/app/styles/layers.css` | Ordem da cascata: `foundation, components, features, responsive, refinements, glass` |
 | CSS de cada página | Layout específico da página |
 
@@ -26,28 +26,50 @@ A interface do MetroLiveTime usa um estilo de vidro translúcido ("liquid glass"
 
 Antes de criar um fundo, contorno ou sombra, escolher a superfície correspondente. Não inventar fundos novos.
 
-| Uso | Fundo | Contorno | Raio | Desfoque |
-| --- | --- | --- | --- | --- |
-| Painel principal (`.results`) | `--glass-bg` | `--glass-border` | `--glass-radius-panel` (24 px; 18 px em mobile) | Sim (`--glass-blur`) |
-| Barra de navegação (desktop e cabeçalho mobile) | `--glass-bg` | `--glass-border` | `--glass-radius-bar` (22 px) | Sim (`--glass-blur`) |
-| Tab bar mobile | `--glass-bg` | `--glass-border` | Cápsula (`999px`) | Sim (`--glass-blur`) |
-| Cartão dentro de um painel | `--glass-bg-soft` | `--glass-border` | `--glass-radius-card` (18 px) | Não |
-| Campo de formulário | `--glass-bg-soft` + `--glass-input-shadow` | `--glass-border` | `--radius` (14 px) | Não |
-| Botão secundário, filtro, ícone | `--glass-bg` | `--glass-border` | Cápsula (`999px`) | Não |
-| Ação principal e estado ativo | `--glass-active-bg` + `--glass-active-shadow` | `--glass-active-border` | Cápsula (`999px`) | Não |
-| Sobreposição (diálogo, menu, lista de sugestões, detalhes por cima do mapa) | `--glass-bg-overlay` (opaco) | `--glass-border` | `--glass-radius-card` | Não |
-| Avisos (`.notice`) | `--notice-bg` | `--notice-border` | `--radius` | Não |
-| Controlos por cima do mapa | Vidro quase opaco no tema escuro (já definido em `.network-map`) | — | Cápsula | Não |
+### Camada flutuante (vidro)
 
-Regras:
+| Uso | Fundo | Raio | Desfoque |
+| --- | --- | --- | --- |
+| Barra de navegação desktop (`.main-menu`) | `--glass-bg` | `--glass-radius-bar` (22 px) | `--glass-filter` (e refração em Chromium) |
+| Tab bar mobile (`.main-menu`) | `--glass-bg` | Cápsula (`999px`) | `--glass-filter` (e refração em Chromium) |
+| Filtros do mapa (`.network-map__filters`) | `--glass-bg` | `--glass-radius-bar` | `--glass-filter` |
+| Zoom do mapa (`.network-map__zoom`) | `--glass-bg` | Cápsula (`999px`) | `--glass-filter` |
+| Diálogo de favoritos, sugestões de destino e detalhes no mapa | `--glass-bg-thick` | `--glass-radius-card` (18 px) | `--glass-filter` |
 
-- Tudo o que fica por cima de outro conteúdo (diálogos, menus, listas de sugestões) usa `--glass-bg-overlay`, que é opaco. Nunca `--panel` nem `--chrome`, que são translúcidos: o conteúdo de baixo apareceria entre os rótulos. Mesmo 94-98% de opacidade deixava ver o texto grande da página através do diálogo de favoritos em mobile.
-- Um estado ativo (`.active`) de um controlo de vidro tem de redefinir o fundo com `--glass-active-bg`; caso contrário, a regra de vidro apaga-o e o texto claro fica sobre vidro claro.
-- Desfoque (`backdrop-filter`) só nos painéis principais, na navegação e na tab bar.
-- Nos painéis que contêm outros elementos, o vidro (fundo e desfoque) vai num `::before` e nunca no próprio painel: um elemento com `backdrop-filter` (ou `filter`, `transform`) passa a ser a referência dos descendentes `position: fixed`, e um diálogo ou menu fixo dentro dele deixa de ficar preso ao ecrã. O painel precisa de `position` (relative ou sticky) e `isolation: isolate`; ao passar de `static` para `relative`, anular qualquer `top`/`left` herdado de uma versão `sticky`. Em cartões e controlos encarece o scroll em telemóveis sem ganho visível.
-- Vidro por cima de conteúdo claro e variável (mapa, imagens) tem de ser quase opaco no tema escuro, senão o texto fica sobre cinzento médio.
-- `--surface` é opaco de propósito, porque também é usado em traços e preenchimentos de SVG no mapa. Não o tornar translúcido.
+Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
+
+### Conteúdo (opaco)
+
+| Uso | Fundo | Contorno | Raio |
+| --- | --- | --- | --- |
+| Painel principal (`.results`, picker) | `--content-bg` | `--content-border` | `--glass-radius-panel` (24 px; 18 px em mobile) |
+| Cabeçalho mobile | `--content-bg` | `--content-border` | `--glass-radius-bar` |
+| Cartão dentro de um painel | `--content-bg-soft` | `--content-border` | `--glass-radius-card` |
+| Campo de formulário | `--content-bg-soft` + `--content-input-shadow` | `--content-border` | `--radius` (14 px) |
+| Botão secundário e ícone | `--content-bg` | `--content-border` | Cápsula |
+| Ação principal e estado ativo | `--glass-active-bg` (sólido) + `--glass-active-shadow` | `--glass-active-border` | Cápsula |
+| Estado e atribuição do mapa | `--chrome` | `--line` | `--radius` |
+| Avisos (`.notice`) | `--notice-bg` | `--notice-border` | `--radius` |
+
+### Regras
+
+- `backdrop-filter` só nos elementos da tabela da camada flutuante. Um controlo novo por cima de conteúdo entra nessa tabela; um painel ou cartão nunca.
+- **Nunca vidro sobre vidro.** Dentro de uma superfície de vidro, os botões são transparentes (navegação e controlos do mapa) ou opacos com `--content-bg` (diálogos). Controlos agrupados partilham uma única cápsula. Vale também para superfícies irmãs que se sobrepõem: em ecrãs baixos, o zoom do mapa fica opaco enquanto os detalhes o cobrem.
+- **Raios concêntricos:** o raio interior é `calc(raio exterior - espaçamento)`, ou cápsula dentro de cápsula. Os contentores do mapa usam `--glass-padding` (4 px).
+- **Só `--ink` sobre vidro.** As superfícies de vidro redefinem `--muted`, `--subtle` e `--live-ink` para `var(--ink)`; uma superfície nova tem de entrar nessa regra. Pontos de estado mantêm a cor.
+- Um elemento com `backdrop-filter` (ou `filter`, `transform`) passa a ser a referência dos descendentes `position: fixed`. Não o aplicar a um elemento que contenha diálogos ou menus fixos, e não o aplicar a nenhum antepassado de uma superfície de vidro (o desfoque deixaria de ver a página).
+- Um estado ativo (`.active`) tem de redefinir o fundo com `--glass-active-bg`; caso contrário, a regra da superfície apaga-o.
+- Transições só em cor de fundo, cor, contorno, opacidade e `transform` (160–200 ms, `ease-out`); nunca em `filter` ou `backdrop-filter`. Uma animação de entrada não pode deixar `transform` no fim.
+- O foco por teclado é uma regra global (`outline` de 2 px em `--ink`). Não usar `outline` para outros efeitos; num contentor que corte o contorno, usar `outline-offset` negativo.
+- `--surface` é opaco, porque também é usado em traços e preenchimentos de SVG no mapa.
+- Não usar fontes da Apple (`SF Mono`, `SFMono-Regular`).
 - O brilho de fundo (`body::before`) usa as cores da rede atual através de `data-network` no `<main>`. Uma rede nova tem de definir as suas `--glow-*` em `glass.css`.
+
+### Preferências e suporte
+
+- Sem `backdrop-filter` ou com `prefers-reduced-transparency: reduce`, o vidro fica opaco e sem filtro.
+- Com `prefers-contrast: more`, fica também opaco, com contornos e texto secundário em `--ink`.
+- A refração (`GlassRefraction.tsx`) só existe em Chromium e só na barra de navegação (no mapa prejudicaria o arrastamento). Fica desligada nos casos acima. Safari e Firefox mostram o desfoque normal.
 
 ## Cor do texto
 
@@ -68,8 +90,11 @@ Regras:
 - Mínimo WCAG AA: **4.5:1** para texto normal e **3:1** para texto grande (≥ 24 px, ou ≥ 18.66 px em negrito).
 - Um texto que encolhe num breakpoint pode deixar de ser "grande" e passar a precisar de 4.5:1. Exemplo real: os tempos de partida a 17 px em mobile.
 - Texto em controlos desativados está isento.
+- Sobre vidro, o pior caso com `--ink` chega a 4.5:1 a partir de 53% de opacidade (claro, sobre preto) e 64% (escuro, sobre branco). `--muted`, `--subtle` e `--live-ink` precisariam de cerca de 93%, por isso não se usam sobre vidro.
 - Estes valores foram afinados em conjunto e não se alteram isoladamente. Se algum mudar, medir de novo os dois temas:
-  - `--glass-bg` (opacidade dos painéis);
+  - `--glass-opacity` e `--glass-opacity-thick`;
+  - `--glass-shadow` (a sombra escurece o texto junto à barra);
+  - `--content-bg` e `--content-bg-soft`;
   - `--glow-strength` (intensidade dos brilhos);
   - `--subtle` (claro e escuro).
 
@@ -81,7 +106,7 @@ Com o servidor de desenvolvimento ligado (`pnpm dev`), correr a partir da raiz:
 pnpm check:contrast
 ```
 
-O script abre cada página nos viewports obrigatórios e nos dois temas, percorre a página inteira, lê a cor real por trás de cada texto (já com vidro, brilhos e grelha) e falha se algum texto ficar abaixo do mínimo. Opções em `node scripts/check-contrast.mjs --help`; por exemplo, `--pages /lisboa/mapa --themes dark` para medir só uma página.
+O script abre cada página nos viewports obrigatórios e nos dois temas, percorre a página inteira, lê a cor real por trás de cada texto (já com vidro, brilhos, sombras e grelha) e falha se algum texto ficar abaixo do mínimo. Opções em `node scripts/check-contrast.mjs --help`; por exemplo, `--pages /lisboa/mapa --themes dark` para medir só uma página.
 
 Antes da primeira utilização numa máquina, instalar o browser: `pnpm exec playwright install chromium`.
 
@@ -104,5 +129,5 @@ Limitações a ter em conta:
 
 O revisor confirma que a alteração respeita esta política. São findings, por exemplo:
 
-- `P1`: texto abaixo do contraste mínimo, ou vidro translúcido por cima de conteúdo variável que torne texto ilegível.
-- `P2`: fundo, raio, sombra ou cinzento novo fora dos tokens; `!important` em código novo; `backdrop-filter` fora dos painéis principais, da navegação e da tab bar; cor fixa sem justificação; `pnpm check:contrast` não executado ou não reportado.
+- `P1`: texto abaixo do contraste mínimo, diálogo ou menu onde o conteúdo de baixo torne o texto ilegível, ou foco de teclado invisível.
+- `P2`: fundo, raio, sombra ou cinzento novo fora dos tokens; `!important` em código novo; `backdrop-filter` fora da camada flutuante ou vidro sobre vidro; cor fixa sem justificação; `pnpm check:contrast` não executado ou não reportado.

@@ -1,4 +1,5 @@
 import { expect, test } from "../fixtures/test";
+import { ancestorsClippingFocusRing } from "../helpers/focus";
 
 test.describe("estado das linhas", () => {
   test("recolhe e volta a abrir o histórico de uma linha", async ({ page }) => {
@@ -13,6 +14,18 @@ test.describe("estado das linhas", () => {
 
     await amarelaToggle.click();
     await expect(amarelaCard.locator(".status-history")).toBeVisible();
+  });
+
+  test("o foco por teclado vê-se no cartão da linha, sem ser cortado", async ({ page }) => {
+    await page.goto("/lisboa/linhas");
+    const lineToggle = page.locator(".status-card__toggle").first();
+
+    // O Safari não foca botões com Tab por defeito; o focus() depois de uma tecla mantém o focus-visible.
+    await page.keyboard.press("Shift");
+    await lineToggle.focus();
+
+    await expect(lineToggle).toHaveCSS("outline-style", "solid");
+    expect(await ancestorsClippingFocusRing(lineToggle)).toEqual([]);
   });
 
   test("Atualizar volta a pedir o estado da rede", async ({ page }) => {

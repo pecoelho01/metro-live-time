@@ -7,7 +7,7 @@
 :root {
   color-scheme: light;
   --font-code:
-    "SFMono-Regular", "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono",
+    Menlo, Monaco, Consolas, "Liberation Mono",
     "Courier New", monospace;
   --bg: #f8fafb;
   --surface: #ffffff;
