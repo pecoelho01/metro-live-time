@@ -5,8 +5,8 @@ Código desta pasta corre apenas no servidor e é o único sítio onde podem exi
 
 ## Estrutura
 
-- `features/<feature>/`: uma pasta por funcionalidade, com `*.controller.ts` → `*.service.ts` → `*.gateway.ts` e, quando necessário, `*.mapper.ts` e `*.types.ts`.
-  - O controller recebe o `Request`, valida parâmetros e constrói a `Response`.
+- `features/<feature>/`: uma pasta por funcionalidade, com `*.service.ts` → `*.gateway.ts` e, quando necessário, `*.mapper.ts` e `*.types.ts`.
+  - O tratamento HTTP (`Request`, validação de parâmetros, `Response`) fica no Route Handler em `src/app/api/`, que chama o service.
   - O service contém a lógica de negócio.
   - O gateway fala com o fornecedor externo.
   - O mapper converte a resposta externa em tipos da aplicação.
@@ -14,7 +14,7 @@ Código desta pasta corre apenas no servidor e é o único sítio onde podem exi
 - `shared/`: clientes partilhados de fornecedores.
   - `metro-api`: autenticação e token da API do Metro de Lisboa.
   - `supabase`: `callSupabaseRpc`, que faz as chamadas RPC ao Supabase; o erro de configuração em falta é definido por cada feature.
-- Ficheiros na raiz da pasta: apenas infraestrutura transversal (`http.ts` e `request-rate-limit.ts`).
+- Ficheiros na raiz da pasta: apenas infraestrutura transversal (`http.ts` e `request-rate-limit.ts`, que inclui `rateLimitedResponse` para respostas `429`).
 - Ao criar uma funcionalidade nova, seguir a estrutura de `features/` em vez de acrescentar ficheiros soltos.
 
 ## Pedidos a fornecedores externos

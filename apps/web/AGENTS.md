@@ -20,9 +20,9 @@ Em caso de conflito, prevalecem as instruções deste ficheiro para este âmbito
 | `src/app/(homepage)/` | Página inicial e escolha da rede |
 | `src/app/(metro)/[network]/` | Páginas de cada rede (estações, linhas, mapa, viagem, definições) |
 | `src/app/lib/metro/` | Dados e lógica partilhada das redes; `config.ts` é a fonte das diferenças entre Lisboa e Porto |
-| `src/app/api/` | Route Handlers; devem ser finos e delegar nos controllers de `src/server/` |
+| `src/app/api/` | Route Handlers; tratam do HTTP e delegam a lógica nos services de `src/server/` |
 | `src/app/admin/` | Páginas administrativas |
-| `src/server/features/<feature>/` | `controller` → `service` → `gateway`, com `mapper` e `types` quando necessário |
+| `src/server/features/<feature>/` | `service` → `gateway`, com `mapper` e `types` quando necessário |
 | `src/server/shared/` | Clientes partilhados de fornecedores externos: `metro-api` e `supabase` |
 | `tests/` | Testes Vitest, espelhando `src/`; `tests/e2e/` tem os testes Playwright por rota |
 | `src/server/*.ts` | Infraestrutura transversal (`http.ts`, `request-rate-limit.ts`) |

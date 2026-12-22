@@ -4,16 +4,26 @@ Regras para `apps/web/src/app/api/`. Complementam `apps/web/AGENTS.md` e `apps/w
 
 ## Responsabilidade
 
-- Manter os Route Handlers finos: declarar `export const runtime = "nodejs"` e delegar num controller de `@/server/features/<feature>/`.
-- Não colocar aqui lógica de negócio, pedidos a fornecedores externos nem leitura de segredos.
-- Quando o handler tiver lógica própria, envolvê-la em `try/catch` e devolver erros com `errorResponse`.
+- O Route Handler é a camada HTTP: declara `export const runtime = "nodejs"`, lê e valida o `Request`, aplica validação de origem e rate limit, chama o service de `@/server/features/<feature>/` e constrói a `Response`.
+- Não colocar aqui lógica de negócio, pedidos a fornecedores externos nem leitura de segredos; isso fica nos services e gateways.
+- Envolver a lógica em `try/catch` e devolver erros com `errorResponse`.
+- Exportar apenas os métodos HTTP e a configuração do Next.js (`runtime`, etc.); constantes e helpers ficam sem `export`.
 
 ```ts
-import { getLineStatusController } from "@/server/features/line-status/line-status.controller";
+import { lineStatusService } from "@/server/features/line-status/line-status.service";
+import { errorResponse, jsonResponse } from "@/server/http";
 
 export const runtime = "nodejs";
 
-export const GET = getLineStatusController;
+export async function GET(): Promise<Response> {
+  try {
+    return jsonResponse(await lineStatusService.getStatus(), {
+      cacheControl: "public, max-age=15, s-maxage=15, stale-while-revalidate=30",
+    });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
 ```
 
 ## Contratos

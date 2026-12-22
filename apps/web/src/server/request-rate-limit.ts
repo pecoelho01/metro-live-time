@@ -1,3 +1,5 @@
+import { jsonResponse } from "@/server/http";
+
 interface RateLimitEntry {
   count: number;
   expiresAt: number;
@@ -44,6 +46,13 @@ export function consumeRequestLimit(
 
   currentEntry.count += 1;
   return { allowed: true, retryAfter: 0 };
+}
+
+export function rateLimitedResponse(retryAfter: number, error: string, message: string): Response {
+  return jsonResponse(
+    { error, message },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } },
+  );
 }
 
 export function requestClientIdentifier(request: Request): string {
