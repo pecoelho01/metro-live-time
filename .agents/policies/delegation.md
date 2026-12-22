@@ -46,7 +46,7 @@ Regras:
 2. Lança o `implementer` em primeiro plano com o plano na íntegra, a referência base e a indicação de que não deve criar commits.
 3. Lê o `git diff` real e o `git status --short`, confirma que os ficheiros alterados correspondem ao plano e que as validações reportadas foram executadas.
 4. Segue `Falhas e iterações` quando o resultado for `parcial` ou `bloqueado`.
-5. Lança reviewers apenas se o utilizador o pedir.
+5. Lança sempre os reviewers obrigatórios da tabela `Routing de reviewers` e trata os findings segundo `Falhas e iterações`.
 
 ## Formato do plano
 
@@ -127,6 +127,8 @@ O `implementer` responde apenas com este formato. Não inclui o diff: o agente p
 ```
 
 ## Routing de reviewers
+
+A revisão é obrigatória nas tarefas médias e no fluxo `/metro-implement`. Nas tarefas pequenas, só é feita se o utilizador a pedir.
 
 Escolher os reviewers a partir dos ficheiros realmente alterados, e não apenas dos previstos no plano. O agente principal pode acrescentar reviewers, mas não retirar os obrigatórios.
 

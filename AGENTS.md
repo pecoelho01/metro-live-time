@@ -40,7 +40,7 @@ As políticas referenciadas são obrigatórias quando aplicáveis. Em caso de co
 Antes de implementar, classificar a tarefa como pequena, média ou grande segundo a secção `Tamanho da tarefa` de `.agents/policies/delegation.md`, e indicar ao utilizador, numa linha, o tamanho escolhido e o motivo:
 
 - **Pequena** (uma área, até dois ficheiros de código, requisito claro, ou só documentação): o agente principal faz a tarefa diretamente.
-- **Média** (três ou mais ficheiros de código, sem critérios de tarefa grande): o agente principal escreve o plano e delega a implementação no `implementer`.
+- **Média** (três ou mais ficheiros de código, sem critérios de tarefa grande): o agente principal escreve o plano, delega a implementação no `implementer` e lança os reviewers obrigatórios.
 - **Grande** (várias áreas, contratos de API, lógica partilhada entre redes, integrações externas, Supabase, segredos ou requisitos ambíguos): sugerir ao utilizador o fluxo `/metro-implement`, sem o iniciar por iniciativa própria. Se o utilizador recusar o fluxo, o plano precisa da sua aprovação.
 
 Se a tarefa crescer e passar a cumprir um critério de tarefa grande, parar e avisar o utilizador antes de continuar.
