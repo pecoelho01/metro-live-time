@@ -39,18 +39,24 @@ function isRouteTreeResponseFor(response: Response, path: string) {
   return isRouteTree && isRscRequestFor(response.url(), path);
 }
 
+type HoldOptions = { letRouteTreeThrough: boolean; abortPagePrefetch?: boolean };
+
 /**
  * Retém as respostas RSC de uma rota até `release()`, para simular um servidor lento sem depender de tempos.
  * Com `letRouteTreeThrough`, a árvore da rota passa logo: o router fica a conhecer o loading.tsx antes da página.
+ * Com `abortPagePrefetch`, o prefetch dos dados da página falha e só o pedido da navegação fica retido.
  * Tem de ser chamado antes de `page.goto`, porque o prefetch começa quando a barra aparece.
  */
-async function holdRouteResponses(page: Page, path: string, { letRouteTreeThrough }: { letRouteTreeThrough: boolean }) {
+async function holdRouteResponses(page: Page, path: string, { letRouteTreeThrough, abortPagePrefetch = false }: HoldOptions) {
   let release = () => {};
   const released = new Promise<void>((resolve) => { release = resolve; });
 
   await page.route((url) => isRscRequestFor(url.href, path), async (route) => {
-    const isRouteTree = route.request().headers()["next-router-segment-prefetch"] === ROUTE_TREE_PREFETCH;
-    if (!(letRouteTreeThrough && isRouteTree)) await released;
+    const headers = route.request().headers();
+    const isRouteTree = headers["next-router-segment-prefetch"] === ROUTE_TREE_PREFETCH;
+    if (letRouteTreeThrough && isRouteTree) return route.continue();
+    if (abortPagePrefetch && headers["next-router-prefetch"]) return route.abort();
+    await released;
     await route.continue();
   });
 
@@ -94,10 +100,13 @@ test.describe("navegação principal", () => {
 
     test(`mostra logo o ecrã de espera quando ${target.label} ainda não chegou`, async ({ page }) => {
       const path = `/lisboa/${target.segment}`;
-      const releaseResponses = await holdRouteResponses(page, path, { letRouteTreeThrough: true });
+      // Desde o Next 16.5, um toque durante o prefetch da página espera por esse prefetch em vez de mostrar o
+      // loading.tsx. Por isso o prefetch da página falha e é o pedido da própria navegação que fica retido.
+      const releaseResponses = await holdRouteResponses(page, path, { letRouteTreeThrough: true, abortPagePrefetch: true });
       const routeTreeLoaded = page.waitForResponse((response) => isRouteTreeResponseFor(response, path));
+      const pagePrefetchFailed = page.waitForEvent("requestfailed", (request) => isRscRequestFor(request.url(), path));
       await page.goto("/lisboa", { waitUntil: "load" });
-      await routeTreeLoaded;
+      await Promise.all([routeTreeLoaded, pagePrefetchFailed]);
 
       await menuLink(page, target.label).click();
 
