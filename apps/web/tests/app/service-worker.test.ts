@@ -7,13 +7,22 @@ interface ServiceWorkerResponse {
   clone: () => unknown;
 }
 
+interface RequestStub {
+  destination: string;
+  headers: Headers;
+  method: string;
+  mode: string;
+  url: string;
+}
+
 interface FetchEventStub {
-  request: { destination: string; method: string; mode: string; url: string };
+  request: RequestStub;
   respondWith: (response: Promise<ServiceWorkerResponse>) => void;
   waitUntil: (work: Promise<unknown>) => void;
 }
 
 type FetchHandler = (event: FetchEventStub) => void;
+type ActivateHandler = (event: { waitUntil: (work: Promise<unknown>) => void }) => void;
 type PushHandler = (event: {
   data?: { json: () => unknown };
   waitUntil: (work: Promise<unknown>) => void;
@@ -23,18 +32,19 @@ type NotificationClickHandler = (event: {
   waitUntil: (work: Promise<unknown>) => void;
 }) => void;
 type CacheMatch = (
-  request: FetchEventStub["request"] | string,
+  request: RequestStub | string,
 ) => Promise<ServiceWorkerResponse | undefined>;
 
 const serviceWorkerSource = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
+const ORIGIN = "https://metro-live-time.test";
 
 describe("service worker", () => {
   it.each([
-    { mode: "navigate", destination: "document" },
-    { mode: "same-origin", destination: "style" },
+    { mode: "navigate", destination: "document", path: "/lisboa" },
+    { mode: "no-cors", destination: "style", path: "/_next/static/css/app.css" },
   ])(
     "não bloqueia $destination enquanto escreve na cache",
-    async ({ mode, destination }) => {
+    async ({ mode, destination, path }) => {
       const cacheWrite = createDeferredPromise();
       const networkResponse: ServiceWorkerResponse = {
         ok: true,
@@ -46,12 +56,7 @@ describe("service worker", () => {
       });
       const responsePromises: Array<Promise<ServiceWorkerResponse>> = [];
       const lifetimePromises: Array<Promise<unknown>> = [];
-      const request = {
-        destination,
-        method: "GET",
-        mode,
-        url: `https://metro-live-time.test/${destination}`,
-      };
+      const request = createRequest({ destination, mode, path });
 
       fetchHandler({
         request,
@@ -69,6 +74,70 @@ describe("service worker", () => {
       await lifetimePromises[0];
     },
   );
+
+  it.each([
+    { name: "uma navegação RSC (_rsc na query)", request: createRequest({ path: "/lisboa/mapa?_rsc=abc12" }) },
+    {
+      name: "um prefetch RSC (header RSC)",
+      request: createRequest({ path: "/lisboa/mapa", headers: { RSC: "1", "Next-Router-Prefetch": "1" } }),
+    },
+    {
+      name: "um documento com _rsc na query",
+      request: createRequest({ path: "/lisboa/mapa?_rsc=abc12", mode: "navigate", destination: "document" }),
+    },
+    { name: "um GET sem ficheiro imutável", request: createRequest({ path: "/lisboa/opengraph-image" }) },
+    { name: "um pedido à API", request: createRequest({ path: "/api/status" }) },
+    { name: "um POST", request: createRequest({ path: "/_next/static/chunks/app.js", method: "POST" }) },
+    {
+      name: "um ficheiro de outra origem",
+      request: createRequest({ path: "/_next/static/chunks/app.js", origin: "https://cdn.example" }),
+    },
+  ])("não interceta $name", ({ request }) => {
+    const { fetchHandler, cachePut, fetch } = loadServiceWorker({});
+    const respondWith = vi.fn();
+    const waitUntil = vi.fn();
+
+    fetchHandler({ request, respondWith, waitUntil });
+
+    expect(respondWith).not.toHaveBeenCalled();
+    expect(waitUntil).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(cachePut).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "/_next/static/chunks/app.js",
+    "/assets/favicon.svg",
+    "/manifest.webmanifest",
+  ])("serve %s da cache sem ir à rede", async (path) => {
+    const cachedResponse: ServiceWorkerResponse = { ok: true, clone: vi.fn() };
+    const { fetchHandler, cachePut, fetch } = loadServiceWorker({ cacheMatch: async () => cachedResponse });
+    const responsePromises: Array<Promise<ServiceWorkerResponse>> = [];
+    const lifetimePromises: Array<Promise<unknown>> = [];
+
+    fetchHandler({
+      request: createRequest({ path, destination: "script", mode: "no-cors" }),
+      respondWith: (response) => responsePromises.push(response),
+      waitUntil: (work) => lifetimePromises.push(work),
+    });
+
+    await expect(responsePromises[0]).resolves.toBe(cachedResponse);
+    await expect(lifetimePromises[0]).resolves.toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(cachePut).not.toHaveBeenCalled();
+  });
+
+  it("apaga as caches de versões anteriores ao ativar", async () => {
+    const { activateHandler, cacheDelete } = loadServiceWorker({
+      cacheNames: ["metro-live-time-next-v1", "metro-live-time-next-v2"],
+    });
+    const lifetimePromises: Array<Promise<unknown>> = [];
+
+    activateHandler({ waitUntil: (work) => lifetimePromises.push(work) });
+    await lifetimePromises[0];
+
+    expect(cacheDelete).toHaveBeenCalledExactlyOnceWith("metro-live-time-next-v1");
+  });
 
   it("usa a navegação pedida em cache quando a rede falha", async () => {
     const request = createNavigationRequest("/lisboa/estacoes/alameda");
@@ -247,12 +316,14 @@ describe("service worker", () => {
 });
 
 function loadServiceWorker({
+  cacheNames = [],
   cacheWrite,
   cacheMatch = async () => undefined,
   networkError,
   networkResponse,
   windowClients = [],
 }: {
+  cacheNames?: string[];
   cacheWrite?: Promise<void>;
   cacheMatch?: CacheMatch;
   networkError?: Error;
@@ -264,21 +335,15 @@ function loadServiceWorker({
   }>;
 }) {
   let fetchHandler: FetchHandler | undefined;
+  let activateHandler: ActivateHandler | undefined;
   let pushHandler: PushHandler | undefined;
   let notificationClickHandler: NotificationClickHandler | undefined;
   const cachePut = vi.fn(() => cacheWrite ?? Promise.resolve());
   const showNotification = vi.fn().mockResolvedValue(undefined);
   const openWindow = vi.fn().mockResolvedValue(undefined);
   const cache = { add: vi.fn(), put: cachePut };
-  const context = vm.createContext({
-    URL,
-    caches: {
-      delete: vi.fn(),
-      keys: vi.fn(async () => []),
-      match: cacheMatch,
-      open: vi.fn(async () => cache),
-    },
-    fetch: vi.fn(async () => {
+  const cacheDelete = vi.fn(async () => true);
+  const fetch = vi.fn(async () => {
       if (networkError) {
         throw networkError;
       }
@@ -287,11 +352,22 @@ function loadServiceWorker({
       }
 
       return networkResponse;
-    }),
+  });
+  const context = vm.createContext({
+    URL,
+    caches: {
+      delete: cacheDelete,
+      keys: vi.fn(async () => cacheNames),
+      match: cacheMatch,
+      open: vi.fn(async () => cache),
+    },
+    fetch,
     self: {
       addEventListener: (eventName: string, handler: unknown) => {
         if (eventName === "fetch") {
           fetchHandler = handler as FetchHandler;
+        } else if (eventName === "activate") {
+          activateHandler = handler as ActivateHandler;
         } else if (eventName === "push") {
           pushHandler = handler as PushHandler;
         } else if (eventName === "notificationclick") {
@@ -299,7 +375,7 @@ function loadServiceWorker({
         }
       },
       clients: { claim: vi.fn(), matchAll: vi.fn().mockResolvedValue(windowClients), openWindow },
-      location: { origin: "https://metro-live-time.test" },
+      location: { origin: ORIGIN },
       registration: { showNotification },
       skipWaiting: vi.fn(),
     },
@@ -307,14 +383,17 @@ function loadServiceWorker({
 
   vm.runInContext(serviceWorkerSource, context);
 
-  if (!fetchHandler) {
-    throw new Error("O service worker não registou o handler de fetch.");
+  if (!fetchHandler || !activateHandler) {
+    throw new Error("O service worker não registou os handlers de fetch e activate.");
   }
   if (!pushHandler || !notificationClickHandler) {
     throw new Error("O service worker não registou os handlers de notificações.");
   }
 
   return {
+    activateHandler,
+    cacheDelete,
+    fetch,
     fetchHandler,
     pushHandler,
     notificationClickHandler,
@@ -324,13 +403,26 @@ function loadServiceWorker({
   };
 }
 
-function createNavigationRequest(pathname: string) {
-  return {
-    destination: "document",
-    method: "GET",
-    mode: "navigate",
-    url: `https://metro-live-time.test${pathname}`,
-  };
+function createNavigationRequest(path: string): RequestStub {
+  return createRequest({ path, mode: "navigate", destination: "document" });
+}
+
+function createRequest({
+  path,
+  destination = "",
+  headers = {},
+  method = "GET",
+  mode = "cors",
+  origin = ORIGIN,
+}: {
+  path: string;
+  destination?: string;
+  headers?: Record<string, string>;
+  method?: string;
+  mode?: string;
+  origin?: string;
+}): RequestStub {
+  return { destination, headers: new Headers(headers), method, mode, url: `${origin}${path}` };
 }
 
 function createDeferredPromise(): {

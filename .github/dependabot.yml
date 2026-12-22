@@ -14,8 +14,19 @@ updates:
         update-types:
           - minor
           - patch
+      # À parte, porque muda os browsers do CI e pode obrigar a rever as capturas de referência.
+      playwright:
+        patterns:
+          - "playwright"
+          - "@playwright/test"
+        update-types:
+          - minor
+          - patch
       development:
         dependency-type: development
+        exclude-patterns:
+          - "playwright"
+          - "@playwright/test"
         update-types:
           - minor
           - patch

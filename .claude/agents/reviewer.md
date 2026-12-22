@@ -2,7 +2,7 @@
 name: reviewer
 description: Revisor read-only de correção funcional, contratos, regressões e segurança no MetroLiveTime, incluindo as diferenças entre Lisboa e Porto. Usar para rever alterações antes de concluir ou na skill metro-quality-review.
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 ---
 

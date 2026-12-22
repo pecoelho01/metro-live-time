@@ -31,6 +31,7 @@ Código desta pasta corre apenas no servidor e é o único sítio onde podem exi
 - Construir respostas com `jsonResponse` e `errorResponse` de `http.ts`.
 - `errorResponse` e `jsonResponse` usam `no-store` por defeito; manter esse valor em erros, endpoints administrativos e respostas com dados de utilizadores.
 - Aplicar `cacheControl` público apenas a dados públicos e com tempos curtos, alinhados com a frequência de atualização dos dados.
+- Exceção: estatísticas agregadas sobre janelas longas, como o histórico de interrupções de 24 h, 7 e 30 dias (`/api/interruptions`), podem usar um `stale-while-revalidate` longo (até 45 min) para evitar arranques a frio da função. O `s-maxage` mantém-se curto, para que, com tráfego, os dados não fiquem mais antigos do que isso; só o primeiro pedido depois de um período sem acessos recebe a versão antiga. Não aplicar esta exceção a estado em tempo real.
 
 ## Segredos e dados sensíveis
 

@@ -1,24 +1,28 @@
 {
+  "updatedAt": "2026-01-15T11:55:00.000Z",
+  "source": "Metropolitano de Lisboa",
   "stations": [
     {
       "name": "Marquês de Pombal",
+      "total": 2,
       "operational": 1,
       "outOfService": 1,
-      "total": 2,
+      "status": "disrupted",
       "equipment": [
-        { "number": "1", "location": "Rua - Átrio", "operational": true },
-        { "number": "2", "location": "Átrio - Cais da Linha Azul", "operational": false }
+        { "number": "1", "location": "Rua - Átrio", "label": "Operacional", "operational": true },
+        { "number": "2", "location": "Átrio - Cais da Linha Azul", "label": "Fora de serviço", "operational": false }
       ]
     },
     {
       "name": "Oriente",
+      "total": 3,
       "operational": 3,
       "outOfService": 0,
-      "total": 3,
+      "status": "operational",
       "equipment": [
-        { "number": "1", "location": "Rua - Átrio", "operational": true },
-        { "number": "2", "location": "Átrio - Cais", "operational": true },
-        { "number": "3", "location": "Átrio - Gare do Oriente", "operational": true }
+        { "number": "1", "location": "Rua - Átrio", "label": "Operacional", "operational": true },
+        { "number": "2", "location": "Átrio - Cais", "label": "Operacional", "operational": true },
+        { "number": "3", "location": "Átrio - Gare do Oriente", "label": "Operacional", "operational": true }
       ]
     }
   ]

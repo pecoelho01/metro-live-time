@@ -1,15 +1,31 @@
 import type { Page } from "@playwright/test";
 
+interface PlannedJourney {
+  /** Caminho do planeador da rede, por exemplo `/porto/viagem`. */
+  plannerPath?: string;
+  origin: string;
+  destinationQuery: string;
+  destinationOption: RegExp;
+}
+
 /** A lista de sugestões do destino; a lista de estações de início também tem opções com os mesmos nomes. */
 export function destinationOptions(page: Page) {
   return page.getByRole("listbox", { name: "Sugestões de destino" });
 }
 
+export async function planJourney(page: Page, journey: PlannedJourney) {
+  await page.goto(journey.plannerPath ?? "/lisboa/viagem");
+  await page.getByLabel("Estação de início").selectOption({ label: journey.origin });
+  await page.getByRole("combobox", { name: "Para onde vais?" }).fill(journey.destinationQuery);
+  await destinationOptions(page).getByRole("option", { name: journey.destinationOption }).click();
+  await page.getByRole("button", { name: "Pesquisar viagem" }).click();
+}
+
 /** Marquês de Pombal → Oceanário (local do Google): obriga a um transbordo para a linha Vermelha. */
 export async function planJourneyToOceanario(page: Page) {
-  await page.goto("/lisboa/viagem");
-  await page.getByLabel("Estação de início").selectOption({ label: "Marquês de Pombal" });
-  await page.getByRole("combobox", { name: "Para onde vais?" }).fill("Oceanário");
-  await destinationOptions(page).getByRole("option", { name: /Oceanário de Lisboa/ }).click();
-  await page.getByRole("button", { name: "Pesquisar viagem" }).click();
+  await planJourney(page, {
+    origin: "Marquês de Pombal",
+    destinationQuery: "Oceanário",
+    destinationOption: /Oceanário de Lisboa/,
+  });
 }

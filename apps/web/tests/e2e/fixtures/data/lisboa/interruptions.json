@@ -7,5 +7,6 @@
     "Amarela": { "last24Hours": 1, "last7Days": 1, "last30Days": 3 },
     "Verde": { "last24Hours": 0, "last7Days": 0, "last30Days": 1 },
     "Vermelha": { "last24Hours": 0, "last7Days": 2, "last30Days": 3 }
-  }
+  },
+  "updatedAt": "2026-01-15T11:50:00.000Z"
 }

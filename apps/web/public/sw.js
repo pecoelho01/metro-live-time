@@ -1,9 +1,14 @@
-const CACHE_NAME = "metro-live-time-next-v1";
+// Mudar o nome quando a estratégia de cache muda, para o `activate` apagar as entradas antigas.
+const CACHE_NAME = "metro-live-time-next-v2";
 const APP_SHELL = [
   "/",
   "/assets/favicon.svg",
   "/manifest.webmanifest",
 ];
+// Só estes ficheiros são servidos da cache primeiro: os de `/_next/static/` têm um hash no nome e os de
+// `/assets/` não mudam entre builds. O resto (respostas RSC, imagens geradas, etc.) vai sempre à rede.
+const IMMUTABLE_ASSET_PREFIXES = ["/_next/static/", "/assets/"];
+const APP_SHELL_ASSETS = new Set(APP_SHELL.filter((path) => path !== "/"));
 const NOTIFICATION_ICON = "/assets/favicon.svg";
 const NOTIFICATION_LINES = new Set(["Azul", "Amarela", "Verde", "Vermelha"]);
 
@@ -22,7 +27,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   const requestIsCacheable = (
     request.method === "GET"
+    && url.origin === self.location.origin
     && !url.pathname.startsWith("/api/")
+    && !isRscRequest(request, url)
   );
 
   if (!requestIsCacheable) {
@@ -38,7 +45,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  respondToAsset(event);
+  if (isCacheFirstAsset(url)) {
+    respondToAsset(event);
+  }
 });
 
 self.addEventListener("push", (event) => {
@@ -69,6 +78,20 @@ self.addEventListener("notificationclick", (event) => {
 
   event.waitUntil(openNotificationTarget(targetUrl));
 });
+
+/**
+ * As respostas RSC do Next dependem do build: servir uma de um build anterior obriga o Next a recarregar a página.
+ */
+function isRscRequest(request, url) {
+  return url.searchParams.has("_rsc") || request.headers.get("RSC") === "1";
+}
+
+function isCacheFirstAsset(url) {
+  return (
+    IMMUTABLE_ASSET_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
+    || APP_SHELL_ASSETS.has(url.pathname)
+  );
+}
 
 async function cacheAppShell() {
   const cache = await caches.open(CACHE_NAME);

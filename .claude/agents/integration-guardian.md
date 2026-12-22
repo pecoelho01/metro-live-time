@@ -2,7 +2,7 @@
 name: integration_guardian
 description: Guardião read-only das integrações externas, cache e segredos do MetroLiveTime. Usar quando uma alteração tocar em apps/web/src/app/api, apps/web/src/server, Supabase ou fornecedores externos (API do Metro, elevadores, geocodificação).
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 ---
 

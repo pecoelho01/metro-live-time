@@ -2,7 +2,7 @@
 name: test_auditor
 description: Auditor de testes e verificações determinísticas do MetroLiveTime. Corre pnpm test e pnpm check e identifica lacunas de cobertura, sem alterar código. Usar quando uma alteração mexer em testes ou em comportamento com pouca cobertura, ou na skill metro-quality-review.
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: medium
 ---
 

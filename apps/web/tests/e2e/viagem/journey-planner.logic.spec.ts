@@ -1,6 +1,10 @@
-import { mockPlacesNotConfigured } from "../fixtures/api-mocks";
+import { mockDistantPlace, mockPlacesNotConfigured } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
-import { destinationOptions, planJourneyToOceanario } from "../helpers/journey";
+import { destinationOptions, planJourney, planJourneyToOceanario } from "../helpers/journey";
+
+const CACILHAS_COORDINATES = "38.6877,-9.1485";
+const CABO_DA_ROCA_COORDINATES = "38.7804,-9.4989";
+const MARQUES_DE_POMBAL_COORDINATES = "38.7246,-9.15";
 
 test.describe("planeador de viagem (dados)", () => {
   test("calcula o transbordo e a saída recomendada", async ({ page }) => {
@@ -50,4 +54,78 @@ test.describe("planeador de viagem (dados)", () => {
 
     await expect(page.getByText("Escreve pelo menos 3 caracteres para procurar locais.")).toBeVisible();
   });
+
+  test("leva ao terminal fluvial do Cais do Sodré um destino longe do metro", async ({ page }) => {
+    await mockDistantPlace(page, "cacilhas");
+
+    await planJourney(page, { origin: "Marquês de Pombal", destinationQuery: "Cacilhas", destinationOption: /Cacilhas/ });
+
+    await expect(page.locator(".journey-summary h2")).toHaveText("Marquês de Pombal → Terminal Fluvial de Cacilhas");
+    await expect(page.locator(".journey-leg").last()).toContainText("Cais do Sodré");
+    await expect(page.locator(".journey-access")).toContainText("Saída · Cais do Sodré");
+    const walkingLink = page.getByRole("link", { name: "Ver percurso pedonal no mapa" });
+    await expect(walkingLink).toHaveAttribute("target", "_blank");
+    const walkingDirections = await mapsDirections(walkingLink.getAttribute("href"));
+    expect(walkingDirections.get("travelmode")).toBe("walking");
+    expect(walkingDirections.get("destination")).toBe(CACILHAS_COORDINATES);
+  });
+
+  test("manda para o Google Maps um destino longe do metro sem ligação conhecida", async ({ page }) => {
+    await mockDistantPlace(page, "caboDaRoca");
+
+    await planJourney(page, { origin: "Marquês de Pombal", destinationQuery: "Cabo da Roca", destinationOption: /Cabo da Roca/ });
+
+    await expect(page.locator(".journey-summary h2")).toHaveText("Marquês de Pombal → Cabo da Roca");
+    await expect(page.locator(".journey-leg")).toHaveCount(0);
+    await expect(page.getByText("Não existe uma ligação intermédia suficientemente segura para este destino."))
+      .toBeVisible();
+    const transitLink = page.getByRole("link", { name: "Ver percurso completo no Google Maps" });
+    await expect(transitLink).toHaveAttribute("target", "_blank");
+    const transitDirections = await mapsDirections(transitLink.getAttribute("href"));
+    expect(transitDirections.get("travelmode")).toBe("transit");
+    expect(transitDirections.get("origin")).toBe(MARQUES_DE_POMBAL_COORDINATES);
+    expect(transitDirections.get("destination")).toBe(CABO_DA_ROCA_COORDINATES);
+  });
+
+  test("sugere ir a pé quando a estação de partida é a mais conveniente", async ({ page }) => {
+    await planJourney(page, {
+      origin: "Marquês de Pombal",
+      destinationQuery: "Marquês de Pombal",
+      destinationOption: /Marquês de Pombal/,
+    });
+
+    await expect(page.getByText("Já estás na estação mais conveniente: Marquês de Pombal")).toBeVisible();
+    await expect(page.locator(".journey-leg")).toHaveCount(0);
+    await expect(page.locator(".journey-summary__meta")).toContainText("0 estações · 0 transbordos");
+    // Sem metro, só aparece a saída, sem a entrada na estação.
+    await expect(page.locator(".journey-access")).not.toContainText("Entrada ·");
+    await expect(page.getByRole("link", { name: "Ver percurso pedonal no mapa" })).toBeVisible();
+  });
+
+  test("planeia uma viagem no Porto com estimativas, sem pedir tempos reais", async ({ page }) => {
+    const waitingRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/waiting/")) waitingRequests.push(request.url());
+    });
+
+    await planJourney(page, {
+      plannerPath: "/porto/viagem",
+      origin: "Trindade",
+      destinationQuery: "Bolhao",
+      destinationOption: /Bolhao/,
+    });
+
+    await expect(page.locator(".journey-summary h2")).toHaveText("Trindade → Bolhao");
+    const upcomingTrains = page.locator(".journey-upcoming-trains").first();
+    await expect(upcomingTrains).toHaveClass(/estimated/);
+    await expect(upcomingTrains).toContainText("Estimativa por horário/intervalo");
+    expect(waitingRequests).toEqual([]);
+  });
 });
+
+/** Os links do Google Maps levam a origem, o destino e o meio de transporte nos parâmetros. */
+async function mapsDirections(hrefPromise: Promise<string | null>) {
+  const href = await hrefPromise;
+  expect(href).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\/\?/);
+  return new URL(href ?? "").searchParams;
+}

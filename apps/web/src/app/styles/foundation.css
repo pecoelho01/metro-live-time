@@ -61,6 +61,9 @@
 
 body {
   margin: 0;
+  /* Com viewport-fit=cover, afasta o conteúdo do notch em landscape. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   background:
     linear-gradient(var(--line) 1px, transparent 1px),
     linear-gradient(90deg, var(--line) 1px, transparent 1px),

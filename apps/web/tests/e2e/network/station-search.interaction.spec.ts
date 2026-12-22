@@ -1,7 +1,11 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 
 const MARQUES_DE_POMBAL_PATH = /\/lisboa\/estacoes\/marques-de-pombal$/;
 const MARQUES_DE_POMBAL_COORDINATES = { latitude: 38.7246, longitude: -9.15 };
+// Códigos de GeolocationPositionError.
+const PERMISSION_DENIED = 1;
+const POSITION_UNAVAILABLE = 2;
 
 test.describe("pesquisa de estação", () => {
   test("abre a estação escolhida nas sugestões", async ({ page }) => {
@@ -58,4 +62,56 @@ test.describe("pesquisa de estação", () => {
       await expect(page).toHaveURL(MARQUES_DE_POMBAL_PATH);
     });
   });
+
+  test.describe("sem localização", () => {
+    test("pede para permitir a localização quando é recusada", async ({ page }) => {
+      await failGeolocation(page, PERMISSION_DENIED);
+      await page.goto("/lisboa");
+
+      await page.getByRole("button", { name: "Usar estação mais próxima" }).click();
+
+      await expect(page.getByRole("button", { name: "Permite a localização" })).toBeVisible();
+      await expect(page).toHaveURL(/\/lisboa$/);
+    });
+
+    test("avisa quando o browser não tem localização", async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "geolocation", { value: undefined, configurable: true });
+      });
+      await page.goto("/lisboa");
+
+      await page.getByRole("button", { name: "Usar estação mais próxima" }).click();
+
+      await expect(page.getByRole("button", { name: "Localização indisponível" })).toBeVisible();
+    });
+
+    test("avisa quando a posição não está disponível", async ({ page }) => {
+      // Bug: qualquer erro de localização mostra "Permite a localização", mesmo com a permissão dada e sem sinal
+      // de GPS (POSITION_UNAVAILABLE) ou com o tempo esgotado (TIMEOUT), o que leva a pessoa a procurar uma
+      // permissão que já deu (StationExplorer.tsx). Issue por criar.
+      test.fail();
+      await failGeolocation(page, POSITION_UNAVAILABLE);
+      await page.goto("/lisboa");
+
+      await page.getByRole("button", { name: "Usar estação mais próxima" }).click();
+
+      await expect(page.getByRole("button", { name: "Localização indisponível" })).toBeVisible();
+    });
+  });
 });
+
+/**
+ * Faz o pedido de localização falhar com o código indicado. Simula o erro em vez de recusar a permissão no
+ * contexto, porque cada motor (Chromium, WebKit) trata de forma diferente uma permissão que não foi concedida.
+ */
+async function failGeolocation(page: Page, errorCode: number) {
+  await page.addInitScript((code) => {
+    navigator.geolocation.getCurrentPosition = (_onSuccess, onError) => onError?.({
+      code,
+      message: "Erro simulado nos testes e2e.",
+      PERMISSION_DENIED: 1,
+      POSITION_UNAVAILABLE: 2,
+      TIMEOUT: 3,
+    });
+  }, errorCode);
+}

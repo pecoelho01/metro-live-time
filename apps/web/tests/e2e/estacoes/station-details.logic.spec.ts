@@ -40,4 +40,36 @@ test.describe("detalhes da estação (dados)", () => {
     await expect(page.getByRole("tabpanel")).toContainText("Cais e veículos nivelados");
     expect(elevatorRequests).toEqual([]);
   });
+
+  test("Ver mapa e direções abre a localização com o link do Google Maps para a estação", async ({ page }) => {
+    await page.goto("/lisboa/estacoes/marques-de-pombal");
+
+    // O atalho "Ver mapa e direções" é um botão que abre o separador; o link externo está nesse separador.
+    await page.locator(".station-location-shortcut").filter({ hasText: "Ver mapa e direções" })
+      .getByRole("button", { name: "Ver localização de Marquês de Pombal" })
+      .click();
+
+    await expect(page.getByRole("tab", { name: "Localização" })).toHaveAttribute("aria-selected", "true");
+    const mapsLink = page.getByRole("link", { name: "Abrir no Google Maps" });
+    await expect(mapsLink).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=38.7246%2C-9.15");
+    await expect(mapsLink).toHaveAttribute("target", "_blank");
+  });
+
+  test("Consultar informação oficial aponta para a página da estação no site do operador", async ({ page }) => {
+    await page.goto("/lisboa/estacoes/marques-de-pombal");
+    await page.getByRole("tab", { name: "Acessibilidade" }).click();
+
+    const officialLink = page.getByRole("link", { name: "Consultar informação oficial" });
+    await expect(officialLink).toHaveAttribute("href", "https://www.metrolisboa.pt/viajar/marques-de-pombal/");
+    await expect(officialLink).toHaveAttribute("target", "_blank");
+    await expect(officialLink).toHaveAttribute("rel", "noreferrer");
+  });
+
+  test("Consultar informação oficial no Porto aponta para a página de acessibilidade do operador", async ({ page }) => {
+    await page.goto("/porto/estacoes/trindade");
+    await page.getByRole("tab", { name: "Acessibilidade" }).click();
+
+    await expect(page.getByRole("link", { name: "Consultar informação oficial" }))
+      .toHaveAttribute("href", "https://www.metrodoporto.pt/pages/316");
+  });
 });

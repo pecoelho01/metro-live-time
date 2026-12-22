@@ -2,9 +2,23 @@ import type { Page, Route } from "@playwright/test";
 import lisbonElevators from "./data/lisboa/elevators.json";
 import lisbonInterruptions from "./data/lisboa/interruptions.json";
 import placesAutocomplete from "./data/lisboa/places-autocomplete.json";
+import caboDaRocaAutocomplete from "./data/lisboa/places-autocomplete-cabo-da-roca.json";
+import cacilhasAutocomplete from "./data/lisboa/places-autocomplete-cacilhas.json";
 import placesDetails from "./data/lisboa/places-details.json";
+import caboDaRocaDetails from "./data/lisboa/places-details-cabo-da-roca.json";
+import cacilhasDetails from "./data/lisboa/places-details-cacilhas.json";
 import lisbonOperationalStatus from "./data/lisboa/status-operational.json";
 import marquesDePombalWaiting from "./data/lisboa/waiting-marques-de-pombal.json";
+
+/**
+ * Locais a mais de 1,2 km de qualquer estação (`MAX_METRO_WALKING_DISTANCE`): Cacilhas liga ao metro pelo
+ * terminal fluvial do Cais do Sodré; o Cabo da Roca não tem ligação recomendada e só oferece o Google Maps.
+ */
+const DISTANT_PLACES = {
+  cacilhas: { autocomplete: cacilhasAutocomplete, details: cacilhasDetails },
+  caboDaRoca: { autocomplete: caboDaRocaAutocomplete, details: caboDaRocaDetails },
+};
+export type DistantPlace = keyof typeof DISTANT_PLACES;
 
 /** Valores em minúsculas, como a API do Metro de Lisboa os devolve por linha. */
 export type LisbonLineName = "amarela" | "azul" | "verde" | "vermelha";
@@ -65,6 +79,13 @@ export async function mockPlacesNotConfigured(page: Page) {
     status: 503,
     json: { error: "places_not_configured" },
   }));
+}
+
+/** A pesquisa de locais passa a devolver apenas o local indicado, em vez do Oceanário. */
+export async function mockDistantPlace(page: Page, place: DistantPlace) {
+  const { autocomplete, details } = DISTANT_PLACES[place];
+  await page.route("**/api/places/autocomplete", (route) => route.fulfill({ json: autocomplete }));
+  await page.route("**/api/places/details", (route) => route.fulfill({ json: details }));
 }
 
 function isExternalRequest(url: URL) {

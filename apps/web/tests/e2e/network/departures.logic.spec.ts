@@ -54,4 +54,20 @@ test.describe("partidas", () => {
     await expect(page.locator(".source-badge").first()).toHaveText("Estimado");
     expect(waitingRequests).toEqual([]);
   });
+
+  test("o início do Porto abre a estação escolhida com estimativas, sem pedir tempos reais", async ({ page }) => {
+    const waitingRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/waiting/")) waitingRequests.push(request.url());
+    });
+
+    await page.goto("/porto");
+    await expect(page.getByRole("heading", { name: "Próximos metros" })).toBeVisible();
+    await page.getByLabel("Escolher estação").selectOption({ label: "Trindade" });
+
+    await expect(page).toHaveURL(/\/porto\/estacoes\/trindade$/);
+    await expect(page.getByRole("heading", { name: "Trindade" })).toBeVisible();
+    await expect(page.locator(".source-badge").first()).toHaveText("Estimado");
+    expect(waitingRequests).toEqual([]);
+  });
 });

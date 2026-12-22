@@ -52,13 +52,16 @@ O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts) e na `ma
 | Playwright (desktop, mobile e iPad) | `functional` | interação, lógica e aspeto | 4 | Sim |
 | Fluidez (não bloqueante) | `perf` | `perf-desktop`, `perf-mobile` | 1 | Não, enquanto os limites são calibrados |
 
-A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Quando o job principal falha, o relatório HTML e os traces ficam no artefacto `playwright-report`. A versão da imagem tem de acompanhar a versão de `@playwright/test`.
+A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Quando o job principal falha, o relatório HTML e os traces ficam no artefacto `playwright-report`. A versão da imagem é lida de `@playwright/test` em `apps/web/package.json`, que tem de ser uma versão exata.
 
 ## Falhas conhecidas
 
 Alguns testes estão marcados com `test.fail` porque a interface ainda tem problemas conhecidos. Quando forem corrigidos, o teste passa e o Playwright falha para lembrar de remover o `test.fail`:
 
 - Alvos de toque abaixo do mínimo (`network/home.visual.spec.ts`, #106): não cumprem `.agents/policies/responsive-ui.md` nem o critério 2.5.8 da WCAG 2.2 (44 px em ecrãs táteis, 24 px em desktop).
+- "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, issue por criar): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
+- Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, issue por criar): o aviso só existe no painel de favoritos, escondido nessa página.
+- Posição indisponível mostra "Permite a localização" (`network/station-search.interaction.spec.ts`, issue por criar): qualquer erro de localização pede a permissão, mesmo quando já foi dada.
 
 ## Dados de teste
 

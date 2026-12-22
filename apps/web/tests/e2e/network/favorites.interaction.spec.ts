@@ -5,6 +5,15 @@ const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const MARQUES_DE_POMBAL_FAVORITE = lisbonFavoriteGroups([
   { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
 ]);
+// O cartão de favoritos só aparece com estações guardadas; o grupo por defeito mantém-no visível sem o grupo Casa.
+const HOME_GROUP_WITH_MARQUES_DE_POMBAL = lisbonFavoriteGroups([
+  { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
+  { id: "casa", name: "Casa", stationCodes: ["MP"] },
+]);
+const EMPTY_HOME_GROUP = lisbonFavoriteGroups([
+  { id: "my-favorites", name: "Os meus favoritos", stationCodes: [] },
+  { id: "casa", name: "Casa", stationCodes: [] },
+]);
 
 test.describe("favoritos", () => {
   test("guarda a estação num grupo novo a partir do pop-up", async ({ page }) => {
@@ -57,5 +66,63 @@ test.describe("favoritos", () => {
     await groupForm.getByRole("button", { name: "Criar grupo" }).click();
 
     await expect(page.locator(".favorite-group").getByText("Trabalho", { exact: true })).toBeVisible();
+  });
+
+  test("muda o nome de um grupo", async ({ page }) => {
+    await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
+    await page.goto("/lisboa");
+    page.once("dialog", (dialog) => dialog.accept("Trabalho"));
+
+    await page.getByRole("button", { name: "Editar" }).click();
+
+    const favoritesCard = page.locator(".favorites-card");
+    await expect(favoritesCard.getByText("Trabalho", { exact: true })).toBeVisible();
+    await expect(favoritesCard.getByText("Casa", { exact: true })).toBeHidden();
+  });
+
+  test("elimina um grupo", async ({ page }) => {
+    await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
+    await page.goto("/lisboa");
+
+    await page.getByRole("button", { name: "Eliminar" }).click();
+
+    const favoritesCard = page.locator(".favorites-card");
+    await expect(favoritesCard.getByText("Casa", { exact: true })).toBeHidden();
+    await expect(favoritesCard.getByText("Os meus favoritos", { exact: true })).toBeVisible();
+  });
+
+  test("guarda a estação num grupo existente com o sentido escolhido", async ({ page }) => {
+    await seedLocalStorage(page, EMPTY_HOME_GROUP);
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
+    const saveDialog = page.getByRole("dialog", { name: "Guardar estação" });
+    await saveDialog.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
+    await saveDialog.getByLabel("Guardar num grupo").selectOption({ label: "Casa" });
+    await saveDialog.getByRole("button", { name: "Guardar no grupo" }).click();
+
+    await expect(saveDialog).toBeHidden();
+    await expect(page.locator(".results").getByRole("button", { name: "Abrir opções do favorito" })).toBeVisible();
+  });
+
+  test("Guardar no grupo fica desativado até escolher um grupo", async ({ page }) => {
+    await seedLocalStorage(page, EMPTY_HOME_GROUP);
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
+
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Guardar no grupo" })).toBeDisabled();
+  });
+
+  test("remove a estação dos favoritos a partir do pop-up", async ({ page }) => {
+    await seedLocalStorage(page, MARQUES_DE_POMBAL_FAVORITE);
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    await page.locator(".results").getByRole("button", { name: "Abrir opções do favorito" }).click();
+    await page.getByRole("dialog", { name: "Opções do favorito" }).getByRole("button", { name: "Remover dos favoritos" })
+      .click();
+
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page.locator(".results").getByRole("button", { name: "Guardar estação" })).toBeVisible();
   });
 });
