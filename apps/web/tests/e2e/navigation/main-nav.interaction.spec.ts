@@ -162,16 +162,11 @@ test.describe("navegação principal", () => {
     await expect(page.getByRole("heading", { name: "Qual rede?" })).toBeVisible();
   });
 
-  test("alterna o tema e mantém-no depois de recarregar", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "light" });
+  test("o cabeçalho e a barra não têm botão de tema", async ({ page }) => {
     await page.goto("/lisboa");
 
-    await page.getByRole("button", { name: "Ativar modo escuro" }).filter({ visible: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("button", { name: "Ativar modo claro" }).filter({ visible: true })).toBeVisible();
+    await expect(mainMenu(page)).toBeAttached();
+    await expect(page.getByRole("button", { name: /modo (claro|escuro)/i, includeHidden: true })).toHaveCount(0);
   });
 
   test("o vidro fica na barra e o conteúdo é opaco", async ({ page }) => {

@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ThemeToggle } from "@/app/ui/ThemeToggle";
 import { MainNavigation } from "@/app/(metro)/[network]/ui/MainNavigation";
 import { NetworkSwitchLink } from "@/app/(metro)/[network]/ui/NetworkSwitchLink";
 import { NetworkStatusProvider } from "@/app/(metro)/[network]/ui/NetworkStatusProvider";
@@ -51,7 +50,6 @@ export default async function MetroLayout({ children, params }: {
                 Ao vivo
               </span>
               <SettingsLink network={network} />
-              <ThemeToggle />
             </div>
           </header>
           <MainNavigation network={network} />

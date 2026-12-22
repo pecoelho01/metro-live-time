@@ -3,7 +3,6 @@
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ThemeToggle } from "@/app/ui/ThemeToggle";
 import { useDepartures } from "@/app/(metro)/[network]/home/hooks/useDepartures";
 import { useNetworkStatus } from "@/app/(metro)/[network]/ui/NetworkStatusProvider";
 import { isLineInterrupted, type LineStatus } from "@/app/(metro)/[network]/lib/status-utils";
@@ -178,9 +177,6 @@ function FullOutage() {
           <div>
             <p className="eyebrow">Aviso de circulação</p>
             <h1>Metro de Lisboa fora de serviço</h1>
-          </div>
-          <div className="top-actions">
-            <ThemeToggle />
           </div>
         </div>
         <p className="outage-copy">

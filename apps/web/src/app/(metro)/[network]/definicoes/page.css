@@ -14,6 +14,10 @@
     padding: 24px;
   }
 
+  .settings-card + .settings-card {
+    margin-top: 16px;
+  }
+
   .settings-card__heading {
     align-items: center;
     display: flex;
@@ -83,7 +87,9 @@
   }
 
   .settings-status dt,
-  .settings-lines legend {
+  .settings-lines legend,
+  .settings-theme legend,
+  .settings-glass label {
     color: var(--subtle);
     font-size: 11px;
     font-weight: 800;
@@ -188,6 +194,98 @@
 
   .settings-danger p {
     font-size: 12px;
+  }
+
+  .settings-theme {
+    border: 0;
+    margin: 0;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .settings-theme legend {
+    margin-bottom: 12px;
+    padding: 0;
+  }
+
+  .settings-theme__options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 420px;
+  }
+
+  .settings-theme__options label {
+    display: grid;
+    min-height: 44px;
+    position: relative;
+  }
+
+  /* O botão de opção fica invisível, mas cobre a etiqueta: continua focável e clicável. */
+  .settings-theme__options input {
+    cursor: pointer;
+    height: 100%;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    position: absolute;
+    width: 100%;
+  }
+
+  .settings-theme__options span {
+    color: var(--muted);
+    display: grid;
+    font-size: 12px;
+    font-weight: 750;
+    place-items: center;
+    text-transform: uppercase;
+  }
+
+  .settings-theme__options label:has(:focus-visible) {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .settings-theme > p,
+  .settings-glass p {
+    color: var(--muted);
+    line-height: 1.6;
+    margin: 10px 0 0;
+  }
+
+  .settings-glass input {
+    accent-color: var(--active);
+    cursor: pointer;
+    display: block;
+    margin: 4px 0 0;
+    min-height: 44px;
+    width: 100%;
+  }
+
+  .settings-glass__scale {
+    color: var(--muted);
+    display: flex;
+    font-size: 12px;
+    gap: 12px;
+    justify-content: space-between;
+  }
+
+  .settings-glass .settings-glass__override {
+    display: none;
+    margin-top: 12px;
+    padding: 13px 14px;
+  }
+
+  /* Nestes casos `glass.css` mantém o vidro opaco, seja qual for o valor escolhido. */
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .settings-glass .settings-glass__override {
+      display: block;
+    }
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .settings-glass .settings-glass__override {
+      display: block;
+    }
   }
 }
 

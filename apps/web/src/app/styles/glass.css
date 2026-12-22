@@ -12,15 +12,22 @@
      * Vidro. Com `--ink` por cima, o pior caso medido chega a 4.5:1 a partir de 53% de opacidade
      * (tema claro sobre preto) e de 64% (tema escuro sobre branco). `--muted`, `--subtle` e
      * `--live-ink` precisariam de cerca de 93%, por isso não se usam sobre vidro.
+     * A opacidade vai do mínimo, que garante esse contraste, até 100%, segundo `--glass-level`
+     * (0 a 1), que a pessoa escolhe nas Definições.
      */
     --glass-blur-radius: 20px;
     --glass-saturation: 180%;
     /* Com refração o desfoque é menor, para a distorção das bordas se ver. */
     --glass-refraction-blur: 10px;
     --glass-tint: #ffffff;
-    --glass-opacity: 66%;
+    --glass-level: 0.25;
+    --glass-opacity-min: 55%;
     /* Menus e diálogos ficam por cima de texto grande e precisam de mais opacidade. */
-    --glass-opacity-thick: 86%;
+    --glass-opacity-thick-min: 82%;
+    --glass-opacity: calc(var(--glass-opacity-min) + (100% - var(--glass-opacity-min)) * var(--glass-level));
+    --glass-opacity-thick: calc(
+      var(--glass-opacity-thick-min) + (100% - var(--glass-opacity-thick-min)) * var(--glass-level)
+    );
     --glass-filter: blur(var(--glass-blur-radius)) saturate(var(--glass-saturation));
     --glass-bg: color-mix(in srgb, var(--glass-tint) var(--glass-opacity), transparent);
     --glass-bg-thick: color-mix(in srgb, var(--glass-tint) var(--glass-opacity-thick), transparent);
@@ -58,7 +65,7 @@
   [data-theme="dark"] {
     --glass-tint: #1a1e21;
     /* Acima dos 64% exigidos, porque os mosaicos do mapa são claros mesmo no tema escuro. */
-    --glass-opacity: 72%;
+    --glass-opacity-min: 65%;
     --glass-border: rgba(255, 255, 255, 0.14);
     --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
@@ -342,8 +349,9 @@
     border-color: var(--content-border);
   }
 
-  /* Separadores da estação em cápsula segmentada. */
-  .station-detail-tabs {
+  /* Cápsula segmentada: separadores da estação e escolha do tema nas Definições. */
+  .station-detail-tabs,
+  .settings-theme__options {
     background: var(--content-bg-soft);
     border: 1px solid var(--content-border);
     border-radius: 999px;
@@ -352,7 +360,9 @@
     padding: 4px;
   }
 
-  .station-detail-tabs button {
+  .station-detail-tabs button,
+  .settings-theme__options label,
+  .settings-theme__options span {
     border-radius: 999px;
   }
 
@@ -360,9 +370,23 @@
     border-left: 0;
   }
 
-  .station-detail-tabs button.active {
+  .station-detail-tabs button.active,
+  .settings-theme__options input:checked + span {
     background: var(--glass-active-bg);
     box-shadow: var(--glass-active-shadow);
+  }
+
+  .settings-theme__options input:checked + span {
+    color: var(--on-active);
+  }
+
+  /* Com cores forçadas (alto contraste do Windows), o browser apaga o fundo que marca o tema escolhido. */
+  @media (forced-colors: active) {
+    .settings-theme__options input:checked + span {
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
   }
 
   /* Vidro fino: barra de navegação e controlos do mapa. */

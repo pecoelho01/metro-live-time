@@ -5,7 +5,6 @@ import Image from "next/image";
 import { useCallback, useLayoutEffect, useState } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { ThemeToggle } from "@/app/ui/ThemeToggle";
 import { GlassRefraction } from "@/app/(metro)/[network]/ui/GlassRefraction";
 import { NetworkSwitchLink } from "@/app/(metro)/[network]/ui/NetworkSwitchLink";
 import { SettingsLink } from "@/app/(metro)/[network]/ui/SettingsLink";
@@ -157,7 +156,6 @@ export function MainNavigation({ network }: { network: NetworkConfig }) {
           Ao vivo
         </span>
         <SettingsLink network={network} />
-        <ThemeToggle />
       </div>
     </nav>
   );

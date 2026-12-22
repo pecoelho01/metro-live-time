@@ -47,6 +47,7 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 | Cartão dentro de um painel | `--content-bg-soft` | `--content-border` | `--glass-radius-card` |
 | Campo de formulário | `--content-bg-soft` + `--content-input-shadow` | `--content-border` | `--radius` (14 px) |
 | Botão secundário e ícone | `--content-bg` | `--content-border` | Cápsula |
+| Controlo segmentado (separadores da estação, escolha do tema) | `--content-bg-soft` + `--content-input-shadow` | `--content-border` | Cápsula |
 | Ação principal e estado ativo | `--glass-active-bg` (sólido) + `--glass-active-shadow` | `--glass-active-border` | Cápsula |
 | Estado e atribuição do mapa | `--chrome` | `--line` | `--radius` |
 | Avisos (`.notice`) | `--notice-bg` | `--notice-border` | `--radius` |
@@ -67,7 +68,7 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 
 ### Preferências e suporte
 
-- Sem `backdrop-filter` ou com `prefers-reduced-transparency: reduce`, o vidro fica opaco e sem filtro.
+- Sem `backdrop-filter` ou com `prefers-reduced-transparency: reduce`, o vidro fica opaco e sem filtro, seja qual for o nível escolhido (as Definições explicam-no à pessoa).
 - Com `prefers-contrast: more`, fica também opaco, com contornos e texto secundário em `--ink`.
 - A refração (`GlassRefraction.tsx`) só existe em Chromium e só na barra de navegação (no mapa prejudicaria o arrastamento). Fica desligada nos casos acima. Safari e Firefox mostram o desfoque normal.
 
@@ -91,8 +92,12 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 - Um texto que encolhe num breakpoint pode deixar de ser "grande" e passar a precisar de 4.5:1. Exemplo real: os tempos de partida a 17 px em mobile.
 - Texto em controlos desativados está isento.
 - Sobre vidro, o pior caso com `--ink` chega a 4.5:1 a partir de 53% de opacidade (claro, sobre preto) e 64% (escuro, sobre branco). `--muted`, `--subtle` e `--live-ink` precisariam de cerca de 93%, por isso não se usam sobre vidro.
+- A opacidade do vidro é escolhida nas Definições (cartão "Aparência"). `--glass-level` vai de 0 a 1 (0.25 por omissão) e `--glass-opacity` e `--glass-opacity-thick` são calculadas entre o mínimo e 100%:
+  - `--glass-opacity-min`: 55% no tema claro e 65% no escuro;
+  - `--glass-opacity-thick-min`: 82% (menus e diálogos).
+- Os mínimos não podem descer: com o nível 0, um mínimo abaixo de 53% (claro) ou 64% (escuro) deixa o texto `--ink` sobre vidro abaixo de 4.5:1. O nível é guardado em `metro-glass-level` (0 a 100) e aplicado antes da pintura por `layout.tsx`; a omissão de `apps/web/src/app/lib/appearance.ts` e a de `glass.css` têm de coincidir.
 - Estes valores foram afinados em conjunto e não se alteram isoladamente. Se algum mudar, medir de novo os dois temas:
-  - `--glass-opacity` e `--glass-opacity-thick`;
+  - `--glass-opacity-min`, `--glass-opacity-thick-min` e o valor por omissão de `--glass-level`;
   - `--glass-shadow` (a sombra escurece o texto junto à barra);
   - `--content-bg` e `--content-bg-soft`;
   - `--glow-strength` (intensidade dos brilhos);
