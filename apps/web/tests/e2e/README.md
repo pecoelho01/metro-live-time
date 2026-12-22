@@ -52,7 +52,7 @@ O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts) e na `ma
 | Playwright (desktop, mobile e iPad) | `functional` | interação, lógica e aspeto | 4 | Sim |
 | Fluidez (não bloqueante) | `perf` | `perf-desktop`, `perf-mobile` | 1 | Não, enquanto os limites são calibrados |
 
-A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Quando o job principal falha, o relatório HTML e os traces ficam no artefacto `playwright-report`. A versão da imagem tem de acompanhar a versão de `@playwright/test`.
+A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Quando o job principal falha, o relatório HTML e os traces ficam no artefacto `playwright-report`. A versão da imagem é lida de `@playwright/test` em `apps/web/package.json`, que tem de ser uma versão exata.
 
 ## Falhas conhecidas
 

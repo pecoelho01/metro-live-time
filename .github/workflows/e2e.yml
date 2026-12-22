@@ -19,16 +19,42 @@ concurrency:
 permissions:
   contents: read
 
-# A imagem do Playwright tem de ter a mesma versão que @playwright/test em apps/web/package.json.
+# A imagem do Playwright tem de ter a mesma versão que @playwright/test, por isso é lida de apps/web/package.json.
+# Usa a tag da versão, sem digest, para acompanhar as atualizações do Dependabot sem alterações manuais.
 # As capturas de referência só são válidas quando geradas nesta imagem (fontes e renderização de Linux).
 jobs:
+  playwright-version:
+    name: Versão do Playwright
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Obter o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Ler a versão de @playwright/test
+        id: version
+        run: |
+          version=$(jq -r '.devDependencies["@playwright/test"]' apps/web/package.json)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=apps/web/package.json::@playwright/test tem de ter uma versão exata (x.y.z); encontrado: $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   e2e:
     name: Playwright (desktop, mobile e iPad)
+    needs: playwright-version
     if: github.event.pull_request.draft != true && inputs.update-snapshots != true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
-      image: mcr.microsoft.com/playwright@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5 # v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     env:
       # Interação, lógica e aspeto, com 4 workers; a fluidez corre no job `perf`.
@@ -76,11 +102,12 @@ jobs:
 
   perf:
     name: Fluidez (não bloqueante)
+    needs: playwright-version
     if: github.event.pull_request.draft != true && inputs.update-snapshots != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
-      image: mcr.microsoft.com/playwright@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5 # v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     env:
       # Corre sozinho, com 1 worker, para as medições não competirem por CPU com outros testes.
@@ -132,6 +159,7 @@ jobs:
 
   update-snapshots:
     name: Atualizar capturas de referência
+    needs: playwright-version
     # Só manualmente e nunca na main: o commit vai diretamente para a branch escolhida no workflow_dispatch.
     if: inputs.update-snapshots == true && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -139,7 +167,7 @@ jobs:
     permissions:
       contents: write
     container:
-      image: mcr.microsoft.com/playwright@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5 # v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
 
     steps:
