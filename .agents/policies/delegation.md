@@ -34,13 +34,15 @@ Critérios de tarefa grande:
 
 Regras:
 
-- O agente principal sugere o fluxo `/metro-implement` para tarefas grandes, mas não o inicia sem que o utilizador o invoque ou o peça. Se o utilizador recusar o fluxo, a tarefa segue como média.
+- Antes de começar, o agente principal indica ao utilizador, numa linha, o tamanho escolhido, o motivo e quem implementa. Exemplo: "Tarefa média: quatro ficheiros numa só área. Vou delegar no `implementer`." Não espera por resposta, exceto quando a tarefa é grande.
+- Se durante o trabalho surgir um critério de tarefa grande, o agente principal para, avisa o utilizador e sugere `/metro-implement` antes de continuar.
+- O agente principal sugere o fluxo `/metro-implement` para tarefas grandes, mas não o inicia sem que o utilizador o invoque ou o peça. Se o utilizador recusar o fluxo, a tarefa segue como média, mas o plano precisa da aprovação explícita do utilizador antes de lançar o `implementer`.
 - Se o utilizador pedir para o agente principal fazer a tarefa diretamente, essa indicação prevalece sobre o tamanho.
 - Em caso de dúvida entre pequena e média, tratar como pequena.
 
 ## Tarefas médias
 
-1. O agente principal escreve o plano no `Formato do plano`, sem lançar o `planner` e sem pedir aprovação ao utilizador, desde que o plano não alargue o âmbito pedido.
+1. O agente principal escreve o plano no `Formato do plano`, sem lançar o `planner` e sem pedir aprovação ao utilizador, desde que o plano não alargue o âmbito pedido. Uma tarefa grande em que o utilizador recusou o fluxo completo precisa sempre de aprovação do plano.
 2. Lança o `implementer` em primeiro plano com o plano na íntegra, a referência base e a indicação de que não deve criar commits.
 3. Lê o `git diff` real e o `git status --short`, confirma que os ficheiros alterados correspondem ao plano e que as validações reportadas foram executadas.
 4. Segue `Falhas e iterações` quando o resultado for `parcial` ou `bloqueado`.
