@@ -1,12 +1,12 @@
 ---
 name: implementer
-description: Implementador do MetroLiveTime. Executa um plano aprovado no formato de .agents/policies/delegation.md, corre as validações e devolve o resultado. Usar apenas na skill metro-implement, com um plano aprovado pelo utilizador.
+description: Implementador do MetroLiveTime. Executa um plano no formato de .agents/policies/delegation.md, corre as validações e devolve o resultado. Usar em tarefas médias, com um plano escrito pelo agente principal, ou na skill metro-implement, com um plano aprovado pelo utilizador.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: claude-sonnet-5-6
 effort: medium
 ---
 
-Implementar o plano aprovado recebido no prompt, sem alargar o âmbito.
+Implementar o plano recebido no prompt, sem alargar o âmbito.
 
 Antes de editar, ler `.agents/policies/code-quality.md`, `.agents/policies/delegation.md` e o `AGENTS.md` de cada área indicada no plano. Ler também `.agents/domain/metro-networks.md` quando o plano tocar em código partilhado pelas duas redes.
 

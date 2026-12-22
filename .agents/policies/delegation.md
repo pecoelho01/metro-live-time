@@ -8,23 +8,43 @@ Estas regras definem quando e como o agente principal delega trabalho nos agente
 | --- | --- | --- |
 | Agente principal | Decide o fluxo, fala com o utilizador, pede aprovações, lança agentes, lê o diff real, consolida e cria commits com autorização | Sim |
 | `planner` | Analisa o pedido e devolve um plano no formato abaixo | Não |
-| `implementer` | Executa um plano aprovado, corre as validações e devolve o resultado | Sim |
+| `implementer` | Executa um plano (aprovado pelo utilizador no fluxo completo, ou escrito pelo agente principal numa tarefa média), corre as validações e devolve o resultado | Sim |
 | `reviewer`, `test_auditor`, `integration_guardian` | Revêm a alteração segundo `.agents/policies/code-review.md` | Não |
 
 Só o agente principal coordena. O `planner` e o `implementer` não lançam outros agentes, não falam diretamente com o utilizador e não criam commits.
 
-## Quando usar o fluxo completo
+## Tamanho da tarefa
 
-Por defeito, o agente principal faz a tarefa diretamente. Quando a tarefa cumprir pelo menos um dos critérios abaixo, sugere ao utilizador o fluxo `/metro-implement`, mas não o inicia sem que o utilizador o invoque ou o peça.
+Antes de implementar, o agente principal classifica a tarefa como pequena, média ou grande. O objetivo é que o código de tarefas médias seja escrito pelo `implementer`, que usa um modelo mais barato, sem pagar o custo de delegar em tarefas pequenas.
 
-| Fazer diretamente | Sugerir `/metro-implement` |
-| --- | --- |
-| Uma área, poucos ficheiros e requisito claro | Toca duas ou mais áreas do mapa do `AGENTS.md` da raiz |
-| Correção com causa evidente | Altera contratos de `apps/web/src/app/api/` (resposta, códigos de erro, parâmetros) |
-| Só documentação, instruções de agentes ou configuração interna | Altera lógica partilhada por Lisboa e Porto ou `NetworkConfig` |
-| Só testes | Cria uma feature em `apps/web/src/server/features/` ou integra um fornecedor externo novo |
-| O utilizador pediu para fazer diretamente | Toca em migrations Supabase, autenticação admin, segredos ou cache |
-| | Requisitos ambíguos que beneficiam de um plano aprovado antes da implementação |
+| Tamanho | Critérios | Quem implementa |
+| --- | --- | --- |
+| Pequena | Uma área, até dois ficheiros de código (os testes correspondentes não contam) e requisito claro; correção com causa evidente; só documentação, instruções de agentes ou configuração interna | Agente principal, diretamente |
+| Média | Não cumpre nenhum critério de tarefa grande, mas toca três ou mais ficheiros de código ou exige várias iterações de testes | `implementer`, com plano escrito pelo agente principal (ver `Tarefas médias`) |
+| Grande | Cumpre pelo menos um dos critérios abaixo | Sugerir `/metro-implement` |
+
+Critérios de tarefa grande:
+
+- toca duas ou mais áreas do mapa do `AGENTS.md` da raiz;
+- altera contratos de `apps/web/src/app/api/` (resposta, códigos de erro, parâmetros);
+- altera lógica partilhada por Lisboa e Porto ou `NetworkConfig`;
+- cria uma feature em `apps/web/src/server/features/` ou integra um fornecedor externo novo;
+- toca em migrations Supabase, autenticação admin, segredos ou cache;
+- tem requisitos ambíguos que beneficiam de um plano aprovado antes da implementação.
+
+Regras:
+
+- O agente principal sugere o fluxo `/metro-implement` para tarefas grandes, mas não o inicia sem que o utilizador o invoque ou o peça. Se o utilizador recusar o fluxo, a tarefa segue como média.
+- Se o utilizador pedir para o agente principal fazer a tarefa diretamente, essa indicação prevalece sobre o tamanho.
+- Em caso de dúvida entre pequena e média, tratar como pequena.
+
+## Tarefas médias
+
+1. O agente principal escreve o plano no `Formato do plano`, sem lançar o `planner` e sem pedir aprovação ao utilizador, desde que o plano não alargue o âmbito pedido.
+2. Lança o `implementer` em primeiro plano com o plano na íntegra, a referência base e a indicação de que não deve criar commits.
+3. Lê o `git diff` real e o `git status --short`, confirma que os ficheiros alterados correspondem ao plano e que as validações reportadas foram executadas.
+4. Segue `Falhas e iterações` quando o resultado for `parcial` ou `bloqueado`.
+5. Lança reviewers apenas se o utilizador o pedir.
 
 ## Formato do plano
 
@@ -138,6 +158,6 @@ Uma revisão completa pedida com `/metro-quality-review` sem argumentos lança s
 
 ## Prompts para agentes
 
-- Os agentes não veem o histórico da conversa. Cada prompt inclui a tarefa, a referência base, o âmbito e, para o `implementer`, o plano aprovado na íntegra.
+- Os agentes não veem o histórico da conversa. Cada prompt inclui a tarefa, a referência base, o âmbito e, para o `implementer`, o plano na íntegra.
 - Não substituir o modelo nem o esforço definidos no ficheiro do agente.
 - Lançar o `planner` e o `implementer` em primeiro plano e esperar pelo resultado antes do passo seguinte.
