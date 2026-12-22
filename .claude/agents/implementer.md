@@ -2,7 +2,7 @@
 name: implementer
 description: Implementador do MetroLiveTime. Executa um plano aprovado no formato de .agents/policies/delegation.md, corre as validações e devolve o resultado. Usar apenas na skill metro-implement, com um plano aprovado pelo utilizador.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 
