@@ -56,9 +56,17 @@ async function blockAppearanceStorage(page: Page, method: "getItem" | "setItem")
   }, method);
 }
 
+/**
+ * Ao recarregar ou mudar de página, o WebKit comunica como erro os pré-carregamentos do Next.js (`?_rsc=`) que
+ * cancela. São pedidos à própria aplicação, sem CORS, por isso esta mensagem não indica um problema da página.
+ */
+const CANCELLED_PREFETCH_ERROR = /\?_rsc=\S+ due to access control checks\.$/;
+
 function collectPageErrors(page: Page) {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => {
+    if (!CANCELLED_PREFETCH_ERROR.test(error.message)) errors.push(error.message);
+  });
   page.on("console", (message) => {
     if (message.type() === "error" && /hydrat|Minified React error/i.test(message.text())) errors.push(message.text());
   });
