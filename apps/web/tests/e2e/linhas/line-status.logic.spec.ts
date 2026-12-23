@@ -54,6 +54,8 @@ test.describe("estado das linhas (dados)", () => {
     });
 
     await page.goto("/porto/linhas");
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
 
     await expect(page.locator("article.status-card--estimated").first()).toContainText("Estimado");
     expect(statusRequests).toEqual([]);

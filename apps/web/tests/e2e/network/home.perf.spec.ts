@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures/test";
-import { measureFrameRate, observeLoadMetrics, readLoadMetrics, throttleLikeMobileDevice } from "../helpers/perf";
+import { measureFrameRate, observeLoadMetrics, openPageWhenIdle, readLoadMetrics, throttleLikeMobileDevice } from "../helpers/perf";
 
 // Limites iniciais folgados para não falharem por ruído do CI; apertar depois de ver valores estáveis.
 // Medido em macOS headless: cerca de 50 fps no scroll em desktop e 60 fps em perf-mobile.
@@ -20,7 +20,7 @@ test.describe("início da rede (fluidez)", () => {
   });
 
   test("carrega a estação sem saltos nem bloqueios", async ({ page }, testInfo) => {
-    await page.goto("/lisboa/estacoes/marques-de-pombal");
+    await openPageWhenIdle(page, "/lisboa/estacoes/marques-de-pombal");
     await expect(page.locator("article.direction").first()).toBeVisible();
 
     const loadMetrics = await readLoadMetrics(page);
@@ -32,7 +32,7 @@ test.describe("início da rede (fluidez)", () => {
   });
 
   test("a pesquisa responde sem bloquear a página", async ({ page }) => {
-    await page.goto("/lisboa");
+    await openPageWhenIdle(page, "/lisboa");
     const searchInput = page.getByLabel("Estação", { exact: true });
     await expect(searchInput).toBeEditable();
 
@@ -46,7 +46,7 @@ test.describe("início da rede (fluidez)", () => {
   });
 
   test("o scroll da estação é fluido", async ({ page }, testInfo) => {
-    await page.goto("/lisboa/estacoes/marques-de-pombal");
+    await openPageWhenIdle(page, "/lisboa/estacoes/marques-de-pombal");
     await expect(page.locator("article.direction").first()).toBeVisible();
 
     const frameRate = await measureFrameRate(page, async () => {

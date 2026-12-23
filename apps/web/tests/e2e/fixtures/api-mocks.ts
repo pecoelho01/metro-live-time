@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
 import lisbonElevators from "./data/lisboa/elevators.json";
 import lisbonInterruptions from "./data/lisboa/interruptions.json";
 import placesAutocomplete from "./data/lisboa/places-autocomplete.json";
@@ -41,11 +41,15 @@ const TRANSPARENT_PNG = Buffer.from(
 /**
  * Responde a todos os pedidos para /api/* com dados fixos e bloqueia pedidos externos (Google Maps, fontes),
  * para os testes não dependerem da rede nem de segredos. As rotas registadas depois têm prioridade,
- * por isso cada teste pode sobrepor uma resposta.
+ * por isso cada teste pode sobrepor uma resposta. Um pedido /api/* sem mock recebe 503 e é comunicado através de
+ * `onUnmockedRequest`.
  */
-export async function mockMetroApi(page: Page) {
+export async function mockMetroApi(page: Page, onUnmockedRequest: (request: Request) => void) {
   await page.route(isExternalRequest, respondToExternalRequest);
-  await page.route("**/api/**", respondServiceUnavailable);
+  await page.route("**/api/**", (route) => {
+    onUnmockedRequest(route.request());
+    return respondServiceUnavailable(route);
+  });
   await page.route("**/api/status", (route) => route.fulfill({ json: lisbonOperationalStatus }));
   await page.route("**/api/waiting/*", respondWithStationWaiting);
   await page.route("**/api/elevators", (route) => route.fulfill({ json: lisbonElevators }));

@@ -35,6 +35,8 @@ test.describe("detalhes da estação (dados)", () => {
     });
 
     await page.goto("/porto/estacoes/trindade");
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
     await page.getByRole("tab", { name: "Acessibilidade" }).click();
 
     await expect(page.getByRole("tabpanel")).toContainText("Cais e veículos nivelados");

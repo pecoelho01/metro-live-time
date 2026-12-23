@@ -25,6 +25,7 @@ test.describe("detalhes da estação (aspeto)", () => {
 
   test("separadores cabem no ecrã sem scroll horizontal", async ({ page }) => {
     await page.goto(MARQUES_DE_POMBAL_PATH);
+    await expect(page.locator(".station-accessibility-overview")).toContainText("1 de 2 elevadores operacionais");
 
     for (const tabName of ["Localização", "Acessibilidade"]) {
       await page.getByRole("tab", { name: tabName }).click();

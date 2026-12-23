@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
-import { throttleLikeMobileDevice } from "../helpers/perf";
+import { openPageWhenIdle, throttleLikeMobileDevice } from "../helpers/perf";
 
 // Limite inicial folgado; as páginas são estáticas e devem abrir bem abaixo disto.
 const MAXIMUM_TRANSITION_MS = 1500;
@@ -47,7 +47,7 @@ async function measureFeedbackMs(page: Page, label: string) {
 test.describe("transições entre páginas (fluidez)", () => {
   test("cada secção abre rapidamente a partir do menu", async ({ page }, testInfo) => {
     await throttleLikeMobileDevice(page, testInfo);
-    await page.goto("/lisboa");
+    await openPageWhenIdle(page, "/lisboa");
     await expect(page.getByRole("heading", { name: "Próximos metros" })).toBeVisible();
     const transitionDurations: Record<string, number> = {};
 
@@ -69,7 +69,7 @@ test.describe("transições entre páginas (fluidez)", () => {
 
   test("o item tocado dá feedback antes de o servidor responder", async ({ page }, testInfo) => {
     await throttleLikeMobileDevice(page, testInfo);
-    await page.goto("/lisboa");
+    await openPageWhenIdle(page, "/lisboa");
     await expect(page.getByRole("heading", { name: "Próximos metros" })).toBeVisible();
     const feedbackDurations: Record<string, number> = {};
 

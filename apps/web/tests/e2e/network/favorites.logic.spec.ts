@@ -215,6 +215,8 @@ test.describe("favoritos (dados)", () => {
     ]));
 
     await page.goto("/porto");
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
 
     const favoritesCard = page.locator(".favorites-card");
     await expect(favoritesCard.getByRole("button", { name: "Trindade", exact: true })).toBeVisible();
