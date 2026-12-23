@@ -9,19 +9,21 @@
 @layer glass {
   :root {
     /*
-     * Vidro. Com `--ink` por cima, o pior caso medido chega a 4.5:1 a partir de 53% de opacidade
-     * (tema claro sobre preto) e de 64% (tema escuro sobre branco). `--muted`, `--subtle` e
-     * `--live-ink` precisariam de cerca de 93%, por isso não se usam sobre vidro.
+     * Vidro. O texto por cima usa `--glass-ink` (preto ou branco puro): o pior caso chega a 4.5:1 a
+     * partir de 46% de opacidade (tema claro sobre preto) e de 61% (tema escuro sobre branco).
+     * `--muted`, `--subtle` e `--live-ink` precisariam de cerca de 93%, por isso não se usam sobre vidro.
      * A opacidade vai do mínimo, que garante esse contraste, até 100%, segundo `--glass-level`
      * (0 a 1), que a pessoa escolhe nas Definições.
      */
-    --glass-blur-radius: 20px;
+    --glass-ink: #000000;
+    /* Abaixo do nível por omissão o desfoque também diminui, para se ver melhor o que está por trás. */
+    --glass-blur-radius: min(20px, 12px + 32px * var(--glass-level));
     --glass-saturation: 180%;
     /* Com refração o desfoque é menor, para a distorção das bordas se ver. */
-    --glass-refraction-blur: 10px;
+    --glass-refraction-blur: min(10px, 6px + 16px * var(--glass-level));
     --glass-tint: #ffffff;
     --glass-level: 0.25;
-    --glass-opacity-min: 55%;
+    --glass-opacity-min: 48%;
     /* Menus e diálogos ficam por cima de texto grande e precisam de mais opacidade. */
     --glass-opacity-thick-min: 82%;
     --glass-opacity: calc(var(--glass-opacity-min) + (100% - var(--glass-opacity-min)) * var(--glass-level));
@@ -64,8 +66,9 @@
 
   [data-theme="dark"] {
     --glass-tint: #1a1e21;
-    /* Acima dos 64% exigidos, porque os mosaicos do mapa são claros mesmo no tema escuro. */
-    --glass-opacity-min: 65%;
+    --glass-ink: #ffffff;
+    /* Mais alto do que no tema claro, porque os mosaicos do mapa são claros mesmo no tema escuro. */
+    --glass-opacity-min: 62%;
     --glass-border: rgba(255, 255, 255, 0.14);
     --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
@@ -421,16 +424,19 @@
     }
   }
 
-  /* Sobre vidro só há texto em `--ink`, ver a nota dos tokens. */
+  /* Sobre vidro só há texto em `--glass-ink`, ver a nota dos tokens. */
   .main-menu,
   .network-map__filters,
   .network-map__zoom,
   .favorite-save-popup,
   .journey-destination-options,
   .map-details {
-    --muted: var(--ink);
-    --subtle: var(--ink);
-    --live-ink: var(--ink);
+    --ink: var(--glass-ink);
+    --muted: var(--glass-ink);
+    --subtle: var(--glass-ink);
+    --live-ink: var(--glass-ink);
+    /* O texto herdado do `body` já traz o `--ink` da página calculado. */
+    color: var(--glass-ink);
   }
 
   /* Botões e campos dentro dos diálogos: opacos, nunca vidro sobre vidro. */

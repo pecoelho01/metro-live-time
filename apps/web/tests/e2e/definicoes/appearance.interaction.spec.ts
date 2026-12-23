@@ -5,12 +5,12 @@ import { mockMetroApi } from "../fixtures/api-mocks";
 import { expectOpaqueSurface } from "../helpers/glass";
 
 /** Opacidade do vidro fino no nível 0, no tema claro (`--glass-opacity-min` em glass.css). */
-const MINIMUM_LIGHT_GLASS_ALPHA = 0.55;
-const MINIMUM_DARK_GLASS_ALPHA = 0.65;
+const MINIMUM_LIGHT_GLASS_ALPHA = 0.48;
+const MINIMUM_DARK_GLASS_ALPHA = 0.62;
 /** Diálogos e menus no nível 0 (`--glass-opacity-thick-min`). */
 const MINIMUM_THICK_GLASS_ALPHA = 0.82;
 /** Vidro fino no nível por omissão (25), no tema claro. */
-const DEFAULT_LIGHT_GLASS_ALPHA = 0.66;
+const DEFAULT_LIGHT_GLASS_ALPHA = 0.61;
 
 function themeOption(page: Page, name: "Sistema" | "Claro" | "Escuro") {
   return page.getByRole("radio", { name, exact: true });

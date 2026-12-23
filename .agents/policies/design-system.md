@@ -57,7 +57,7 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 - `backdrop-filter` só nos elementos da tabela da camada flutuante. Um controlo novo por cima de conteúdo entra nessa tabela; um painel ou cartão nunca.
 - **Nunca vidro sobre vidro.** Dentro de uma superfície de vidro, os botões são transparentes (navegação e controlos do mapa) ou opacos com `--content-bg` (diálogos). Controlos agrupados partilham uma única cápsula. Vale também para superfícies irmãs que se sobrepõem: em ecrãs baixos, o zoom do mapa fica opaco enquanto os detalhes o cobrem.
 - **Raios concêntricos:** o raio interior é `calc(raio exterior - espaçamento)`, ou cápsula dentro de cápsula. Os contentores do mapa usam `--glass-padding` (4 px).
-- **Só `--ink` sobre vidro.** As superfícies de vidro redefinem `--muted`, `--subtle` e `--live-ink` para `var(--ink)`; uma superfície nova tem de entrar nessa regra. Pontos de estado mantêm a cor.
+- **Só `--glass-ink` sobre vidro** (preto puro no tema claro, branco puro no escuro). As superfícies de vidro redefinem `--ink`, `--muted`, `--subtle` e `--live-ink` para `var(--glass-ink)`; uma superfície nova tem de entrar nessa regra. Pontos de estado mantêm a cor.
 - Um elemento com `backdrop-filter` (ou `filter`, `transform`) passa a ser a referência dos descendentes `position: fixed`. Não o aplicar a um elemento que contenha diálogos ou menus fixos, e não o aplicar a nenhum antepassado de uma superfície de vidro (o desfoque deixaria de ver a página).
 - Um estado ativo (`.active`) tem de redefinir o fundo com `--glass-active-bg`; caso contrário, a regra da superfície apaga-o.
 - Transições só em cor de fundo, cor, contorno, opacidade e `transform` (160–200 ms, `ease-out`); nunca em `filter` ou `backdrop-filter`. Uma animação de entrada não pode deixar `transform` no fim.
@@ -91,11 +91,12 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 - Mínimo WCAG AA: **4.5:1** para texto normal e **3:1** para texto grande (≥ 24 px, ou ≥ 18.66 px em negrito).
 - Um texto que encolhe num breakpoint pode deixar de ser "grande" e passar a precisar de 4.5:1. Exemplo real: os tempos de partida a 17 px em mobile.
 - Texto em controlos desativados está isento.
-- Sobre vidro, o pior caso com `--ink` chega a 4.5:1 a partir de 53% de opacidade (claro, sobre preto) e 64% (escuro, sobre branco). `--muted`, `--subtle` e `--live-ink` precisariam de cerca de 93%, por isso não se usam sobre vidro.
+- Sobre vidro, o pior caso com `--glass-ink` chega a 4.5:1 a partir de 46% de opacidade (claro, sobre preto) e 61% (escuro, sobre branco). `--muted`, `--subtle` e `--live-ink` precisariam de cerca de 93%, por isso não se usam sobre vidro.
 - A opacidade do vidro é escolhida nas Definições (cartão "Aparência"). `--glass-level` vai de 0 a 1 (0.25 por omissão) e `--glass-opacity` e `--glass-opacity-thick` são calculadas entre o mínimo e 100%:
-  - `--glass-opacity-min`: 55% no tema claro e 65% no escuro;
+  - `--glass-opacity-min`: 48% no tema claro e 62% no escuro;
   - `--glass-opacity-thick-min`: 82% (menus e diálogos).
-- Os mínimos não podem descer: com o nível 0, um mínimo abaixo de 53% (claro) ou 64% (escuro) deixa o texto `--ink` sobre vidro abaixo de 4.5:1. O nível é guardado em `metro-glass-level` (0 a 100) e aplicado antes da pintura por `layout.tsx`; a omissão de `apps/web/src/app/lib/appearance.ts` e a de `glass.css` têm de coincidir.
+- Os mínimos não podem descer: com o nível 0, um mínimo abaixo de 46% (claro) ou 61% (escuro) deixa o texto sobre vidro abaixo de 4.5:1. O nível é guardado em `metro-glass-level` (0 a 100) e aplicado antes da pintura por `layout.tsx`; a omissão de `apps/web/src/app/lib/appearance.ts` e a de `glass.css` têm de coincidir.
+- Abaixo do nível por omissão, o desfoque também diminui (de 20 px até 12 px; na barra com refração, de 10 px até 6 px), para se ver melhor o que está por trás. Não altera o pior caso de contraste.
 - Estes valores foram afinados em conjunto e não se alteram isoladamente. Se algum mudar, medir de novo os dois temas:
   - `--glass-opacity-min`, `--glass-opacity-thick-min` e o valor por omissão de `--glass-level`;
   - `--glass-shadow` (a sombra escurece o texto junto à barra);
