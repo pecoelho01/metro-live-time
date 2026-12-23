@@ -1,5 +1,6 @@
-import type { Locator, Page, Response } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
+import { holdRouteResponses, mainMenu, menuLink, SLOW_START_TARGETS } from "../helpers/navigation";
 
 const NAVIGATION_TARGETS = [
   { label: "Viagem", path: "/lisboa/viagem", heading: "Pesquisa a tua viagem" },
@@ -9,58 +10,10 @@ const NAVIGATION_TARGETS = [
   { label: "Início", path: "/lisboa", heading: "Próximos metros" },
 ];
 
-// Viagem e Mapa eram as secções sem prefetch, onde o toque esperava pelo servidor (#110).
-const SLOW_START_TARGETS = [
-  { label: "Viagem", segment: "viagem", heading: "Pesquisa a tua viagem" },
-  { label: "Mapa", segment: "mapa", heading: "Mapa em tempo real" },
-];
 const PREFETCHED_SEGMENTS = ["viagem", "linhas", "mapa", "sobre"];
-const ROUTE_TREE_PREFETCH = "/_tree";
-
-function mainMenu(page: Page) {
-  return page.getByRole("navigation", { name: "Menu principal" });
-}
-
-function menuLink(page: Page, label: string) {
-  return mainMenu(page).getByRole("link", { name: label, exact: true });
-}
 
 function backgroundOf(link: Locator) {
   return link.evaluate((element) => getComputedStyle(element).backgroundColor);
-}
-
-function isRscRequestFor(url: string, path: string) {
-  const { pathname, searchParams } = new URL(url);
-  return pathname === path && searchParams.has("_rsc");
-}
-
-function isRouteTreeResponseFor(response: Response, path: string) {
-  const isRouteTree = response.request().headers()["next-router-segment-prefetch"] === ROUTE_TREE_PREFETCH;
-  return isRouteTree && isRscRequestFor(response.url(), path);
-}
-
-type HoldOptions = { letRouteTreeThrough: boolean; abortPagePrefetch?: boolean };
-
-/**
- * Retém as respostas RSC de uma rota até `release()`, para simular um servidor lento sem depender de tempos.
- * Com `letRouteTreeThrough`, a árvore da rota passa logo: o router fica a conhecer o loading.tsx antes da página.
- * Com `abortPagePrefetch`, o prefetch dos dados da página falha e só o pedido da navegação fica retido.
- * Tem de ser chamado antes de `page.goto`, porque o prefetch começa quando a barra aparece.
- */
-async function holdRouteResponses(page: Page, path: string, { letRouteTreeThrough, abortPagePrefetch = false }: HoldOptions) {
-  let release = () => {};
-  const released = new Promise<void>((resolve) => { release = resolve; });
-
-  await page.route((url) => isRscRequestFor(url.href, path), async (route) => {
-    const headers = route.request().headers();
-    const isRouteTree = headers["next-router-segment-prefetch"] === ROUTE_TREE_PREFETCH;
-    if (letRouteTreeThrough && isRouteTree) return route.continue();
-    if (abortPagePrefetch && headers["next-router-prefetch"]) return route.abort();
-    await released;
-    await route.continue();
-  });
-
-  return release;
 }
 
 test.describe("navegação principal", () => {
@@ -80,8 +33,7 @@ test.describe("navegação principal", () => {
   for (const target of SLOW_START_TARGETS) {
     test(`destaca ${target.label} logo no toque, antes de o servidor responder`, async ({ page }) => {
       const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: false });
-      // Com respostas retidas a rede nunca fica parada, por isso não se espera por "networkidle".
-      await page.goto("/lisboa", { waitUntil: "load" });
+      await page.goto("/lisboa");
       const activeBackground = await backgroundOf(menuLink(page, "Início"));
       const inactiveBackground = await backgroundOf(menuLink(page, "Sobre"));
 
@@ -96,25 +48,6 @@ test.describe("navegação principal", () => {
       releaseResponses();
       await expect(page.getByRole("heading", { name: target.heading, exact: true })).toBeVisible();
       await expect(menuLink(page, target.label)).toHaveAttribute("aria-current", "page");
-    });
-
-    test(`mostra logo o ecrã de espera quando ${target.label} ainda não chegou`, async ({ page }) => {
-      const path = `/lisboa/${target.segment}`;
-      // Desde o Next 16.5, um toque durante o prefetch da página espera por esse prefetch em vez de mostrar o
-      // loading.tsx. Por isso o prefetch da página falha e é o pedido da própria navegação que fica retido.
-      const releaseResponses = await holdRouteResponses(page, path, { letRouteTreeThrough: true, abortPagePrefetch: true });
-      const routeTreeLoaded = page.waitForResponse((response) => isRouteTreeResponseFor(response, path));
-      const pagePrefetchFailed = page.waitForEvent("requestfailed", (request) => isRscRequestFor(request.url(), path));
-      await page.goto("/lisboa", { waitUntil: "load" });
-      await Promise.all([routeTreeLoaded, pagePrefetchFailed]);
-
-      await menuLink(page, target.label).click();
-
-      await expect(page).toHaveURL(new RegExp(`${path}$`));
-      await expect(page.getByRole("status").filter({ hasText: "O metro está a chegar" })).toBeVisible();
-
-      releaseResponses();
-      await expect(page.getByRole("heading", { name: target.heading, exact: true })).toBeVisible();
     });
   }
 
