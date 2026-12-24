@@ -93,7 +93,6 @@ test.describe("teclado", () => {
       "Sobre",
       "Mudar de metro (atual: Lisboa)",
       "Definições",
-      "Ativar modo escuro",
       "Estação",
       "Escolher estação",
       "Usar estação mais próxima",
@@ -107,21 +106,22 @@ test.describe("teclado", () => {
       const tabStops = await tabThroughPage(page);
 
       expect(tabStops.length).toBeGreaterThan(0);
-      // O item da página atual tem uma falha conhecida, coberta pelo teste seguinte.
-      expect(tabStops.filter(({ hasVisibleFocus, isCurrentPage }) => !hasVisibleFocus && !isCurrentPage)).toEqual([]);
+      expect(tabStops.filter(({ hasVisibleFocus }) => !hasVisibleFocus)).toEqual([]);
     });
   }
 
-  test("o foco é visível no item do menu da página atual", async ({ page }) => {
-    await page.goto("/lisboa");
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`o foco é visível no item do menu da página atual (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/lisboa");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
 
-    const currentPageStop = (await tabThroughPage(page)).find(({ isCurrentPage }) => isCurrentPage);
-    expect(currentPageStop?.name).toBe("Início");
+      const currentPageStop = (await tabThroughPage(page)).find(({ isCurrentPage }) => isCurrentPage);
 
-    // Bug: o contorno fixo do item ativo (`.menu-item.active`) substitui o contorno do foco. Issue #146.
-    test.fail();
-    expect(currentPageStop?.hasVisibleFocus).toBe(true);
-  });
+      expect(currentPageStop?.name).toBe("Início");
+      expect(currentPageStop?.hasVisibleFocus).toBe(true);
+    });
+  }
 
   test("guarda uma estação num grupo novo só com o teclado", async ({ page }) => {
     await openSaveDialogWithKeyboard(page);

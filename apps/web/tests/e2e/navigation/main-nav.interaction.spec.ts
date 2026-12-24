@@ -1,5 +1,6 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
+import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 import { holdRouteResponses, mainMenu, menuLink, SLOW_START_TARGETS } from "../helpers/navigation";
 
 const NAVIGATION_TARGETS = [
@@ -11,6 +12,11 @@ const NAVIGATION_TARGETS = [
 ];
 
 const PREFETCHED_SEGMENTS = ["viagem", "linhas", "mapa", "sobre"];
+
+async function expectFilterWidthToMatchMenu(page: Page, refractionFilter: Locator) {
+  const menuWidth = await mainMenu(page).evaluate((element) => (element as HTMLElement).offsetWidth);
+  await expect(refractionFilter).toHaveAttribute("width", String(menuWidth));
+}
 
 function backgroundOf(link: Locator) {
   return link.evaluate((element) => getComputedStyle(element).backgroundColor);
@@ -89,15 +95,75 @@ test.describe("navegação principal", () => {
     await expect(page.getByRole("heading", { name: "Qual rede?" })).toBeVisible();
   });
 
-  test("alterna o tema e mantém-no depois de recarregar", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "light" });
+  test("o cabeçalho e a barra não têm botão de tema", async ({ page }) => {
     await page.goto("/lisboa");
 
-    await page.getByRole("button", { name: "Ativar modo escuro" }).filter({ visible: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("button", { name: "Ativar modo claro" }).filter({ visible: true })).toBeVisible();
+    await expect(mainMenu(page)).toBeAttached();
+    await expect(page.getByRole("button", { name: /modo (claro|escuro)/i, includeHidden: true })).toHaveCount(0);
   });
+
+  test("o vidro fica na barra e o conteúdo é opaco", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await page.goto("/lisboa/linhas");
+
+    await expectGlass(mainMenu(page));
+    await expectOpaqueSurface(page.locator(".results.visible"));
+    await expectNoNestedGlass(page);
+  });
+
+  test("o foco por teclado vê-se no item ativo", async ({ page }) => {
+    await page.goto("/lisboa");
+
+    // O Safari não foca ligações com Tab por defeito; o focus() depois de uma tecla mantém o focus-visible.
+    await page.keyboard.press("Shift");
+    await menuLink(page, "Início").focus();
+
+    await expect(menuLink(page, "Início")).toHaveCSS("outline-style", "solid");
+    await expect(menuLink(page, "Início")).toHaveCSS("outline-width", "2px");
+    await expect(menuLink(page, "Início")).toHaveCSS("outline-offset", "2px");
+  });
+
+  test("com transparência reduzida, a barra fica opaca e sem desfoque", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "a preferência só se emula através do CDP, que só existe em Chromium");
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+
+    await page.goto("/lisboa");
+
+    // O filtro existe, por isso é mesmo a preferência que o desliga no CSS.
+    await expect(mainMenu(page)).toHaveAttribute("data-refraction", "on");
+    await expectOpaqueSurface(mainMenu(page));
+  });
+
+  test("a refração só existe em Chromium e acompanha o tamanho da barra", async ({ page, browserName }) => {
+    await page.goto("/lisboa");
+    const refractionFilter = mainMenu(page).locator("filter#glass-refraction");
+
+    if (browserName !== "chromium") {
+      await expect(mainMenu(page)).not.toHaveAttribute("data-refraction");
+      await expect(refractionFilter).toHaveCount(0);
+      await expectGlass(mainMenu(page));
+      return;
+    }
+
+    await expect(mainMenu(page)).toHaveCSS("backdrop-filter", /blur\(.+url\("#glass-refraction"\)/);
+    await expectFilterWidthToMatchMenu(page, refractionFilter);
+
+    await page.setViewportSize({ width: 600, height: 800 });
+    await expectFilterWidthToMatchMenu(page, refractionFilter);
+  });
+
+  for (const theme of ["light", "dark"]) {
+    test(`com contraste aumentado, a barra fica opaca e com contorno forte (${theme})`, async ({ page }) => {
+      await page.emulateMedia({ contrast: "more" });
+      await page.addInitScript((savedTheme) => localStorage.setItem("metro-theme", savedTheme), theme);
+      await page.goto("/lisboa");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const inkColor = await page.evaluate(() => getComputedStyle(document.body).color);
+
+      await expectOpaqueSurface(mainMenu(page));
+      await expect(mainMenu(page)).toHaveCSS("border-top-color", inkColor);
+    });
+  }
 });

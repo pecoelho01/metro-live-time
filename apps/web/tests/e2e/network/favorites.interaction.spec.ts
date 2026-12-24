@@ -5,6 +5,7 @@ import {
   lisbonFavoriteGroups,
   seedLocalStorage,
 } from "../fixtures/storage";
+import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const MARQUES_DE_POMBAL_FAVORITE = lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]);
@@ -19,6 +20,15 @@ const EMPTY_HOME_GROUP = lisbonFavoriteGroups([
 ]);
 
 test.describe("favoritos", () => {
+  test("o pop-up de guardar é de vidro, sobre um painel opaco", async ({ page }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
+
+    await expectGlass(page.getByRole("dialog", { name: "Guardar estação" }));
+    await expectOpaqueSurface(page.locator(".results.visible"));
+    await expectNoNestedGlass(page);
+  });
+
   test("guarda a estação num grupo novo a partir do pop-up", async ({ page }) => {
     await page.goto(MARQUES_DE_POMBAL_PATH);
 

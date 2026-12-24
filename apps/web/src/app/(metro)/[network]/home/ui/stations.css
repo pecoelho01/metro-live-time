@@ -276,9 +276,10 @@
 @media (max-width: 620px) {
   .favorite-save-popup {
     align-content: start;
-    bottom: 80px;
+    /* Acima da tab bar, que também sobe com a safe area. */
+    bottom: calc(80px + env(safe-area-inset-bottom));
     left: 16px;
-    max-height: calc(100dvh - 96px);
+    max-height: calc(100dvh - 96px - env(safe-area-inset-bottom));
     min-width: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -888,7 +889,7 @@
 }
 
 .elevator-equipment__state.disrupted {
-  color: var(--warn);
+  color: var(--notice-ink);
 }
 
 .elevator-state-dot {

@@ -530,7 +530,7 @@
     }
 
     /* Abaixo de 24px o tempo deixa de contar como texto grande e precisa de 4.5:1.
-       As cores de estado (--ok, --warn) ficam abaixo disso sobre o vidro, por isso passam
+       As cores de estado (--ok, --warn) ficam abaixo disso sobre o cartão, por isso passam
        para as cores de texto equivalentes, que têm versão para cada tema. */
     #homeView .time.now {
       color: var(--live-ink);

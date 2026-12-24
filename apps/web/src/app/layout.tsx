@@ -2,6 +2,14 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import type { ReactNode } from "react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import {
+  DARK_SCHEME_QUERY,
+  GLASS_LEVEL_PATTERN,
+  GLASS_LEVEL_STORAGE_KEY,
+  MAX_GLASS_LEVEL,
+  THEME_STORAGE_KEY,
+} from "@/app/lib/appearance";
+import { AppearanceSync } from "@/app/ui/AppearanceSync";
 import "@/app/globals.css";
 
 const description = "Tempos, estado da rede e planeamento de viagens nos metros de Lisboa e do Porto.";
@@ -38,16 +46,35 @@ export const viewport: Viewport = {
   ],
 };
 
-const themeScript = `
-  try {
-    const savedTheme = localStorage.getItem("metro-theme");
-    document.documentElement.dataset.theme =
-      savedTheme === "dark" || savedTheme === "light"
-        ? savedTheme
-        : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  } catch {
-    // Mantém o tema definido pelo CSS quando o armazenamento local não está disponível.
-  }
+// Corre enquanto o HTML é lido, antes da primeira pintura, para não haver um flash do tema ou do vidro.
+const appearanceScript = `
+  (() => {
+    const root = document.documentElement;
+    const darkScheme = matchMedia("${DARK_SCHEME_QUERY}");
+
+    function readStored(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        // Armazenamento bloqueado: ficam as omissões.
+        return null;
+      }
+    }
+
+    function applyTheme() {
+      const choice = root.dataset.unsavedTheme || readStored("${THEME_STORAGE_KEY}");
+      root.dataset.theme =
+        choice === "dark" || choice === "light" ? choice : darkScheme.matches ? "dark" : "light";
+    }
+
+    const storedLevel = readStored("${GLASS_LEVEL_STORAGE_KEY}");
+    if (${GLASS_LEVEL_PATTERN}.test(storedLevel) && Number(storedLevel) <= ${MAX_GLASS_LEVEL}) {
+      root.style.setProperty("--glass-level", String(Number(storedLevel) / ${MAX_GLASS_LEVEL}));
+    }
+
+    applyTheme();
+    darkScheme.addEventListener("change", applyTheme);
+  })();
 `;
 
 const serviceWorkerScript = `
@@ -71,10 +98,11 @@ const analyticsScript = `
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="pt" suppressHydrationWarning>
+      <head>
+        <script id="initial-appearance" dangerouslySetInnerHTML={{ __html: appearanceScript }} />
+      </head>
       <body>
-        <Script id="initial-theme" strategy="beforeInteractive">
-          {themeScript}
-        </Script>
+        <AppearanceSync />
         {children}
         <SpeedInsights />
         <Script id="pwa-registration" strategy="lazyOnload">

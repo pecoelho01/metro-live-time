@@ -1,4 +1,5 @@
 import { expect, test } from "../fixtures/test";
+import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 import { destinationOptions } from "../helpers/journey";
 
 test.describe("planeador de viagem", () => {
@@ -24,6 +25,16 @@ test.describe("planeador de viagem", () => {
 
     await expect(page.locator(".journey-summary h2")).toHaveText("Marquês de Pombal → Oceanário de Lisboa");
     await expect(page.locator(".journey-leg").last()).toContainText("Oriente");
+  });
+
+  test("as sugestões são de vidro, sobre um painel opaco", async ({ page }) => {
+    await page.goto("/lisboa/viagem");
+    await page.getByRole("combobox", { name: "Para onde vais?" }).fill("Alameda");
+
+    await expect(destinationOptions(page).getByRole("option", { name: /Alameda/ })).toBeVisible();
+    await expectGlass(destinationOptions(page));
+    await expectOpaqueSurface(page.locator(".results.visible"));
+    await expectNoNestedGlass(page);
   });
 
   test("escolhe uma sugestão com o teclado", async ({ page }) => {

@@ -1,4 +1,5 @@
 import { expect, test } from "../fixtures/test";
+import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 import {
   clickYellowTrain,
   mapTrains,
@@ -22,6 +23,26 @@ test.describe("mapa da rede", () => {
     await expect(filters.getByRole("button", { name: "Azul" })).toHaveAttribute("aria-pressed", "true");
     await expect(filters.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "false");
     await expect(mapTrains(page)).toHaveCount(6);
+  });
+
+  test("os controlos e os detalhes são de vidro, sem vidro sobre vidro", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+    await expectGlass(page.locator(".network-map__filters"));
+    await expectGlass(page.locator(".network-map__zoom"));
+
+    await clickYellowTrain(page);
+    await expectGlass(trainDetails(page));
+    await expectOpaqueSurface(page.locator(".results.visible"));
+    await expectNoNestedGlass(page);
+  });
+
+  test("em ecrãs baixos, o zoom fica opaco enquanto os detalhes o cobrem", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/lisboa/mapa");
+    await clickYellowTrain(page);
+
+    await expectGlass(trainDetails(page));
+    await expectOpaqueSurface(page.locator(".network-map__zoom"));
   });
 
   test("aumenta o zoom, volta a enquadrar a rede e respeita o zoom mínimo", async ({ page }) => {

@@ -44,6 +44,8 @@ Existem breakpoints antigos (`980px`, `820px`, `640px`, `620px`, `480px`). Não 
 - Nomes longos de estações e linhas quebram linha ou usam reticências de forma intencional; nunca sobrepõem outros elementos.
 - Não depender de `hover` para mostrar informação ou ações; em mobile tem de existir alternativa por toque.
 - Respeitar as safe areas (`env(safe-area-inset-*)`) em elementos fixos no topo ou no fundo do ecrã.
+- Num iPhone, as barras do Safari reduzem a altura útil (por exemplo, 390 × 664 em vez de 390 × 844). Verificar também essa altura quando houver elementos fixos ou controlos sobrepostos.
+- Menus, diálogos e controlos flutuantes seguem as regras de vidro de `.agents/policies/design-system.md`; se dois deles se puderem sobrepor num ecrã baixo, só um fica de vidro.
 - Usar unidades relativas (`rem`, `%`, `fr`, `min()`, `clamp()`) em vez de larguras fixas em px para contentores principais; preferir `dvh` a `vh` em alturas de ecrã inteiro.
 - Imagens, mapas e SVG escalam com o contentor (`max-width: 100%`) e mantêm a proporção.
 - Manter os temas claro e escuro corretos em ambos os contextos.

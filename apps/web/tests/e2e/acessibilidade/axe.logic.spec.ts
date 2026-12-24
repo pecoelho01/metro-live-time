@@ -113,8 +113,16 @@ function isKnownViolation(violation: { rule: string; target: string }) {
   return KNOWN_VIOLATIONS.some(({ rule, target }) => violation.rule === rule && violation.target.includes(target));
 }
 
+/** A meio de uma transição de cor, o axe mede um contraste que não existe no aspeto final. */
+async function waitForAnimationsToFinish(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((animation) => (
+    animation.playState !== "running" || animation.effect?.getComputedTiming().endTime === Infinity
+  )));
+}
+
 async function expectNoNewViolations(page: Page) {
   await waitForStableRender(page);
+  await waitForAnimationsToFinish(page);
   const newViolations = (await findViolations(page)).filter((violation) => !isKnownViolation(violation));
   expect(newViolations).toEqual([]);
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures/test";
-import { expectNoHorizontalScroll } from "../helpers/layout";
+import { expectNoHorizontalScroll, expectTargetsOfMinimumSize } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 
 test.describe("definições (aspeto)", () => {
@@ -21,5 +21,12 @@ test.describe("definições (aspeto)", () => {
     await waitForStableRender(page);
 
     await expectNoHorizontalScroll(page);
+  });
+
+  test("os controlos de aparência têm o tamanho mínimo", async ({ page, isMobile }) => {
+    await page.goto("/lisboa/definicoes");
+    await waitForStableRender(page);
+
+    await expectTargetsOfMinimumSize(page.getByRole("region", { name: "Aparência" }), isMobile);
   });
 });
