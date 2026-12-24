@@ -507,8 +507,89 @@
   .main-menu__links {
     align-self: center;
     background: transparent;
-    gap: 4px;
+    gap: var(--menu-gap);
     padding: var(--glass-padding);
+    position: relative;
+    /* O arrasto horizontal move a cápsula; na vertical, a página continua a fazer scroll. */
+    touch-action: pan-y;
+    --menu-gap: 4px;
+    --menu-item-count: 5;
+    /* Um item para a frente: 100% é a largura da cápsula; na cópia dos ícones, a da barra toda. */
+    --indicator-shift: calc(100% + var(--menu-gap));
+    --indicator-icons-shift: calc((100% + var(--menu-gap)) / var(--menu-item-count) * -1);
+  }
+
+  /*
+   * Cápsula do item ativo: desliza por cima dos ícones, com uma cópia deles na cor ativa (ver
+   * MainNavigation.tsx). A cápsula e a cópia movem-se em sentidos opostos, com a mesma transição,
+   * para os ícones ficarem parados em relação à barra.
+   */
+  .main-menu__indicator {
+    background: var(--glass-active-bg);
+    border-radius: calc(var(--glass-radius-bar) - var(--glass-padding));
+    box-shadow: inset 0 0 0 1px var(--glass-active-border), var(--glass-active-shadow);
+    color: var(--on-active);
+    /* Ocupa a primeira coluna da grelha, por isso 100% é a largura de um item. */
+    grid-area: 1 / 1 / 2 / 2;
+    inset: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
+    position: absolute;
+    transform: translateX(calc(var(--indicator-index) * var(--indicator-shift))) scale(1, 1);
+  }
+
+  .main-menu__indicator.visible {
+    opacity: 1;
+  }
+
+  .main-menu__indicator-icons {
+    align-items: center;
+    column-gap: var(--menu-gap);
+    display: grid;
+    grid-template-columns: repeat(var(--menu-item-count), minmax(0, 1fr));
+    height: 100%;
+    justify-items: center;
+    transform: translateX(calc(var(--indicator-index) * var(--indicator-icons-shift)));
+    width: calc(var(--menu-item-count) * 100% + (var(--menu-item-count) - 1) * var(--menu-gap));
+  }
+
+  .main-menu__indicator .menu-icon {
+    height: 22px;
+    width: 22px;
+  }
+
+  .main-menu__indicator,
+  .main-menu__indicator-icons {
+    transition-duration: 200ms, 450ms;
+    transition-property: opacity, transform;
+    transition-timing-function: ease-out, cubic-bezier(0.22, 1, 0.36, 1);
+    /* Mola quase sem ressalto: chega ao item em cerca de 270 ms e passa-o em 1,5%. */
+    transition-timing-function: ease-out, linear(0, 0.041, 0.139, 0.265, 0.396, 0.523, 0.635, 0.732, 0.810, 0.873, 0.920, 0.955, 0.980, 0.996, 1.006, 1.012, 1.015, 1.015, 1.014, 1.013, 1);
+  }
+
+  /* Durante o arrasto, a posição e o esticar chegam do JavaScript a cada fotograma, sem transição. */
+  .main-menu__links[data-dragging] .main-menu__indicator {
+    transform: translateX(calc(var(--indicator-drag-index) * var(--indicator-shift)))
+      scale(calc(1.08 + var(--indicator-stretch)), calc(1.08 - var(--indicator-stretch) / 2));
+  }
+
+  .main-menu__links[data-dragging] .main-menu__indicator-icons {
+    transform: translateX(calc(var(--indicator-drag-index) * var(--indicator-icons-shift)));
+  }
+
+  .main-menu__links[data-dragging] :is(.main-menu__indicator, .main-menu__indicator-icons) {
+    transition-duration: 200ms, 0s;
+    will-change: transform;
+  }
+
+  .main-menu__links[data-dragging] {
+    cursor: grabbing;
+  }
+
+  .main-menu__links[data-dragging] .menu-item {
+    pointer-events: none;
+    transform: none;
   }
 
   .menu-item,
@@ -516,11 +597,16 @@
     border: 0;
     border-radius: calc(var(--glass-radius-bar) - var(--glass-padding));
     min-height: 44px;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
+  /* O fundo e o ícone na cor ativa são os da cápsula; o item por baixo não muda. */
   .menu-item.active {
-    background: var(--glass-active-bg);
-    box-shadow: inset 0 0 0 1px var(--glass-active-border), var(--glass-active-shadow);
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink);
   }
 
   .main-menu__meta {
@@ -578,6 +664,10 @@
     .network-map__filters button:active,
     .network-map__zoom button:not(:disabled):active {
       transform: none;
+    }
+
+    .main-menu__links[data-dragging] .main-menu__indicator {
+      transform: translateX(calc(var(--indicator-drag-index) * var(--indicator-shift))) scale(1, 1);
     }
   }
 
@@ -649,6 +739,15 @@
     .main-menu__links {
       background: transparent;
       padding: 0;
+    }
+
+    .main-menu__indicator {
+      border-radius: 999px;
+    }
+
+    .main-menu__indicator .menu-icon {
+      height: 21px;
+      width: 21px;
     }
 
     .menu-item,
