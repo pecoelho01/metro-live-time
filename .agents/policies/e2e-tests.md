@@ -15,8 +15,8 @@ Os testes e2e (Playwright, em `apps/web/tests/e2e/`) descrevem o que o utilizado
 - **Rotas novas.** Cada rota nova tem uma pasta em `apps/web/tests/e2e/` com, pelo menos, um `*.interaction.spec.ts` e um `*.visual.spec.ts`. Fluxos de dados ou estados de erro vão para `*.logic.spec.ts`. O CI corre `pnpm check:e2e-routes` e falha quando uma rota não é visitada por nenhum teste.
 - **Rotas removidas ou renomeadas.** Remover ou atualizar os testes, as capturas e os dados de teste correspondentes. Não deixar testes de funcionalidades que já não existem.
 - **Comportamento alterado.** Atualizar as asserções para o novo comportamento esperado, incluindo os casos de erro. Não enfraquecer um teste (remover asserções, trocar por `toBeAttached`, aumentar timeouts) só para o fazer passar.
-- **Contratos de API.** Quando muda o formato de uma resposta, atualizar os ficheiros em `apps/web/tests/e2e/fixtures/data/` para o formato real, no mesmo PR.
-- **Endpoints novos.** Um endpoint novo usado pelo cliente implica um mock em `apps/web/tests/e2e/fixtures/api-mocks.ts`; um pedido `/api/*` sem mock faz o teste falhar.
+- **Contratos de API.** Quando muda o formato de uma resposta, atualizar os ficheiros em `apps/web/tests/e2e/fixtures/data/` para o formato real, no mesmo PR, e a validação correspondente em `apps/web/tests/e2e/fixtures/mock-data.test.ts`.
+- **Endpoints novos.** Um endpoint novo usado pelo cliente implica um mock em `apps/web/tests/e2e/fixtures/api-mocks.ts`; um pedido `/api/*` sem mock faz o teste falhar. A resposta do mock é validada em `apps/web/tests/e2e/fixtures/mock-data.test.ts`.
 - **Erros de JavaScript.** `allowedPageError` só para erros provocados pelo próprio teste, no menor `describe` possível e com um comentário que indique o motivo.
 - **Esperar pelos dados.** `goto` e `reload` só garantem a hidratação. Antes de medir o layout ou capturar, esperar pelos dados com uma asserção.
 - **`networkidle`.** Só na fluidez (`openPageWhenIdle`) e para provar que um pedido não acontece.

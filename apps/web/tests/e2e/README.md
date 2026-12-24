@@ -106,3 +106,13 @@ Alguns testes estão marcados com `test.fail` porque a interface ainda tem probl
 ## Dados de teste
 
 As respostas fixas estão em `fixtures/data/` e os pedidos externos (Google Maps, mosaicos do OpenStreetMap) são bloqueados. As imagens externas (mosaicos do mapa) recebem um PNG transparente e os restantes pedidos externos são cancelados, por isso o iframe da localização e o fundo do mapa aparecem vazios nas capturas.
+
+`fixtures/mock-data.test.ts` (Vitest) compara os ficheiros de `fixtures/data/` e as respostas construídas em `fixtures/` com os mappers e parsers da aplicação, para um mock desatualizado falhar sem browser. Corre com o `pnpm test` ou sozinho:
+
+```sh
+pnpm --filter @metrolivetime/web exec vitest run tests/e2e
+```
+
+Um JSON novo em `fixtures/data/` precisa de uma entrada em `CONTRACT_CHECKS`, com o caminho relativo a `data/` e a validação do seu contrato; sem ela, o teste falha. Os estados de erro e os cenários construídos em código têm um teste próprio no mesmo ficheiro.
+
+A validação não garante que o fornecedor mantém o formato: o estado das linhas e os tempos de espera chegam do Metro sem transformação, e os campos que a aplicação não lê não são verificados.
