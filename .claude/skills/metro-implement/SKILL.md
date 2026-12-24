@@ -68,4 +68,4 @@ Usar o formato `Resultado final` do `AGENTS.md` da raiz e acrescentar:
 - os findings que ficaram por resolver;
 - os commits propostos no plano.
 
-Não criar commits, não fazer push e não abrir pull requests sem autorização explícita do utilizador.
+Não criar commits nem fazer push sem autorização explícita do utilizador. A entrega do Pull Request segue a secção `Instruções para agentes` de `.agents/policies/github-prs.md`.

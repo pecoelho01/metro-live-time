@@ -35,7 +35,7 @@ Cada Pull Request deve conter apenas uma alteração lógica ou um conjunto pequ
 
 ## Revisão antes da abertura
 
-Além das verificações de `.agents/policies/code-quality.md`, confirmar antes de criar ou atualizar um Pull Request que:
+Além das verificações de `.agents/policies/code-quality.md`, confirmar antes de entregar o link do Pull Request ou de enviar novos commits que:
 
 - o diff completo, o título e a descrição correspondem ao pedido original;
 - não existem alterações acidentais, conflitos por resolver, ficheiros de cache ou artefactos de build;
@@ -44,7 +44,7 @@ Além das verificações de `.agents/policies/code-quality.md`, confirmar antes 
 
 ## Estado
 
-Criar o Pull Request como `draft` enquanto a implementação, os testes, as decisões ou a validação estiverem incompletos.
+O Pull Request é aberto como `draft` enquanto a implementação, os testes, as decisões ou a validação estiverem incompletos.
 
 Não o marcar como pronto enquanto existirem testes relevantes a falhar, conflitos, comentários importantes por tratar, código temporário ou verificações obrigatórias pendentes ou com erro.
 
@@ -72,7 +72,7 @@ Não o marcar como pronto enquanto existirem testes relevantes a falhar, conflit
 ## Feedback de revisão
 
 - Analisar cada comentário individualmente e distinguir pedidos obrigatórios de sugestões.
-- Corrigir problemas válidos e responder de forma objetiva quando uma sugestão não for aplicada, com base no comportamento esperado, na arquitetura ou nos requisitos.
+- Corrigir problemas válidos e preparar uma resposta objetiva quando uma sugestão não for aplicada, com base no comportamento esperado, na arquitetura ou nos requisitos.
 - Não resolver conversas antes de a alteração estar concluída.
 - Voltar a executar os testes relevantes depois das correções e não introduzir alterações não relacionadas.
 
@@ -90,8 +90,25 @@ Ao adicionar commits, confirmar que o título, a descrição, as tabelas de alte
 
 ## Instruções para agentes
 
-O agente pode preparar o título, a descrição, as tabelas, a referência a issues e o Pull Request em modo `draft`.
+É o utilizador que abre os Pull Requests. Os agentes não criam Pull Requests, não editam títulos nem descrições e não comentam nem respondem no GitHub, mesmo que tenham ferramentas ou autorização para fazer push.
 
-O agente não deve, sem autorização explícita: publicar um Pull Request, alterar revisores, labels ou milestones, fechar issues, marcar como pronto, fazer merge, eliminar a branch, fazer force push ou ignorar verificações obrigatórias.
+Com autorização para fazer push, o agente envia a branch e entrega ao utilizador:
 
-Antes de publicar um Pull Request, apresentar ao utilizador o título e a descrição propostos, as branches de origem e destino, um resumo dos commits, os testes executados e os riscos ou limitações conhecidos.
+- um link que abre o formulário do GitHub com o título e a descrição preenchidos segundo o modelo;
+- as branches de origem e destino, um resumo dos commits, os testes executados e os riscos ou limitações conhecidos;
+- a indicação para abrir como `draft`, quando a secção `Estado` o exigir.
+
+Gerar o link com o título e a descrição codificados para URL:
+
+```sh
+jq -rn --arg branch "$branch" --arg title "$title" --rawfile body descricao.md \
+  '"https://github.com/pecoelho01/metro-live-time/compare/main...\($branch)?expand=1&title=\($title|@uri)&body=\($body|@uri)"'
+```
+
+Se o link passar de 6000 caracteres, entregar um link só com o `title` e a descrição num bloco de Markdown, para o utilizador colar.
+
+O título e a descrição não têm marcas, assinaturas, links de sessão nem coautoria de agentes.
+
+As correções seguem por commits novos na mesma branch, também com autorização para fazer push. O agente entrega ao utilizador o texto de respostas a comentários e de descrições a atualizar, em vez de os publicar.
+
+O agente não deve, sem autorização explícita: alterar revisores, labels ou milestones, fechar issues, fazer merge, eliminar a branch, fazer force push ou ignorar verificações obrigatórias.

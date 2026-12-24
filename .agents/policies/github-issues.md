@@ -52,7 +52,7 @@ Regras para as secções:
 ## Duplicados e relações
 
 - Antes de criar uma issue, procurar issues abertas e fechadas com títulos, mensagens de erro, componentes ou funcionalidades semelhantes.
-- Não criar uma issue nova quando uma existente representar o mesmo problema; com autorização, acrescentar informação à existente.
+- Não criar uma issue nova quando uma existente representar o mesmo problema; preparar a informação a acrescentar à existente e entregá-la ao utilizador.
 - Indicar dependências com `Blocked by #123`, `Depends on #123`, `Related to #123` ou `Follow-up to #123`.
 - Não usar `Closes`, `Fixes` ou `Resolves` dentro de uma issue e não inventar números de issues.
 
@@ -88,7 +88,9 @@ Não assumir que a descrição inicial está correta e distinguir entre sintomas
 
 O agente pode preparar o título, a descrição, os passos para reproduzir, os critérios de aceitação, o ambiente, a proposta de labels, a relação com outras issues e uma sugestão de prioridade ou severidade.
 
-O agente não deve, sem autorização explícita: publicar, editar, fechar ou reabrir issues, comentar, alterar labels, responsáveis ou milestones, criar relações, transformar discussões em issues ou publicar informação sensível.
+O agente não deve, sem autorização explícita: publicar, editar, fechar ou reabrir issues, alterar labels, responsáveis ou milestones, criar relações, transformar discussões em issues ou publicar informação sensível.
+
+O agente não comenta no GitHub, mesmo com autorização para criar ou editar issues: entrega o texto do comentário ao utilizador. As issues não têm marcas, assinaturas, links de sessão nem coautoria de agentes.
 
 Antes de publicar uma issue, apresentar ao utilizador o título, a descrição completa, o repositório de destino, as labels sugeridas, a prioridade ou severidade quando aplicável, possíveis duplicados, informação em falta e riscos de privacidade ou segurança.
 

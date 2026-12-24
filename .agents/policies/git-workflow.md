@@ -148,3 +148,4 @@ Antes de criar um commit, o agente deve:
 5. Não criar commits sem autorização explícita do utilizador.
 6. Não utilizar `git push`, `git rebase`, `git reset --hard` ou outros comandos destrutivos sem autorização explícita.
 7. Nunca alterar commits existentes ou fazer force push sem autorização explícita.
+8. Não incluir marcas, assinaturas, links de sessão nem coautoria de agentes na mensagem (por exemplo `Co-Authored-By` ou `Generated with`).
