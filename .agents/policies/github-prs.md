@@ -98,10 +98,10 @@ Com autorização para fazer push, o agente envia a branch e entrega ao utilizad
 - as branches de origem e destino, um resumo dos commits, os testes executados e os riscos ou limitações conhecidos;
 - a indicação para abrir como `draft`, quando a secção `Estado` o exigir.
 
-Gerar o link com o título e a descrição codificados para URL:
+Gerar o link com o título e a descrição codificados para URL, com o ficheiro da descrição fora do repositório:
 
 ```sh
-jq -rn --arg branch "$branch" --arg title "$title" --rawfile body descricao.md \
+jq -rn --arg branch "$branch" --arg title "$title" --rawfile body "$body_file" \
   '"https://github.com/pecoelho01/metro-live-time/compare/main...\($branch)?expand=1&title=\($title|@uri)&body=\($body|@uri)"'
 ```
 
@@ -111,4 +111,4 @@ O título e a descrição não têm marcas, assinaturas, links de sessão nem co
 
 As correções seguem por commits novos na mesma branch, também com autorização para fazer push. O agente entrega ao utilizador o texto de respostas a comentários e de descrições a atualizar, em vez de os publicar.
 
-O agente não deve, sem autorização explícita: alterar revisores, labels ou milestones, fechar issues, fazer merge, eliminar a branch, fazer force push ou ignorar verificações obrigatórias.
+O agente não deve, sem autorização explícita: alterar revisores, labels ou milestones, fechar issues, marcar o Pull Request como pronto, fazer merge, eliminar a branch, fazer force push ou ignorar verificações obrigatórias.
