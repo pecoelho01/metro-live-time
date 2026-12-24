@@ -1,13 +1,48 @@
 # Política de testes e2e
 
-Os testes e2e (Playwright, em `apps/web/tests/e2e/`) descrevem o que o utilizador vê e faz em cada rota. Só têm valor se acompanharem a aplicação: um teste desatualizado falha sem motivo ou, pior, passa sem testar nada. Esta política aplica-se a quem implementa e a quem revê alterações em `apps/web/src/app/`. A organização, os comandos e as capturas de referência estão em `apps/web/tests/e2e/README.md`.
+Os testes e2e (Playwright, em `apps/web/tests/e2e/`) descrevem o que o utilizador vê e faz em cada rota. Só têm valor se acompanharem a aplicação: um teste desatualizado falha sem motivo ou, pior, passa sem testar nada. Esta política aplica-se a quem implementa e a quem revê qualquer alteração que possa mudar o que o utilizador vê ou faz. A organização, os comandos e as capturas de referência estão em `apps/web/tests/e2e/README.md`.
 
 ## Quando se aplica
 
 - Alterações a páginas, layouts, componentes, hooks de cliente ou CSS em `apps/web/src/app/`.
 - Rotas novas, removidas ou renomeadas.
 - Alterações ao formato das respostas de `/api/*` usadas pelo cliente.
-- Não se aplica a alterações exclusivamente de servidor sem efeito no cliente, de Supabase, de documentação ou de scripts.
+- Alterações a `apps/web/public/`, `apps/web/next.config.ts`, às dependências da app, ao Playwright ou aos próprios testes e2e.
+- Não se aplica a alterações exclusivamente de servidor sem efeito no cliente, de Supabase, de documentação ou de scripts sem relação com os e2e. Em caso de dúvida, aplica-se.
+
+## Como acompanhar uma alteração
+
+1. **Antes de implementar:** identificar em `Impacto das alterações` os testes afetados e indicá-los ao utilizador ou no plano. Procurar também em `apps/web/tests/e2e/` os textos, nomes acessíveis, classes CSS, endereços e chaves de armazenamento que vão mudar.
+2. **Durante:** atualizar os testes juntamente com o código, seguindo as `Regras`.
+3. **No fim:** fazer a `Verificação final`, que é uma leitura do código de todos os e2e em comparação com o projeto.
+
+Se um teste falhar, decidir primeiro quem está errado. Se o novo comportamento foi pedido, atualiza-se o teste; se não foi, é uma regressão e corrige-se o código. Quando não for claro, perguntar ao utilizador.
+
+## Impacto das alterações
+
+Ponto de partida para encontrar os testes afetados; os caminhos são relativos a `apps/web/tests/e2e/`. A tabela não substitui a pesquisa nos testes nem a verificação final.
+
+| O que muda | O que verificar nos e2e |
+| --- | --- |
+| Página ou componente de uma rota | A pasta da rota e os ecrãs dessa rota em `acessibilidade/` |
+| Texto, nome acessível, papel ARIA ou classe CSS | Os seletores nos specs e em `helpers/`; um `toHaveCount(0)` ou `toBeHidden` com o nome antigo passa sem testar nada |
+| Rota nova, removida ou renomeada | A pasta da rota, `navigation/`, `helpers/navigation.ts`, `APP_SCREENS` e `pnpm check:e2e-routes` |
+| Navegação, layout comum, `loading.tsx`, `error.tsx` ou `not-found.tsx` | `navigation/`, `static/`, `acessibilidade/keyboard.logic.spec.ts` e `casos-raros/` |
+| CSS partilhado, tokens, tema ou vidro | `*.visual.spec.ts` de todas as rotas, as capturas, `definicoes/`, `helpers/glass.ts`, `acessibilidade/axe.logic.spec.ts`, a fluidez e `pnpm check:contrast` |
+| Animações | `casos-raros/` (menos movimento) e a fluidez |
+| Diálogos, separadores, foco ou teclado | `acessibilidade/keyboard.logic.spec.ts` e os testes de interação da rota |
+| Resposta ou endpoint de `/api/*` | `fixtures/data/`, `fixtures/api-mocks.ts`, `fixtures/mock-data.test.ts` e os `*.logic.spec.ts` que usam esses dados |
+| Atualização automática ou intervalos de tempo | `network/live-refresh.logic.spec.ts` |
+| Horários, estimativas ou partidas | `network/departures.logic.spec.ts`, `estacoes/`, `viagem/`, `mapa/` e `casos-raros/` (fim do serviço) |
+| Configuração ou dados das redes (`apps/web/src/app/lib/metro/`) | Lisboa e Porto em todas as rotas que usam esses dados |
+| Favoritos, preferências ou chaves do armazenamento | `fixtures/storage.ts`, `network/favorites.*.spec.ts` e `definicoes/` |
+| Service worker ou cache no browser | `network/service-worker.logic.spec.ts` e `casos-raros/` (sem rede) |
+| Redirecionamentos em `next.config.ts` ou manifest | Ainda não têm testes e2e: acrescentar um para o comportamento alterado |
+| Componentes do mapa ou listas longas | `mapa/`, `helpers/map.ts` e a fluidez |
+| Next.js, React, Playwright ou outra dependência da app | Todos os testes, a hidratação e os prefetches em `fixtures/test.ts` e, com uma versão nova do Playwright, as capturas |
+| Correção de um bug com issue | O `test.fail` ou a entrada em `KNOWN_VIOLATIONS`, e a linha em `Falhas conhecidas` do README |
+
+Um tipo de alteração que não esteja na tabela é acrescentado no mesmo PR.
 
 ## Regras
 
@@ -43,15 +78,36 @@ No CI, a fluidez corre num job próprio, com 1 worker, e ainda não bloqueia o P
 
 ## Validação
 
-- Correr `pnpm build` e `pnpm test:e2e` antes de abrir o PR. Localmente, os testes visuais falham por diferenças de renderização do sistema operativo; os restantes projetos têm de passar.
-- Reportar no PR, na tabela de validação, o resultado de `pnpm test:e2e` e os testes acrescentados ou alterados.
+### Verificação final
+
+Obrigatória no fim de cada alteração a que esta política se aplica, seja qual for o tamanho da tarefa. É uma leitura do código, sem correr os testes: ler os e2e no conjunto, e não só os que foram alterados, e confirmar que batem certo com o projeto:
+
+- cada comportamento novo ou alterado tem uma asserção que falharia sem a alteração;
+- os textos, nomes acessíveis, classes CSS, endereços e chaves de armazenamento usados nos testes existem no código atual;
+- não ficaram testes, seletores, mocks ou capturas de algo que já não existe;
+- os mocks têm o formato atual das respostas;
+- cada `test.fail` e cada entrada em `KNOWN_VIOLATIONS` corresponde a um bug que o código ainda tem e a uma issue aberta;
+- o README dos e2e e a tabela `Impacto das alterações` continuam corretos.
+
+Corrigir o que não bater certo. Na resposta final, indicar os testes alterados, o que foi confirmado e que os testes não foram executados, se for o caso.
+
+### Execução
+
+- Não correr a suite completa localmente por defeito: o CI corre-a em cada PR. Correr só a pedido do utilizador.
+- Um teste novo ou alterado é executado sozinho, para confirmar que funciona (por exemplo, `pnpm test:e2e tests/e2e/mapa --project=logic`, depois de `pnpm build`). Se não for executado, dizê-lo.
+- Localmente, as capturas falham por diferenças de renderização do sistema operativo; são validadas no CI.
+
+### No PR
+
+- Reportar na tabela de validação a verificação final e os testes acrescentados ou alterados, e só os testes que foram realmente executados. Quando nenhum teste mudar, explicar porquê.
 - Em cada PR e push na `main`, o CI (`.github/workflows/e2e.yml`) corre a interação completa em `desktop` e `mobile` e só os testes `@todos-dispositivos` em `desktop-safari`, `mobile-android` e `ipad`; a lógica, o aspeto e a fluidez não são reduzidos. A matriz completa corre todas as noites (`.github/workflows/e2e-noturno.yml`). Um PR com o job **Playwright (desktop, mobile e iPad)** a falhar não é integrado.
 
 ## Revisão
 
 Quem revê confirma que:
 
-- cada alteração de comportamento visível tem os testes e2e correspondentes atualizados;
+- cada alteração de comportamento visível tem os testes e2e correspondentes atualizados, segundo `Impacto das alterações`;
+- a `Verificação final` foi feita e o resultado foi reportado;
 - os testes de interação novos estão bem classificados (com ou sem `@todos-dispositivos`);
 - não foram removidas asserções nem acrescentados `test.skip` ou `test.fail` sem motivo e sem issue;
 - as capturas alteradas correspondem a uma alteração visual intencional;

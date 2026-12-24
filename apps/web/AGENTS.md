@@ -11,7 +11,7 @@ Em caso de conflito, prevalecem as instruções deste ficheiro para este âmbito
   - `pnpm check`: `typecheck` e `lint`;
   - `pnpm dev`: servidor de desenvolvimento.
 - Os testes ficam em `apps/web/tests/`, espelhando a árvore de `src/` (por exemplo, `src/server/http.ts` → `tests/server/http.test.ts`), com o sufixo `.test.ts` ou `.test.tsx` e imports pelo alias `@/`. Não colocar testes junto do código nem em `__tests__/`.
-- Os testes e2e (Playwright) ficam em `apps/web/tests/e2e/`, organizados por rota, com o sufixo `.<tipo>.spec.ts`; correm com `pnpm test:e2e` sobre o build de produção. Cada alteração de interface ou rota atualiza os testes e2e no mesmo PR, segundo `.agents/policies/e2e-tests.md`; a organização e os comandos estão em `tests/e2e/README.md`.
+- Os testes e2e (Playwright) ficam em `apps/web/tests/e2e/`, organizados por rota, com o sufixo `.<tipo>.spec.ts`; correm com `pnpm test:e2e` sobre o build de produção. Cada alteração que afete os testes e2e atualiza-os no mesmo PR e termina com a verificação do conjunto pela leitura do código, segundo `.agents/policies/e2e-tests.md`; a organização e os comandos estão em `tests/e2e/README.md`.
 
 ## Organização
 
