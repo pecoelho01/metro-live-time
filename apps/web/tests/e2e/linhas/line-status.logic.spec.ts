@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { mockInterruptedLines, mockNetworkStatusFailure } from "../fixtures/api-mocks";
+import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 
 function lineCard(page: Page, line: string) {
@@ -28,7 +28,7 @@ test.describe("estado das linhas (dados)", () => {
   });
 
   test("avisa quando o estado da rede não está disponível", async ({ page }) => {
-    await mockNetworkStatusFailure(page);
+    await mockApiFailure(page, "status");
 
     await page.goto("/lisboa/linhas");
 
@@ -37,7 +37,7 @@ test.describe("estado das linhas (dados)", () => {
   });
 
   test("continua a mostrar o estado quando o histórico falha", async ({ page }) => {
-    await page.route("**/api/interruptions", (route) => route.fulfill({ status: 503, json: {} }));
+    await mockApiFailure(page, "interruptions");
 
     await page.goto("/lisboa/linhas");
 

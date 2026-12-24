@@ -1,15 +1,8 @@
 import type { Page } from "@playwright/test";
+import type { FavoriteGroup, FavoriteGroupsDocument } from "@/app/(metro)/[network]/home/lib/favorite-groups";
+import type { NetworkId } from "@/app/lib/metro/types";
 
 const SEEDED_FLAG_KEY = "e2e-storage-seeded";
-
-type NetworkId = "lisbon" | "porto";
-
-interface SeededFavoriteGroup {
-  id: string;
-  name: string;
-  stationCodes: string[];
-  stationDirections?: Record<string, string>;
-}
 
 /**
  * Escreve valores no localStorage antes de a página carregar, apenas na primeira navegação do teste.
@@ -28,17 +21,31 @@ export function favoriteGroupsStorageKey(networkId: NetworkId) {
   return `metro-favorite-groups-${networkId}`;
 }
 
-export function networkFavoriteGroups(networkId: NetworkId, groups: SeededFavoriteGroup[]) {
-  const favoriteGroupsDocument = { version: 1, groups, ungroupedStationCodes: [], ungroupedStationDirections: {} };
+export function networkFavoriteGroups(networkId: NetworkId, groups: FavoriteGroup[]) {
+  const favoriteGroupsDocument: FavoriteGroupsDocument = {
+    version: 1,
+    groups,
+    ungroupedStationCodes: [],
+    ungroupedStationDirections: {},
+  };
   return { [favoriteGroupsStorageKey(networkId)]: JSON.stringify(favoriteGroupsDocument) };
 }
 
-export function lisbonFavoriteGroups(groups: SeededFavoriteGroup[]) {
+export function lisbonFavoriteGroups(groups: FavoriteGroup[]) {
   return networkFavoriteGroups("lisbon", groups);
 }
 
+/** O grupo por defeito, que a aplicação cria sempre. */
+export function defaultFavoriteGroup(stationCodes: string[]): FavoriteGroup {
+  return { id: "my-favorites", name: "Os meus favoritos", stationCodes };
+}
+
+export function homeFavoriteGroup(stationCodes: string[], stationDirections?: Record<string, string>): FavoriteGroup {
+  return { id: "casa", name: "Casa", stationCodes, stationDirections };
+}
+
 /** Lê os grupos de favoritos que a aplicação guardou, para confirmar o que fica no browser. */
-export async function readFavoriteGroups(page: Page, networkId: NetworkId = "lisbon"): Promise<SeededFavoriteGroup[]> {
+export async function readFavoriteGroups(page: Page, networkId: NetworkId = "lisbon"): Promise<FavoriteGroup[]> {
   const storedText = await page.evaluate((key) => localStorage.getItem(key), favoriteGroupsStorageKey(networkId));
   if (!storedText) return [];
 

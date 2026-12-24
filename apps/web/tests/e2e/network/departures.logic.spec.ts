@@ -1,4 +1,4 @@
-import { mockInterruptedLines, mockWaitingFailure } from "../fixtures/api-mocks";
+import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
@@ -15,7 +15,7 @@ test.describe("partidas", () => {
   });
 
   test("passa para estimativas quando a API de tempos falha", async ({ page }) => {
-    await mockWaitingFailure(page);
+    await mockApiFailure(page, "waiting");
 
     await page.goto(MARQUES_DE_POMBAL_PATH);
 

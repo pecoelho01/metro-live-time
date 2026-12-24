@@ -1,13 +1,13 @@
 import type { Page } from "@playwright/test";
 import { mockInterruptedLines } from "../fixtures/api-mocks";
-import { lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
+import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import { expectNoHorizontalScroll, expectTargetsOfMinimumSize } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const FAVORITE_GROUPS = lisbonFavoriteGroups([
-  { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
+  defaultFavoriteGroup(["MP"]),
   { id: "trabalho", name: "Trabalho", stationCodes: ["MP"] },
 ]);
 
