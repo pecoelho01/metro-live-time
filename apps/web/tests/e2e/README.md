@@ -36,6 +36,8 @@ A rede parada (`networkidle`) só se usa em dois casos:
 - na fluidez, através de `openPageWhenIdle` (`helpers/perf.ts`), para não medir durante o carregamento;
 - para provar que um pedido não acontece (por exemplo, o Porto não pede tempos reais).
 
+Para testar o que muda com o tempo, como a atualização a cada 10 ou 30 segundos, chamar `page.clock.install({ time: SERVICE_HOURS_INSTANT })` antes do `goto` e avançar com `page.clock.runFor(...)`, como em `network/live-refresh.logic.spec.ts`. Nunca esperar em tempo real.
+
 ## Falhas automáticas
 
 Além das asserções, um teste falha quando:
