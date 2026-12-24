@@ -15,7 +15,29 @@ As pastas seguem as rotas da aplicação (`homepage/`, `network/`, `estacoes/`, 
 | `*.logic.spec.ts` | Dados e regras (favoritos, partidas, estados de erro) | `logic` (desktop Chromium) |
 | `*.perf.spec.ts` | Fluidez: LCP, CLS, long tasks e frames por segundo | `perf-desktop`, `perf-mobile` (Chromium com CPU 4× mais lenta e rede 4G) |
 
-Importar sempre `test` e `expect` de `fixtures/test.ts`, e não de `@playwright/test`, para ter os mocks e o relógio fixo.
+Importar sempre `test` e `expect` de `fixtures/test.ts`, e não de `@playwright/test`, para ter os mocks, o relógio fixo e as verificações descritas abaixo.
+
+Os testes que dependem de detalhes internos do router do Next (por exemplo, os cabeçalhos dos pedidos RSC no teste do ecrã de espera) vão para `*.logic.spec.ts`, para correrem num só projeto. Os helpers partilhados da navegação estão em `helpers/navigation.ts`.
+
+## Esperas
+
+`page.goto` e `page.reload` esperam pelo `load` (ou pelo `waitUntil` pedido) e depois pela hidratação: o React já ligou o `<body>` e todos os `a[href]`, `button`, `input`, `select` e `textarea` da página, e já não existe o ecrã de espera (`.page-loading`). Não esperam pelos dados pedidos pelo cliente nem por componentes carregados depois (por exemplo, o diagrama do mapa). Um teste que dependa deles tem de os esperar com uma asserção que repete (`toContainText`, `toHaveCount`, ...), sobretudo antes de medir o layout ou de comparar capturas.
+
+A rede parada (`networkidle`) só se usa em dois casos:
+
+- na fluidez, através de `openPageWhenIdle` (`helpers/perf.ts`), para não medir durante o carregamento;
+- para provar que um pedido não acontece (por exemplo, o Porto não pede tempos reais).
+
+## Falhas automáticas
+
+Além das asserções, um teste falha quando:
+
+- a página faz um pedido `/api/*` sem mock: acrescentar o mock em `fixtures/api-mocks.ts`, ou registar uma rota com `page.route` no teste;
+- há um erro de JavaScript não tratado, incluindo nos callbacks dos temporizadores: se for o próprio teste a provocá-lo, permitir só essa mensagem com `test.use({ allowedPageError: /mensagem/ })` no `describe` mais pequeno possível.
+
+Estas verificações têm testes próprios em `fixtures/unexpected-problems.logic.spec.ts`.
+
+Isto também se aplica aos testes com `test.fail`: estes problemas não contam como a falha esperada. Chamar `test.fail` só depois de os dados aparecerem, junto da asserção que falha, para uma espera falhada não passar pela falha conhecida. Um pedido ou erro que aconteça depois da última asserção pode escapar, porque o teste pode terminar antes. Com `retries`, um problema intermitente num `test.fail` pode não ser assinalado se não se repetir na segunda tentativa.
 
 ## Comandos
 

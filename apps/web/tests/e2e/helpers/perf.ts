@@ -17,6 +17,14 @@ const MOBILE_CPU_SLOWDOWN = 4;
 const FAST_4G_NETWORK = { latency: 165, downloadThroughput: (9 * 1024 * 1024) / 8, uploadThroughput: (1.5 * 1024 * 1024) / 8 };
 const DROPPED_FRAME_THRESHOLD_MS = 1000 / 30;
 
+/**
+ * Abre a página e espera pela rede parada antes de o teste medir: medir durante o carregamento falsearia o LCP,
+ * o CLS e os frames por segundo.
+ */
+export async function openPageWhenIdle(page: Page, path: string) {
+  await page.goto(path, { waitUntil: "networkidle" });
+}
+
 /** Regista LCP, CLS e long tasks desde o início do carregamento. Tem de ser chamado antes de page.goto. */
 export async function observeLoadMetrics(page: Page) {
   await page.addInitScript(() => {

@@ -50,6 +50,8 @@ test.describe("partidas", () => {
     });
 
     await page.goto("/porto/estacoes/trindade");
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
 
     await expect(page.locator(".source-badge").first()).toHaveText("Estimado");
     expect(waitingRequests).toEqual([]);
