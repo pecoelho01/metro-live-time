@@ -98,11 +98,11 @@ Com autorização para fazer push, o agente envia a branch e entrega ao utilizad
 - as branches de origem e destino, um resumo dos commits, os testes executados e os riscos ou limitações conhecidos;
 - a indicação para abrir como `draft`, quando a secção `Estado` o exigir.
 
-Gerar o link com o título e a descrição codificados para URL, com o ficheiro da descrição fora do repositório:
+Gerar o link com o título e a descrição codificados para URL, com a branch de destino em `base` (`main` por omissão) e o ficheiro da descrição fora do repositório:
 
 ```sh
-jq -rn --arg branch "$branch" --arg title "$title" --rawfile body "$body_file" \
-  '"https://github.com/pecoelho01/metro-live-time/compare/main...\($branch)?quick_pull=1&title=\($title|@uri)&body=\($body|@uri)"'
+jq -rn --arg base "$base" --arg branch "$branch" --arg title "$title" --rawfile body "$body_file" \
+  '"https://github.com/pecoelho01/metro-live-time/compare/\($base)...\($branch)?quick_pull=1&title=\($title|@uri)&body=\($body|@uri)"'
 ```
 
 Manter a descrição curta, para o link abrir sem falhas. Se o link passar de 6000 caracteres, entregar um link só com o `title` e a descrição num bloco de Markdown, para o utilizador colar.
