@@ -1,0 +1,192 @@
+import type { Page } from "@playwright/test";
+import { readFavoriteGroups } from "../fixtures/storage";
+import { expect, test } from "../fixtures/test";
+import { stationDetails } from "../helpers/map";
+
+// Só em `logic` (Chromium): no Safari, o Tab só percorre as ligações com uma opção do sistema ativa.
+const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
+const MAXIMUM_TAB_STOPS = 40;
+const PAGES_WITH_VISIBLE_FOCUS = [
+  "/",
+  "/lisboa",
+  MARQUES_DE_POMBAL_PATH,
+  "/lisboa/linhas",
+  "/lisboa/viagem",
+  "/lisboa/definicoes",
+  "/porto",
+];
+
+interface TabStop {
+  name: string;
+  isCurrentPage: boolean;
+  hasVisibleFocus: boolean;
+}
+
+/** Descreve o elemento com foco e compara o aspeto dele com e sem foco. */
+async function readTabStop(page: Page): Promise<TabStop | null> {
+  return page.evaluate(() => {
+    const element = document.activeElement;
+    if (!(element instanceof HTMLElement) || element === document.body) return null;
+
+    function appearance(target: HTMLElement) {
+      const { outlineStyle, outlineWidth, outlineColor, boxShadow, borderColor, backgroundColor } = getComputedStyle(target);
+      const outline = outlineStyle === "none" ? "" : `${outlineStyle} ${outlineWidth} ${outlineColor}`;
+      return [outline, boxShadow, borderColor, backgroundColor].join("|");
+    }
+
+    // Sem transições, para o aspeto mudar logo e não a meio da animação.
+    element.style.transition = "none";
+    const focusedAppearance = appearance(element);
+    element.blur();
+    const blurredAppearance = appearance(element);
+    element.focus();
+
+    const labelledName = element.getAttribute("aria-label")
+      ?? (element instanceof HTMLInputElement || element instanceof HTMLSelectElement ? element.labels?.[0]?.textContent : null);
+    return {
+      name: (labelledName ?? element.textContent ?? "").trim(),
+      isCurrentPage: element.getAttribute("aria-current") === "page",
+      hasVisibleFocus: focusedAppearance !== blurredAppearance,
+    };
+  });
+}
+
+/** Carrega em Tab até o foco sair da página. Se nunca sair, o foco está preso e o teste falha. */
+async function tabThroughPage(page: Page): Promise<TabStop[]> {
+  const tabStops: TabStop[] = [];
+  while (tabStops.length < MAXIMUM_TAB_STOPS) {
+    await page.keyboard.press("Tab");
+    const tabStop = await readTabStop(page);
+    if (!tabStop) return tabStops;
+    tabStops.push(tabStop);
+  }
+  throw new Error(`O foco não saiu da página ao fim de ${MAXIMUM_TAB_STOPS} elementos.`);
+}
+
+function saveButton(page: Page) {
+  return page.locator(".results").getByRole("button", { name: "Guardar estação" });
+}
+
+function saveDialog(page: Page) {
+  return page.getByRole("dialog", { name: "Guardar estação" });
+}
+
+async function openSaveDialogWithKeyboard(page: Page) {
+  await page.goto(MARQUES_DE_POMBAL_PATH);
+  await saveButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(saveDialog(page)).toBeVisible();
+}
+
+test.describe("teclado", () => {
+  test("o Tab percorre o início pela ordem do ecrã", async ({ page }) => {
+    await page.goto("/lisboa");
+
+    const names = (await tabThroughPage(page)).map(({ name }) => name);
+
+    expect(names).toEqual([
+      "MetroLiveTime — Lisboa",
+      "Início",
+      "Viagem",
+      "Linhas",
+      "Mapa",
+      "Sobre",
+      "Mudar de metro (atual: Lisboa)",
+      "Definições",
+      "Ativar modo escuro",
+      "Estação",
+      "Escolher estação",
+      "Usar estação mais próxima",
+    ]);
+  });
+
+  for (const path of PAGES_WITH_VISIBLE_FOCUS) {
+    test(`o foco é sempre visível e não fica preso (${path})`, async ({ page }) => {
+      await page.goto(path);
+
+      const tabStops = await tabThroughPage(page);
+
+      expect(tabStops.length).toBeGreaterThan(0);
+      // O item da página atual tem uma falha conhecida, coberta pelo teste seguinte.
+      expect(tabStops.filter(({ hasVisibleFocus, isCurrentPage }) => !hasVisibleFocus && !isCurrentPage)).toEqual([]);
+    });
+  }
+
+  test("o foco é visível no item do menu da página atual", async ({ page }) => {
+    await page.goto("/lisboa");
+
+    const currentPageStop = (await tabThroughPage(page)).find(({ isCurrentPage }) => isCurrentPage);
+    expect(currentPageStop?.name).toBe("Início");
+
+    // Bug: o contorno fixo do item ativo (`.menu-item.active`) substitui o contorno do foco. Issue #146.
+    test.fail();
+    expect(currentPageStop?.hasVisibleFocus).toBe(true);
+  });
+
+  test("guarda uma estação num grupo novo só com o teclado", async ({ page }) => {
+    await openSaveDialogWithKeyboard(page);
+
+    // O pop-up vem logo a seguir ao botão: fechar, sentido, grupo e nome do novo grupo.
+    for (const control of [
+      saveDialog(page).getByRole("button", { name: "Fechar pop-up" }),
+      saveDialog(page).getByLabel("Sentido"),
+      saveDialog(page).getByLabel("Guardar num grupo"),
+      saveDialog(page).getByLabel("Nome do novo grupo"),
+    ]) {
+      await page.keyboard.press("Tab");
+      await expect(control).toBeFocused();
+    }
+    await page.keyboard.type("Casa");
+    await page.keyboard.press("Enter");
+
+    await expect(saveDialog(page)).toBeHidden();
+    expect((await readFavoriteGroups(page)).map(({ name }) => name)).toContain("Casa");
+  });
+
+  test("o Escape fecha o pop-up de guardar", async ({ page }) => {
+    await openSaveDialogWithKeyboard(page);
+
+    await page.keyboard.press("Escape");
+
+    // Bug: o pop-up (StationPicker.tsx) só fecha no botão ×. Issue #143.
+    test.fail();
+    await expect(saveDialog(page)).toBeHidden();
+  });
+
+  test("fechar o pop-up de guardar devolve o foco ao botão que o abriu", async ({ page }) => {
+    await openSaveDialogWithKeyboard(page);
+
+    await saveDialog(page).getByRole("button", { name: "Fechar pop-up" }).press("Enter");
+    await expect(saveDialog(page)).toBeHidden();
+
+    // Bug: o foco perde-se e quem usa o teclado volta ao topo da página. Issue #144.
+    test.fail();
+    await expect(saveButton(page)).toBeFocused();
+  });
+
+  test("fechar os detalhes do mapa devolve o foco à estação", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+    const station = page.getByRole("button", { name: "Estação Marquês de Pombal" });
+    await station.focus();
+    await page.keyboard.press("Enter");
+    const details = stationDetails(page, "Marquês de Pombal");
+    await details.getByRole("button", { name: "Fechar detalhes" }).press("Enter");
+    await expect(details).toBeHidden();
+
+    // Bug: o foco perde-se, como no pop-up de guardar. Issue #144.
+    test.fail();
+    await expect(station).toBeFocused();
+  });
+
+  test("as setas mudam de separador na estação", async ({ page }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await page.getByRole("tab", { name: "Tempos" }).focus();
+
+    await page.keyboard.press("ArrowRight");
+
+    // Bug: com role="tab", os leitores de ecrã anunciam que as setas mudam de separador, mas só o Tab funciona.
+    // Issue #145.
+    test.fail();
+    await expect(page.getByRole("tab", { name: "Localização" })).toBeFocused();
+  });
+});

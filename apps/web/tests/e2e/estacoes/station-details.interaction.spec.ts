@@ -5,7 +5,7 @@ const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const QUICK_FACTS_MINIMUM_WIDTH_PX = 761;
 
 test.describe("detalhes da estação", () => {
-  test("abre nos tempos e alterna entre os separadores", async ({ page }) => {
+  test("abre nos tempos e alterna entre os separadores", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto(MARQUES_DE_POMBAL_PATH);
     const tabs = page.getByRole("tablist", { name: "Informação da estação" });
 
@@ -20,7 +20,7 @@ test.describe("detalhes da estação", () => {
     await expect(page.getByRole("tabpanel")).toContainText("1 de 2 elevadores operacionais");
   });
 
-  test("os atalhos do resumo abrem o separador correspondente", async ({ page, viewport }) => {
+  test("os atalhos do resumo abrem o separador correspondente", { tag: "@todos-dispositivos" }, async ({ page, viewport }) => {
     test.skip((viewport?.width ?? 0) < QUICK_FACTS_MINIMUM_WIDTH_PX, "O resumo da estação não existe em mobile.");
     await page.goto(MARQUES_DE_POMBAL_PATH);
 

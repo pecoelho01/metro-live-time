@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures/test";
-import { measureFrameRate, throttleLikeMobileDevice } from "../helpers/perf";
+import { measureFrameRate, openPageWhenIdle, throttleLikeMobileDevice } from "../helpers/perf";
 
 // No runner do GitHub (renderização por software em 1280 px) o arrastar mediu 33–35 fps; localmente ~60 fps.
 // O limite serve para apanhar regressões graves, não para medir o desempenho num dispositivo real.
@@ -16,7 +16,7 @@ test.describe("mapa da rede (fluidez)", () => {
   });
 
   test("arrastar o mapa é fluido", async ({ page }, testInfo) => {
-    await page.goto("/lisboa/mapa");
+    await openPageWhenIdle(page, "/lisboa/mapa");
     const mapScroller = page.locator(".network-map__scroller");
     await expect(page.locator(".network-map__svg")).toBeVisible();
     await page.getByRole("button", { name: "Aumentar zoom" }).click();
@@ -41,7 +41,7 @@ test.describe("mapa da rede (fluidez)", () => {
   });
 
   test("o zoom responde sem engasgos", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
+    await openPageWhenIdle(page, "/lisboa/mapa");
     await expect(page.locator(".network-map__svg")).toBeVisible();
 
     const frameRate = await measureFrameRate(page, async () => {

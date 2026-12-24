@@ -3,7 +3,7 @@ import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helper
 import { destinationOptions } from "../helpers/journey";
 
 test.describe("planeador de viagem", () => {
-  test("planeia uma viagem até uma estação escolhida nas sugestões", async ({ page }) => {
+  test("planeia uma viagem até uma estação escolhida nas sugestões", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa/viagem");
 
     await page.getByLabel("Estação de início").selectOption({ label: "Marquês de Pombal" });

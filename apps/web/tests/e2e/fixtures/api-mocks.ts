@@ -1,4 +1,5 @@
-import type { Page, Route } from "@playwright/test";
+import type { Page, Request, Route } from "@playwright/test";
+import type { StationExit } from "@/server/features/station-exits/station-exits.types";
 import lisbonElevators from "./data/lisboa/elevators.json";
 import lisbonInterruptions from "./data/lisboa/interruptions.json";
 import placesAutocomplete from "./data/lisboa/places-autocomplete.json";
@@ -27,9 +28,21 @@ const LISBON_LINE_NAMES: LisbonLineName[] = ["amarela", "azul", "verde", "vermel
 const INTERRUPTED_LINE_STATUS = "Circulação interrompida";
 // O mapa pede /api/waiting/ALL; os comboios de Marquês de Pombal chegam para o desenhar.
 const WAITING_BY_STATION_CODE: Record<string, unknown> = { MP: marquesDePombalWaiting, ALL: marquesDePombalWaiting };
-const EMPTY_WAITING_RESPONSE = { resposta: [], codigo: "200" };
+export const EMPTY_WAITING_RESPONSE = { resposta: [], codigo: "200" };
+export const PLACES_NOT_CONFIGURED_RESPONSE = { error: "places_not_configured" };
 // Desvio pequeno para a saída ficar a poucos metros do centro da estação.
 const STATION_EXIT_OFFSET_DEGREES = 0.0004;
+const API_ROUTES = {
+  status: "**/api/status",
+  waiting: "**/api/waiting/*",
+  elevators: "**/api/elevators",
+  interruptions: "**/api/interruptions",
+  stationExits: "**/api/station-exits?*",
+  placesAutocomplete: "**/api/places/autocomplete",
+  placesDetails: "**/api/places/details",
+};
+export type ApiEndpoint = keyof typeof API_ROUTES;
+
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 // PNG transparente de 1 × 1 px: os mosaicos externos do mapa ficam vazios em vez de aparecerem como imagens
 // partidas (o WebKit desenha um "?"), o que tornaria as capturas feias e dependentes do browser.
@@ -41,51 +54,68 @@ const TRANSPARENT_PNG = Buffer.from(
 /**
  * Responde a todos os pedidos para /api/* com dados fixos e bloqueia pedidos externos (Google Maps, fontes),
  * para os testes não dependerem da rede nem de segredos. As rotas registadas depois têm prioridade,
- * por isso cada teste pode sobrepor uma resposta.
+ * por isso cada teste pode sobrepor uma resposta. Um pedido /api/* sem mock recebe 503 e é comunicado através de
+ * `onUnmockedRequest`.
  */
-export async function mockMetroApi(page: Page) {
+export async function mockMetroApi(page: Page, onUnmockedRequest: (request: Request) => void) {
   await page.route(isExternalRequest, respondToExternalRequest);
-  await page.route("**/api/**", respondServiceUnavailable);
-  await page.route("**/api/status", (route) => route.fulfill({ json: lisbonOperationalStatus }));
-  await page.route("**/api/waiting/*", respondWithStationWaiting);
-  await page.route("**/api/elevators", (route) => route.fulfill({ json: lisbonElevators }));
-  await page.route("**/api/interruptions", (route) => route.fulfill({ json: lisbonInterruptions }));
-  await page.route("**/api/station-exits?*", respondWithStationExit);
-  await page.route("**/api/places/autocomplete", (route) => route.fulfill({ json: placesAutocomplete }));
-  await page.route("**/api/places/details", (route) => route.fulfill({ json: placesDetails }));
+  await page.route("**/api/**", (route) => {
+    onUnmockedRequest(route.request());
+    return respondServiceUnavailable(route);
+  });
+  await page.route(API_ROUTES.status, (route) => route.fulfill({ json: lisbonOperationalStatus }));
+  await page.route(API_ROUTES.waiting, respondWithStationWaiting);
+  await page.route(API_ROUTES.elevators, (route) => route.fulfill({ json: lisbonElevators }));
+  await page.route(API_ROUTES.interruptions, (route) => route.fulfill({ json: lisbonInterruptions }));
+  await page.route(API_ROUTES.stationExits, respondWithStationExit);
+  await page.route(API_ROUTES.placesAutocomplete, (route) => route.fulfill({ json: placesAutocomplete }));
+  await page.route(API_ROUTES.placesDetails, (route) => route.fulfill({ json: placesDetails }));
 }
 
 export async function mockInterruptedLines(page: Page, interruptedLines: LisbonLineName[]) {
-  const lineStatuses = Object.fromEntries(LISBON_LINE_NAMES.map((line) => [
-    line,
-    interruptedLines.includes(line) ? INTERRUPTED_LINE_STATUS : "Ok",
-  ]));
-  const statusResponse = { resposta: { ...lisbonOperationalStatus.resposta, ...lineStatuses }, codigo: "200" };
-
-  await page.route("**/api/status", (route) => route.fulfill({ json: statusResponse }));
+  const statusResponse = lisbonStatusWithInterruptions(interruptedLines);
+  await page.route(API_ROUTES.status, (route) => route.fulfill({ json: statusResponse }));
 }
 
-export async function mockWaitingFailure(page: Page) {
-  await page.route("**/api/waiting/*", respondServiceUnavailable);
-}
-
-export async function mockNetworkStatusFailure(page: Page) {
-  await page.route("**/api/status", respondServiceUnavailable);
+/** O endpoint passa a responder 503, como quando o fornecedor está em baixo. */
+export async function mockApiFailure(page: Page, endpoint: ApiEndpoint) {
+  await page.route(API_ROUTES[endpoint], respondServiceUnavailable);
 }
 
 /** Simula o servidor sem GOOGLE_MAPS_API_KEY, como acontece em desenvolvimento sem segredos. */
 export async function mockPlacesNotConfigured(page: Page) {
-  await page.route("**/api/places/autocomplete", (route) => route.fulfill({
+  await page.route(API_ROUTES.placesAutocomplete, (route) => route.fulfill({
     status: 503,
-    json: { error: "places_not_configured" },
+    json: PLACES_NOT_CONFIGURED_RESPONSE,
   }));
 }
 
 /** A pesquisa de locais passa a devolver apenas o local indicado, em vez do Oceanário. */
 export async function mockDistantPlace(page: Page, place: DistantPlace) {
   const { autocomplete, details } = DISTANT_PLACES[place];
-  await page.route("**/api/places/autocomplete", (route) => route.fulfill({ json: autocomplete }));
-  await page.route("**/api/places/details", (route) => route.fulfill({ json: details }));
+  await page.route(API_ROUTES.placesAutocomplete, (route) => route.fulfill({ json: autocomplete }));
+  await page.route(API_ROUTES.placesDetails, (route) => route.fulfill({ json: details }));
+}
+
+export function lisbonStatusWithInterruptions(interruptedLines: LisbonLineName[]) {
+  const lineStatuses = Object.fromEntries(LISBON_LINE_NAMES.map((line) => [
+    line,
+    interruptedLines.includes(line) ? INTERRUPTED_LINE_STATUS : "Ok",
+  ]));
+  return { resposta: { ...lisbonOperationalStatus.resposta, ...lineStatuses }, codigo: "200" };
+}
+
+export function stationExitsNear(latitude: number, longitude: number): StationExit[] {
+  return [{
+    id: "e2e-saida-principal",
+    latitude: latitude + STATION_EXIT_OFFSET_DEGREES,
+    longitude: longitude + STATION_EXIT_OFFSET_DEGREES,
+    label: "Saída principal",
+    ref: "",
+    wheelchair: "yes",
+    elevator: false,
+    source: "station-signage",
+  }];
 }
 
 function isExternalRequest(url: URL) {
@@ -110,18 +140,7 @@ function respondWithStationExit(route: Route) {
   const longitude = Number(searchParams.get("lon"));
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return respondServiceUnavailable(route);
 
-  return route.fulfill({
-    json: [{
-      id: "e2e-saida-principal",
-      latitude: latitude + STATION_EXIT_OFFSET_DEGREES,
-      longitude: longitude + STATION_EXIT_OFFSET_DEGREES,
-      label: "Saída principal",
-      ref: "",
-      wheelchair: "yes",
-      elevator: false,
-      source: "station-signage",
-    }],
-  });
+  return route.fulfill({ json: stationExitsNear(latitude, longitude) });
 }
 
 function respondServiceUnavailable(route: Route) {

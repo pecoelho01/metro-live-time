@@ -1,7 +1,9 @@
 import { expect, test } from "../fixtures/test";
 import {
   blockFavoriteWrites,
+  defaultFavoriteGroup,
   favoriteGroupsStorageKey,
+  homeFavoriteGroup,
   lisbonFavoriteGroups,
   networkFavoriteGroups,
   readFavoriteGroups,
@@ -54,9 +56,7 @@ test.describe("favoritos (dados)", () => {
   });
 
   test("mostra os tempos reais da estação favorita", async ({ page }) => {
-    await seedLocalStorage(page, lisbonFavoriteGroups([
-      { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
-    ]));
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
 
     await page.goto("/lisboa");
 
@@ -67,8 +67,8 @@ test.describe("favoritos (dados)", () => {
 
   test("guarda o grupo escolhido e o sentido no localStorage", async ({ page }) => {
     await seedLocalStorage(page, lisbonFavoriteGroups([
-      { id: "my-favorites", name: "Os meus favoritos", stationCodes: [] },
-      { id: "casa", name: "Casa", stationCodes: [] },
+      defaultFavoriteGroup([]),
+      homeFavoriteGroup([]),
     ]));
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
@@ -88,11 +88,11 @@ test.describe("favoritos (dados)", () => {
     // Bug: o "+ Adicionar estação atual" de cada grupo nunca fica visível. Só existe com uma estação escolhida,
     // mas na página da estação o painel de favoritos está escondido (`#homeView.station-selected .picker` em
     // stations.css) e no início não há estação escolhida. Mesmo visível, só mostraria os sentidos das estações
-    // que já são favoritas ("Sentido indisponível" numa estação nova). Issue por criar.
+    // que já são favoritas ("Sentido indisponível" numa estação nova). Issue #136.
     test.fail();
     await seedLocalStorage(page, lisbonFavoriteGroups([
-      { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
-      { id: "casa", name: "Casa", stationCodes: [] },
+      defaultFavoriteGroup(["MP"]),
+      homeFavoriteGroup([]),
     ]));
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
@@ -108,8 +108,8 @@ test.describe("favoritos (dados)", () => {
 
   test("Remover dos favoritos tira a estação de todos os grupos", async ({ page }) => {
     await seedLocalStorage(page, lisbonFavoriteGroups([
-      { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
-      { id: "casa", name: "Casa", stationCodes: ["MP"], stationDirections: { MP: ODIVELAS_DIRECTION_KEY } },
+      defaultFavoriteGroup(["MP"]),
+      homeFavoriteGroup(["MP"], { MP: ODIVELAS_DIRECTION_KEY }),
     ]));
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
@@ -124,8 +124,8 @@ test.describe("favoritos (dados)", () => {
 
   test("guarda o novo nome do grupo e ignora o pedido cancelado", async ({ page }) => {
     await seedLocalStorage(page, lisbonFavoriteGroups([
-      { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
-      { id: "casa", name: "Casa", stationCodes: ["MP"] },
+      defaultFavoriteGroup(["MP"]),
+      homeFavoriteGroup(["MP"]),
     ]));
     await page.goto("/lisboa");
 
@@ -148,8 +148,8 @@ test.describe("favoritos (dados)", () => {
 
   test("elimina o grupo do localStorage e mantém o grupo por defeito", async ({ page }) => {
     await seedLocalStorage(page, lisbonFavoriteGroups([
-      { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
-      { id: "casa", name: "Casa", stationCodes: ["MP"] },
+      defaultFavoriteGroup(["MP"]),
+      homeFavoriteGroup(["MP"]),
     ]));
     await page.goto("/lisboa");
 
@@ -164,9 +164,7 @@ test.describe("favoritos (dados)", () => {
 
   test("avisa quando o browser não deixa guardar os favoritos", async ({ page }) => {
     // Os favoritos são escritos antes de bloquear a escrita, por isso a leitura continua a funcionar.
-    await seedLocalStorage(page, lisbonFavoriteGroups([
-      { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
-    ]));
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
     await blockFavoriteWrites(page);
 
     await page.goto("/lisboa");
@@ -192,7 +190,7 @@ test.describe("favoritos (dados)", () => {
   test("avisa na página da estação quando não consegue guardar o favorito", async ({ page }) => {
     // Bug: o aviso só existe no painel de favoritos, que está escondido na página da estação
     // (`#homeView.station-selected .picker` em stations.css). Quem guarda uma estação nessa página não sabe que
-    // o favorito se perde ao sair. Issue por criar.
+    // o favorito se perde ao sair. Issue #137.
     test.fail();
     await blockFavoriteWrites(page);
     await page.goto(MARQUES_DE_POMBAL_PATH);
@@ -210,11 +208,11 @@ test.describe("favoritos (dados)", () => {
     page.on("request", (request) => {
       if (request.url().includes("/api/waiting/")) waitingRequests.push(request.url());
     });
-    await seedLocalStorage(page, networkFavoriteGroups("porto", [
-      { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["P5726"] },
-    ]));
+    await seedLocalStorage(page, networkFavoriteGroups("porto", [defaultFavoriteGroup(["P5726"])]));
 
     await page.goto("/porto");
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
 
     const favoritesCard = page.locator(".favorites-card");
     await expect(favoritesCard.getByRole("button", { name: "Trindade", exact: true })).toBeVisible();

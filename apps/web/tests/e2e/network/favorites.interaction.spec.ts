@@ -1,19 +1,22 @@
 import { expect, test } from "../fixtures/test";
-import { lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
+import {
+  defaultFavoriteGroup,
+  homeFavoriteGroup,
+  lisbonFavoriteGroups,
+  seedLocalStorage,
+} from "../fixtures/storage";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
-const MARQUES_DE_POMBAL_FAVORITE = lisbonFavoriteGroups([
-  { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
-]);
+const MARQUES_DE_POMBAL_FAVORITE = lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]);
 // O cartão de favoritos só aparece com estações guardadas; o grupo por defeito mantém-no visível sem o grupo Casa.
 const HOME_GROUP_WITH_MARQUES_DE_POMBAL = lisbonFavoriteGroups([
-  { id: "my-favorites", name: "Os meus favoritos", stationCodes: ["MP"] },
-  { id: "casa", name: "Casa", stationCodes: ["MP"] },
+  defaultFavoriteGroup(["MP"]),
+  homeFavoriteGroup(["MP"]),
 ]);
 const EMPTY_HOME_GROUP = lisbonFavoriteGroups([
-  { id: "my-favorites", name: "Os meus favoritos", stationCodes: [] },
-  { id: "casa", name: "Casa", stationCodes: [] },
+  defaultFavoriteGroup([]),
+  homeFavoriteGroup([]),
 ]);
 
 test.describe("favoritos", () => {
@@ -101,7 +104,7 @@ test.describe("favoritos", () => {
     await expect(favoritesCard.getByText("Os meus favoritos", { exact: true })).toBeVisible();
   });
 
-  test("guarda a estação num grupo existente com o sentido escolhido", async ({ page }) => {
+  test("guarda a estação num grupo existente com o sentido escolhido", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await seedLocalStorage(page, EMPTY_HOME_GROUP);
     await page.goto(MARQUES_DE_POMBAL_PATH);
 

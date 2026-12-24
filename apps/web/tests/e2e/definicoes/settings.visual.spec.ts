@@ -17,6 +17,7 @@ test.describe("definições (aspeto)", () => {
 
   test("cabe no ecrã sem scroll horizontal", async ({ page }) => {
     await page.goto("/lisboa/definicoes");
+    await expect(page.getByText("A atualizar…")).toBeHidden();
     await waitForStableRender(page);
 
     await expectNoHorizontalScroll(page);

@@ -1,3 +1,4 @@
+import { mockApiFailure } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 
 test.describe("detalhes da estação (dados)", () => {
@@ -12,7 +13,7 @@ test.describe("detalhes da estação (dados)", () => {
   });
 
   test("avisa quando o estado dos elevadores não está disponível", async ({ page }) => {
-    await page.route("**/api/elevators", (route) => route.fulfill({ status: 503, json: {} }));
+    await mockApiFailure(page, "elevators");
 
     await page.goto("/lisboa/estacoes/marques-de-pombal");
     await page.getByRole("tab", { name: "Acessibilidade" }).click();
@@ -35,6 +36,8 @@ test.describe("detalhes da estação (dados)", () => {
     });
 
     await page.goto("/porto/estacoes/trindade");
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
     await page.getByRole("tab", { name: "Acessibilidade" }).click();
 
     await expect(page.getByRole("tabpanel")).toContainText("Cais e veículos nivelados");

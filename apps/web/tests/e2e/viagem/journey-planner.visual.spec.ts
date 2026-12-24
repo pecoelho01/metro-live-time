@@ -1,12 +1,19 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import { destinationOptions, planJourneyToOceanario } from "../helpers/journey";
 import { expectNoHorizontalScroll } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 
+/** A saída recomendada e os tempos reais da partida chegam em pedidos separados. */
+async function waitForJourneyData(page: Page) {
+  await expect(page.locator(".journey-access")).toContainText("Saída principal");
+  await expect(page.locator(".journey-upcoming-trains").first()).toContainText("Tempo real");
+}
+
 test.describe("planeador de viagem (aspeto)", () => {
   test("viagem com transbordo", { tag: SCREENSHOT_TAG }, async ({ page }) => {
     await planJourneyToOceanario(page);
-    await expect(page.locator(".journey-access")).toContainText("Saída principal");
+    await waitForJourneyData(page);
     await waitForStableRender(page);
 
     await expect(page).toHaveScreenshot("journey-result.png", { fullPage: true });
@@ -23,7 +30,7 @@ test.describe("planeador de viagem (aspeto)", () => {
 
   test("resultado cabe no ecrã sem scroll horizontal", async ({ page }) => {
     await planJourneyToOceanario(page);
-    await expect(page.locator(".journey-access")).toContainText("Saída principal");
+    await waitForJourneyData(page);
     await waitForStableRender(page);
 
     await expectNoHorizontalScroll(page);

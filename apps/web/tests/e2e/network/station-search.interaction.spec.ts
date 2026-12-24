@@ -8,7 +8,7 @@ const PERMISSION_DENIED = 1;
 const POSITION_UNAVAILABLE = 2;
 
 test.describe("pesquisa de estação", () => {
-  test("abre a estação escolhida nas sugestões", async ({ page }) => {
+  test("abre a estação escolhida nas sugestões", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa");
 
     await page.getByLabel("Estação", { exact: true }).fill("marq");
@@ -18,7 +18,7 @@ test.describe("pesquisa de estação", () => {
     await expect(page.getByRole("heading", { name: "Marquês de Pombal" })).toBeVisible();
   });
 
-  test("abre a estação ao carregar em Enter com o nome completo", async ({ page }) => {
+  test("abre a estação ao carregar em Enter com o nome completo", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa");
 
     await page.getByLabel("Estação", { exact: true }).fill("Marquês de Pombal");
@@ -54,7 +54,7 @@ test.describe("pesquisa de estação", () => {
   test.describe("com localização", () => {
     test.use({ geolocation: MARQUES_DE_POMBAL_COORDINATES, permissions: ["geolocation"] });
 
-    test("abre a estação mais próxima", async ({ page }) => {
+    test("abre a estação mais próxima", { tag: "@todos-dispositivos" }, async ({ page }) => {
       await page.goto("/lisboa");
 
       await page.getByRole("button", { name: "Usar estação mais próxima" }).click();
@@ -88,7 +88,7 @@ test.describe("pesquisa de estação", () => {
     test("avisa quando a posição não está disponível", async ({ page }) => {
       // Bug: qualquer erro de localização mostra "Permite a localização", mesmo com a permissão dada e sem sinal
       // de GPS (POSITION_UNAVAILABLE) ou com o tempo esgotado (TIMEOUT), o que leva a pessoa a procurar uma
-      // permissão que já deu (StationExplorer.tsx). Issue por criar.
+      // permissão que já deu (StationExplorer.tsx). Issue #138.
       test.fail();
       await failGeolocation(page, POSITION_UNAVAILABLE);
       await page.goto("/lisboa");
