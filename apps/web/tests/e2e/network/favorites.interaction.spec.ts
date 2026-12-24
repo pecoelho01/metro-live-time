@@ -91,7 +91,7 @@ test.describe("favoritos", () => {
     await expect(favoritesCard.getByText("Os meus favoritos", { exact: true })).toBeVisible();
   });
 
-  test("guarda a estação num grupo existente com o sentido escolhido", async ({ page }) => {
+  test("guarda a estação num grupo existente com o sentido escolhido", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await seedLocalStorage(page, EMPTY_HOME_GROUP);
     await page.goto(MARQUES_DE_POMBAL_PATH);
 

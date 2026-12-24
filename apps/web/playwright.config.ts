@@ -16,13 +16,19 @@ const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 
 /**
  * No CI, a fluidez corre num job próprio (`E2E_SUITE=perf`) e os restantes testes noutro (`E2E_SUITE=functional`),
- * para as medições não competirem por CPU com outros testes. Sem a variável, correm todos os projetos.
+ * para as medições não competirem por CPU com outros testes. Só com `functional`, a interação em `desktop-safari`,
+ * `mobile-android` e `ipad` fica reduzida aos testes @todos-dispositivos; `functional-all-devices` (run noturno)
+ * corre-a toda. Sem a variável, correm todos os projetos e todos os testes.
  */
-type E2eSuite = "functional" | "perf";
+type E2eSuite = "functional" | "functional-all-devices" | "perf";
 const PERF_PROJECT_PREFIX = "perf-";
 // Os runners Linux do GitHub para repositórios públicos têm 4 vCPUs.
 const CI_FUNCTIONAL_WORKERS = 4;
 const E2E_SUITE = parseE2eSuite(process.env.E2E_SUITE);
+// O Playwright compara o grep com "projeto ficheiro título tags", por isso a expressão só exclui testes de
+// interação sem a tag @todos-dispositivos; os visuais do iPad não são afetados.
+const INTERACTION_TESTS_WITHOUT_ALL_DEVICES_TAG = /\.interaction\.spec\.ts(?!.*@todos-dispositivos)/;
+const COMPLEMENTARY_DEVICE_EXCLUSIONS = E2E_SUITE === "functional" ? [INTERACTION_TESTS_WITHOUT_ALL_DEVICES_TAG] : [];
 
 const ALL_PROJECTS: Project[] = [
   {
@@ -39,6 +45,7 @@ const ALL_PROJECTS: Project[] = [
     // Complemento em WebKit para apanhar diferenças do Safari no Mac.
     name: "desktop-safari",
     testMatch: INTERACTION_SPECS,
+    grepInvert: COMPLEMENTARY_DEVICE_EXCLUSIONS,
     use: { ...devices["Desktop Safari"], viewport: DESKTOP_VIEWPORT },
   },
   {
@@ -57,12 +64,13 @@ const ALL_PROJECTS: Project[] = [
     // Complemento em Chromium para apanhar diferenças entre motores no toque.
     name: "mobile-android",
     testMatch: INTERACTION_SPECS,
+    grepInvert: COMPLEMENTARY_DEVICE_EXCLUSIONS,
     use: { ...devices["Pixel 7"] },
   },
   {
     name: "ipad",
     testMatch: INTERACTION_AND_VISUAL_SPECS,
-    grepInvert: SCREENSHOT_TESTS,
+    grepInvert: [SCREENSHOT_TESTS, ...COMPLEMENTARY_DEVICE_EXCLUSIONS],
     use: { ...devices["iPad Mini"] },
   },
   {
@@ -80,8 +88,8 @@ const ALL_PROJECTS: Project[] = [
 
 function parseE2eSuite(value: string | undefined): E2eSuite | null {
   if (!value) return null;
-  if (value === "functional" || value === "perf") return value;
-  throw new Error(`E2E_SUITE inválido: "${value}". Usar "functional" ou "perf".`);
+  if (value === "functional" || value === "functional-all-devices" || value === "perf") return value;
+  throw new Error(`E2E_SUITE inválido: "${value}". Usar "functional", "functional-all-devices" ou "perf".`);
 }
 
 function isInSelectedSuite(project: Project) {

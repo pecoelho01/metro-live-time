@@ -9,7 +9,7 @@ test.describe("definições", () => {
     await expect(page.getByText("Ativa primeiro as notificações para escolher linhas.")).toBeVisible();
   });
 
-  test("abre as definições a partir do menu", async ({ page }) => {
+  test("abre as definições a partir do menu", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa");
 
     await page.getByRole("link", { name: "Definições" }).filter({ visible: true }).click();

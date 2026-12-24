@@ -57,7 +57,8 @@ jobs:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
     env:
-      # Interação, lógica e aspeto, com 4 workers; a fluidez corre no job `perf`.
+      # Interação, lógica e aspeto, com 4 workers; a fluidez corre no job `perf`. Em desktop-safari, mobile-android
+      # e ipad, a interação fica reduzida aos testes @todos-dispositivos; a matriz completa corre em e2e-noturno.yml.
       E2E_SUITE: functional
 
     steps:
