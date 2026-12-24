@@ -1,4 +1,4 @@
-import { expect, failOnUnexpectedProblems, test } from "./test";
+import { expect, failOnUnexpectedProblems, isCancelledPrefetchError, test } from "./test";
 
 /** Devolve os problemas e esvazia a lista, para o próprio teste não falhar por os ter provocado. */
 function takeProblems(unexpectedProblems: string[]) {
@@ -46,6 +46,12 @@ test.describe("falhas automáticas", () => {
     failOnUnexpectedProblems([], expectedFailure);
 
     expect(expectedFailure.expectedStatus).toBe("failed");
+  });
+
+  test("ignora só os prefetches cancelados pelo WebKit, e não outros pedidos bloqueados", () => {
+    expect(isCancelledPrefetchError("/127.0.0.1:3100/lisboa/mapa?_rsc=abc123 due to access control checks.")).toBe(true);
+    expect(isCancelledPrefetchError("/127.0.0.1:3100/api/status due to access control checks.")).toBe(false);
+    expect(isCancelledPrefetchError("/exemplo.pt/lisboa?_rsc=abc123 due to access control checks.")).toBe(false);
   });
 
   test.describe("com um erro permitido", () => {

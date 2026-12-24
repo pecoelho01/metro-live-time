@@ -7,6 +7,10 @@ export const SERVICE_HOURS_INSTANT = new Date("2026-01-15T12:00:00Z");
 const HYDRATABLE_CONTROLS = "a[href], button, input, select, textarea";
 const TIMER_FUNCTIONS = ["setTimeout", "setInterval", "requestAnimationFrame", "requestIdleCallback"];
 
+// No WebKit, um prefetch do Next (`_rsc`) cancelado por uma navegação chega ao "pageerror" com esta mensagem. O Next
+// trata a falha e o pedido é da própria origem, por isso não é um erro da aplicação.
+const CANCELLED_PREFETCH_ERROR = /^\/127\.0\.0\.1:\d+\/\S*[?&]_rsc=\S+ due to access control checks\.$/;
+
 interface E2eOptions {
   /** Os testes de fluidez desligam o relógio fixo para medirem o tempo real dos frames. */
   hasFixedClock: boolean;
@@ -42,7 +46,7 @@ export const test = base.extend<E2eOptions & E2eFixtures>({
   },
   stableEnvironment: [async ({ page, hasFixedClock, allowedPageError, unexpectedProblems }, provideFixture, testInfo) => {
     page.on("pageerror", (error) => {
-      if (allowedPageError?.test(error.message)) return;
+      if (isCancelledPrefetchError(error.message) || allowedPageError?.test(error.message)) return;
       unexpectedProblems.push(`Erro de JavaScript não tratado: ${error.message}`);
     });
     if (hasFixedClock) {
@@ -86,6 +90,10 @@ async function reportTimerErrors(page: Page) {
       });
     }
   }, TIMER_FUNCTIONS);
+}
+
+export function isCancelledPrefetchError(message: string) {
+  return CANCELLED_PREFETCH_ERROR.test(message);
 }
 
 export function failOnUnexpectedProblems(problems: string[], testInfo: Pick<TestInfo, "expectedStatus">) {

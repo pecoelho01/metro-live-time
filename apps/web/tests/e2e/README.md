@@ -41,7 +41,7 @@ A rede parada (`networkidle`) só se usa em dois casos:
 Além das asserções, um teste falha quando:
 
 - a página faz um pedido `/api/*` sem mock: acrescentar o mock em `fixtures/api-mocks.ts`, ou registar uma rota com `page.route` no teste;
-- há um erro de JavaScript não tratado, incluindo nos callbacks dos temporizadores: se for o próprio teste a provocá-lo, permitir só essa mensagem com `test.use({ allowedPageError: /mensagem/ })` no `describe` mais pequeno possível.
+- há um erro de JavaScript não tratado, incluindo nos callbacks dos temporizadores: se for o próprio teste a provocá-lo, permitir só essa mensagem com `test.use({ allowedPageError: /mensagem/ })` no `describe` mais pequeno possível. Os prefetches do Next cancelados por uma navegação, que o WebKit comunica como erros, são ignorados.
 
 Estas verificações têm testes próprios em `fixtures/unexpected-problems.logic.spec.ts`.
 
