@@ -88,7 +88,7 @@ test.describe("favoritos (dados)", () => {
     // Bug: o "+ Adicionar estação atual" de cada grupo nunca fica visível. Só existe com uma estação escolhida,
     // mas na página da estação o painel de favoritos está escondido (`#homeView.station-selected .picker` em
     // stations.css) e no início não há estação escolhida. Mesmo visível, só mostraria os sentidos das estações
-    // que já são favoritas ("Sentido indisponível" numa estação nova). Issue por criar.
+    // que já são favoritas ("Sentido indisponível" numa estação nova). Issue #136.
     test.fail();
     await seedLocalStorage(page, lisbonFavoriteGroups([
       defaultFavoriteGroup(["MP"]),
@@ -190,7 +190,7 @@ test.describe("favoritos (dados)", () => {
   test("avisa na página da estação quando não consegue guardar o favorito", async ({ page }) => {
     // Bug: o aviso só existe no painel de favoritos, que está escondido na página da estação
     // (`#homeView.station-selected .picker` em stations.css). Quem guarda uma estação nessa página não sabe que
-    // o favorito se perde ao sair. Issue por criar.
+    // o favorito se perde ao sair. Issue #137.
     test.fail();
     await blockFavoriteWrites(page);
     await page.goto(MARQUES_DE_POMBAL_PATH);

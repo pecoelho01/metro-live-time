@@ -101,9 +101,9 @@ Também se corre à mão em GitHub → Actions → **Testes e2e (noturno)** → 
 Alguns testes estão marcados com `test.fail` porque a interface ainda tem problemas conhecidos. Quando forem corrigidos, o teste passa e o Playwright falha para lembrar de remover o `test.fail`:
 
 - Alvos de toque abaixo do mínimo (`network/home.visual.spec.ts`, #106): não cumprem `.agents/policies/responsive-ui.md` nem o critério 2.5.8 da WCAG 2.2 (44 px em ecrãs táteis, 24 px em desktop).
-- "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, issue por criar): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
-- Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, issue por criar): o aviso só existe no painel de favoritos, escondido nessa página.
-- Posição indisponível mostra "Permite a localização" (`network/station-search.interaction.spec.ts`, issue por criar): qualquer erro de localização pede a permissão, mesmo quando já foi dada.
+- "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, #136): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
+- Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, #137): o aviso só existe no painel de favoritos, escondido nessa página.
+- Posição indisponível mostra "Permite a localização" (`network/station-search.interaction.spec.ts`, #138): qualquer erro de localização pede a permissão, mesmo quando já foi dada.
 
 ## Dados de teste
 

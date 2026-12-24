@@ -88,7 +88,7 @@ test.describe("pesquisa de estação", () => {
     test("avisa quando a posição não está disponível", async ({ page }) => {
       // Bug: qualquer erro de localização mostra "Permite a localização", mesmo com a permissão dada e sem sinal
       // de GPS (POSITION_UNAVAILABLE) ou com o tempo esgotado (TIMEOUT), o que leva a pessoa a procurar uma
-      // permissão que já deu (StationExplorer.tsx). Issue por criar.
+      // permissão que já deu (StationExplorer.tsx). Issue #138.
       test.fail();
       await failGeolocation(page, POSITION_UNAVAILABLE);
       await page.goto("/lisboa");
