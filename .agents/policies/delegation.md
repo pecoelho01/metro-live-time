@@ -76,6 +76,9 @@ Cada passo tem de ser concreto o suficiente para ser executado sem reinterpretar
 ### Passos
 1. <ficheiro e símbolo>: <alteração e comportamento esperado>
 
+### Impacto nos e2e
+- <testes afetados segundo `Impacto das alterações` de `.agents/policies/e2e-tests.md` e o que muda em cada um, ou o motivo para não haver impacto>
+
 ### Critérios de aceitação
 - [ ] <verificável por teste, comando ou inspeção>
 

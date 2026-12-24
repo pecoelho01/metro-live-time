@@ -26,7 +26,7 @@ Ler a política aplicável antes de executar a tarefa:
 - Implementação e qualidade do código: `.agents/policies/code-quality.md`
 - Interface responsiva (desktop e mobile, viewports e breakpoints): `.agents/policies/responsive-ui.md`
 - Design e contraste (vidro nos controlos, conteúdo opaco, tokens, cor do texto, `pnpm check:contrast`): `.agents/policies/design-system.md`
-- Testes e2e (manter os testes Playwright atualizados com cada alteração de interface ou rota): `.agents/policies/e2e-tests.md`
+- Testes e2e (que testes cada alteração afeta, como os manter atualizados e a verificação final pela leitura do código): `.agents/policies/e2e-tests.md`
 - Code review: `.agents/policies/code-review.md`
 - Delegação em agentes e routing de reviewers: `.agents/policies/delegation.md`
 - Branches, worktrees e commits: `.agents/policies/git-workflow.md`
@@ -46,6 +46,14 @@ Antes de implementar, classificar a tarefa como pequena, média ou grande segund
 Se a tarefa crescer e passar a cumprir um critério de tarefa grande, parar e avisar o utilizador antes de continuar.
 
 Os reviewers a acionar dependem das áreas tocadas e estão definidos na mesma política.
+
+## Testes e2e em cada alteração
+
+Uma alteração que possa mudar o que o utilizador vê ou faz só está concluída quando os testes e2e a acompanham. Em tarefas de qualquer tamanho, seguir `.agents/policies/e2e-tests.md`:
+
+1. antes de implementar, identificar os testes afetados com a tabela `Impacto das alterações`;
+2. atualizar esses testes na mesma alteração;
+3. no fim, ler o código dos testes e2e no conjunto e confirmar que corresponde ao projeto, sem correr a suite completa (`Verificação final`).
 
 ## Agentes especializados
 
@@ -81,7 +89,7 @@ A resposta final deve ser curta e factual. Deve indicar:
 - o que foi feito;
 - que agentes foram utilizados e para quê, se algum;
 - ficheiros principais alterados;
-- validações executadas e respetivo resultado;
+- validações executadas e respetivo resultado, incluindo a verificação final dos testes e2e quando for aplicável;
 - o que não foi possível validar;
 - limitações, riscos ou decisões importantes.
 
