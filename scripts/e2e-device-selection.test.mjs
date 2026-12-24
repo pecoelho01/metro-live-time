@@ -10,6 +10,7 @@ const LIST_MAX_BUFFER = 64 * 1024 * 1024;
 const FULL_INTERACTION_PROJECTS = ["desktop", "mobile"];
 const COMPLEMENTARY_PROJECTS = ["desktop-safari", "mobile-android", "ipad"];
 const INTERACTION_PROJECTS = [...FULL_INTERACTION_PROJECTS, ...COMPLEMENTARY_PROJECTS];
+const VISUAL_PROJECTS = ["desktop", "mobile", "mobile-small", "ipad"];
 // No relatório JSON, as tags vêm sem o "@".
 const ALL_DEVICES_TAG = "todos-dispositivos";
 const KNOWN_TAGS = ["captura", ALL_DEVICES_TAG];
@@ -39,8 +40,11 @@ function testsInSuite(suite) {
 }
 
 const isInteraction = ({ file }) => file.endsWith(".interaction.spec.ts");
+const isLogic = ({ file }) => file.endsWith(".logic.spec.ts");
+const isPerf = ({ file }) => file.endsWith(".perf.spec.ts");
 const isVisual = ({ file }) => file.endsWith(".visual.spec.ts");
 const testId = ({ file, line, title }) => `${file}:${line} ${title}`;
+const projectTestId = (entry) => `${entry.project} ${testId(entry)}`;
 
 function testIds(tests, project, matches) {
   return tests.filter((entry) => entry.project === project && matches(entry)).map(testId).sort();
@@ -48,6 +52,7 @@ function testIds(tests, project, matches) {
 
 const functionalTests = listTests("functional");
 const allDevicesTests = listTests("functional-all-devices");
+const perfTests = listTests("perf");
 const allInteractionIds = testIds(allDevicesTests, "desktop", isInteraction);
 
 test("no PR, desktop e mobile correm toda a interação", () => {
@@ -68,13 +73,22 @@ test("no PR, os dispositivos complementares correm só a interação marcada", (
   }
 });
 
-test("no PR, os testes visuais do ipad e do mobile-small não são reduzidos", () => {
-  for (const project of ["ipad", "mobile-small"]) {
-    const visualIds = testIds(allDevicesTests, project, isVisual);
+test("no PR, a lógica e os testes visuais não são reduzidos", () => {
+  const isNotInteraction = (entry) => !isInteraction(entry);
+  const expectedIds = allDevicesTests.filter(isNotInteraction).map(projectTestId).sort();
+  assert.deepEqual(functionalTests.filter(isNotInteraction).map(projectTestId).sort(), expectedIds);
 
-    assert.notEqual(visualIds.length, 0, project);
-    assert.deepEqual(testIds(functionalTests, project, isVisual), visualIds, project);
+  assert.notEqual(testIds(functionalTests, "logic", isLogic).length, 0, "logic");
+  for (const project of VISUAL_PROJECTS) {
+    assert.notEqual(testIds(functionalTests, project, isVisual).length, 0, project);
   }
+});
+
+test("a fluidez corre os mesmos testes em desktop e mobile", () => {
+  const desktopIds = testIds(perfTests, "perf-desktop", isPerf);
+
+  assert.notEqual(desktopIds.length, 0);
+  assert.deepEqual(testIds(perfTests, "perf-mobile", isPerf), desktopIds);
 });
 
 test("functional-all-devices corre toda a interação nos cinco dispositivos, sem fluidez", () => {
@@ -85,11 +99,7 @@ test("functional-all-devices corre toda a interação nos cinco dispositivos, se
 });
 
 test("sem E2E_SUITE, corre a matriz completa e a fluidez", () => {
-  const projectTestId = (entry) => `${entry.project} ${testId(entry)}`;
   const unfilteredIds = new Set(listTests().map(projectTestId));
-  const perfTests = listTests("perf");
-  assert.notEqual(perfTests.length, 0);
-
   const missingIds = [...allDevicesTests, ...perfTests].map(projectTestId).filter((id) => !unfilteredIds.has(id));
   assert.deepEqual(missingIds, []);
 });
