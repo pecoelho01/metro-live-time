@@ -889,7 +889,7 @@
 }
 
 .elevator-equipment__state.disrupted {
-  color: var(--warn);
+  color: var(--notice-ink);
 }
 
 .elevator-state-dot {

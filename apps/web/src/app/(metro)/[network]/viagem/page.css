@@ -446,7 +446,7 @@
 }
 
 .journey-upcoming-trains.estimated {
-  color: var(--warn);
+  color: var(--notice-ink);
 }
 
 .journey-ride {
