@@ -60,6 +60,13 @@ Estas verificações têm testes próprios em `fixtures/unexpected-problems.logi
 
 Isto também se aplica aos testes com `test.fail`: estes problemas não contam como a falha esperada. Chamar `test.fail` só depois de os dados aparecerem, junto da asserção que falha, para uma espera falhada não passar pela falha conhecida. Um pedido ou erro que aconteça depois da última asserção pode escapar, porque o teste pode terminar antes. Com `retries`, um problema intermitente num `test.fail` pode não ser assinalado se não se repetir na segunda tentativa.
 
+## Casos raros
+
+`casos-raros/resilience.logic.spec.ts` cobre o fim do serviço, a falta de rede, a página de erro e a preferência por menos movimento:
+
+- **Falta de rede**: o service worker está bloqueado por defeito; ativar com `test.use({ serviceWorkers: "allow" })`. `context.setOffline(true)` não afeta os pedidos respondidos pelos mocks, por isso o `/api/**` também tem de ser cortado com `page.route`.
+- **Outra hora do dia**: chamar `page.clock.setFixedTime(...)` antes do `goto`.
+
 ## Comandos
 
 ```sh
@@ -111,6 +118,7 @@ Também se corre à mão em GitHub → Actions → **Testes e2e (noturno)** → 
 
 Alguns testes estão marcados com `test.fail` porque a interface ainda tem problemas conhecidos. Quando forem corrigidos, o teste passa e o Playwright falha para lembrar de remover o `test.fail`:
 
+- Sem rede, uma página nunca visitada mostra "Qual rede?" ou a página de erro (`casos-raros/resilience.logic.spec.ts`, #148): nada diz que falta a ligação.
 - Alvos de toque abaixo do mínimo (`network/home.visual.spec.ts`, #106): não cumprem `.agents/policies/responsive-ui.md` nem o critério 2.5.8 da WCAG 2.2 (44 px em ecrãs táteis, 24 px em desktop).
 - "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, #136): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
 - Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, #137): o aviso só existe no painel de favoritos, escondido nessa página.
