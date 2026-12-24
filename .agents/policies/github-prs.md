@@ -102,10 +102,10 @@ Gerar o link com o título e a descrição codificados para URL, com o ficheiro 
 
 ```sh
 jq -rn --arg branch "$branch" --arg title "$title" --rawfile body "$body_file" \
-  '"https://github.com/pecoelho01/metro-live-time/compare/main...\($branch)?expand=1&title=\($title|@uri)&body=\($body|@uri)"'
+  '"https://github.com/pecoelho01/metro-live-time/compare/main...\($branch)?quick_pull=1&title=\($title|@uri)&body=\($body|@uri)"'
 ```
 
-Se o link passar de 6000 caracteres, entregar um link só com o `title` e a descrição num bloco de Markdown, para o utilizador colar.
+Manter a descrição curta, para o link abrir sem falhas. Se o link passar de 6000 caracteres, entregar um link só com o `title` e a descrição num bloco de Markdown, para o utilizador colar.
 
 O título e a descrição não têm marcas, assinaturas, links de sessão nem coautoria de agentes.
 
