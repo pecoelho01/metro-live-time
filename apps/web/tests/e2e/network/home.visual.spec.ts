@@ -48,6 +48,7 @@ test.describe("início da rede (aspeto)", () => {
 
   test("pop-up de guardar estação", { tag: SCREENSHOT_TAG }, async ({ page }) => {
     await page.goto(MARQUES_DE_POMBAL_PATH);
+    await waitForStationData(page);
     await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
     await waitForStableRender(page);
 
@@ -81,27 +82,28 @@ test.describe("início da rede (aspeto)", () => {
   });
 
   test("alvos do início com o tamanho mínimo", async ({ page, isMobile }) => {
-    // Falha conhecida: em ecrãs táteis, os botões dos favoritos e "Usar estação mais próxima" têm menos de 44 px;
-    // em desktop, "Editar" e "Eliminar" têm 21 px de altura e o botão "×" de remover tem 19 px de largura.
-    // Quando a interface for corrigida (#106), este teste passa e o Playwright avisa para remover esta linha.
-    test.fail(true, "Alvos do início abaixo do tamanho mínimo (ver responsive-ui.md e WCAG 2.5.8).");
     await seedLocalStorage(page, FAVORITE_GROUPS);
     await page.goto("/lisboa");
-    // Sem os favoritos no ecrã, em desktop não há alvos pequenos e o `test.fail` passaria sem testar nada.
     await waitForFavoriteTimes(page);
     await waitForStableRender(page);
 
+    // Falha conhecida: em ecrãs táteis, os botões dos favoritos e "Usar estação mais próxima" têm menos de 44 px;
+    // em desktop, "Editar" e "Eliminar" têm 21 px de altura e o botão "×" de remover tem 19 px de largura.
+    // Quando a interface for corrigida (#106), este teste passa e o Playwright avisa para remover esta linha.
+    // Só a partir daqui se espera a falha: se os dados não aparecerem, o teste tem de falhar.
+    test.fail(true, "Alvos do início abaixo do tamanho mínimo (ver responsive-ui.md e WCAG 2.5.8).");
     await expectTargetsOfMinimumSize(page.locator("#homeView"), isMobile);
   });
 
   test("alvos da estação com o tamanho mínimo", async ({ page, isMobile }) => {
-    // Falha conhecida (#106): "Seguir comboio" tem cerca de 10 px de altura e, no iPad, as ações da estação têm 42 px.
-    test.fail(true, "Alvos da estação abaixo do tamanho mínimo (ver responsive-ui.md e WCAG 2.5.8).");
     await page.goto(MARQUES_DE_POMBAL_PATH);
     // Os botões "Seguir comboio" só aparecem com os tempos reais; medir antes disso dava um falso resultado.
     await expect(page.getByRole("link", { name: "Seguir comboio" }).first()).toBeVisible();
     await waitForStableRender(page);
 
+    // Falha conhecida (#106): "Seguir comboio" tem cerca de 10 px de altura e, no iPad, as ações da estação têm 42 px.
+    // Só a partir daqui se espera a falha: se os dados não aparecerem, o teste tem de falhar.
+    test.fail(true, "Alvos da estação abaixo do tamanho mínimo (ver responsive-ui.md e WCAG 2.5.8).");
     await expectTargetsOfMinimumSize(page.locator("#homeView"), isMobile);
   });
 });
