@@ -36,12 +36,14 @@ A rede parada (`networkidle`) só se usa em dois casos:
 - na fluidez, através de `openPageWhenIdle` (`helpers/perf.ts`), para não medir durante o carregamento;
 - para provar que um pedido não acontece (por exemplo, o Porto não pede tempos reais).
 
+Para testar o que muda com o tempo, como a atualização a cada 10 ou 30 segundos, chamar `page.clock.install({ time: SERVICE_HOURS_INSTANT })` antes do `goto` e avançar com `page.clock.runFor(...)`, como em `network/live-refresh.logic.spec.ts`. Nunca esperar em tempo real.
+
 ## Falhas automáticas
 
 Além das asserções, um teste falha quando:
 
 - a página faz um pedido `/api/*` sem mock: acrescentar o mock em `fixtures/api-mocks.ts`, ou registar uma rota com `page.route` no teste;
-- há um erro de JavaScript não tratado, incluindo nos callbacks dos temporizadores: se for o próprio teste a provocá-lo, permitir só essa mensagem com `test.use({ allowedPageError: /mensagem/ })` no `describe` mais pequeno possível.
+- há um erro de JavaScript não tratado, incluindo nos callbacks dos temporizadores: se for o próprio teste a provocá-lo, permitir só essa mensagem com `test.use({ allowedPageError: /mensagem/ })` no `describe` mais pequeno possível. Os prefetches do Next cancelados por uma navegação, que o WebKit comunica como erros, são ignorados.
 
 Estas verificações têm testes próprios em `fixtures/unexpected-problems.logic.spec.ts`.
 
@@ -99,9 +101,9 @@ Também se corre à mão em GitHub → Actions → **Testes e2e (noturno)** → 
 Alguns testes estão marcados com `test.fail` porque a interface ainda tem problemas conhecidos. Quando forem corrigidos, o teste passa e o Playwright falha para lembrar de remover o `test.fail`:
 
 - Alvos de toque abaixo do mínimo (`network/home.visual.spec.ts`, #106): não cumprem `.agents/policies/responsive-ui.md` nem o critério 2.5.8 da WCAG 2.2 (44 px em ecrãs táteis, 24 px em desktop).
-- "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, issue por criar): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
-- Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, issue por criar): o aviso só existe no painel de favoritos, escondido nessa página.
-- Posição indisponível mostra "Permite a localização" (`network/station-search.interaction.spec.ts`, issue por criar): qualquer erro de localização pede a permissão, mesmo quando já foi dada.
+- "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, #136): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
+- Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, #137): o aviso só existe no painel de favoritos, escondido nessa página.
+- Posição indisponível mostra "Permite a localização" (`network/station-search.interaction.spec.ts`, #138): qualquer erro de localização pede a permissão, mesmo quando já foi dada.
 
 ## Dados de teste
 
