@@ -44,7 +44,7 @@ test.describe("mapa da rede", () => {
     await expect(zoomOutButton).toBeDisabled();
   });
 
-  test("mostra e fecha os detalhes de um comboio", async ({ page }) => {
+  test("mostra e fecha os detalhes de um comboio", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa/mapa");
 
     await clickYellowTrain(page);
@@ -63,7 +63,7 @@ test.describe("mapa da rede", () => {
     await expect(trainDetails(page)).toContainText("Odivelas");
   });
 
-  test("tocar numa estação abre a folha da estação e daí os tempos de espera", async ({ page }) => {
+  test("tocar numa estação abre a folha da estação e daí os tempos de espera", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa/mapa");
 
     await stationHitArea(page, "Alameda").click();
@@ -75,7 +75,7 @@ test.describe("mapa da rede", () => {
     await expect(page).toHaveURL(/\/lisboa\/estacoes\/alameda$/);
   });
 
-  test("abre a folha de uma estação com o teclado e mostra só uma folha de cada vez", async ({ page }) => {
+  test("abre a folha de uma estação com o teclado e mostra só uma folha de cada vez", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa/mapa");
     await openTrainDetailsWithKeyboard(page);
     await expect(trainDetails(page)).toBeVisible();

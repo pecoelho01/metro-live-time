@@ -17,7 +17,7 @@ function backgroundOf(link: Locator) {
 }
 
 test.describe("navegação principal", () => {
-  test("percorre todas as secções e marca a página atual", async ({ page }) => {
+  test("percorre todas as secções e marca a página atual", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa");
 
     for (const target of NAVIGATION_TARGETS) {
@@ -31,7 +31,7 @@ test.describe("navegação principal", () => {
   });
 
   for (const target of SLOW_START_TARGETS) {
-    test(`destaca ${target.label} logo no toque, antes de o servidor responder`, async ({ page }) => {
+    test(`destaca ${target.label} logo no toque, antes de o servidor responder`, { tag: "@todos-dispositivos" }, async ({ page }) => {
       const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: false });
       await page.goto("/lisboa");
       const activeBackground = await backgroundOf(menuLink(page, "Início"));
@@ -80,7 +80,7 @@ test.describe("navegação principal", () => {
     await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /viewport-fit=cover/);
   });
 
-  test("muda de rede através da ligação do cabeçalho", async ({ page }) => {
+  test("muda de rede através da ligação do cabeçalho", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa/linhas");
 
     await page.getByRole("link", { name: "Mudar de metro (atual: Lisboa)" }).filter({ visible: true }).click();

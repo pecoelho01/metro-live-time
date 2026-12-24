@@ -23,6 +23,8 @@ Os testes e2e (Playwright, em `apps/web/tests/e2e/`) descrevem o que o utilizado
 - **Capturas de ecrã.** Só os cenários principais de cada rota comparam imagens, com a tag `@captura` e no tema claro. Não juntar capturas e verificações de layout no mesmo teste: as verificações de layout têm de correr em todos os dispositivos.
 - **Alterações visuais intencionais.** Gerar de novo as capturas de referência pelo workflow **Testes e2e** com `update-snapshots` e rever o diff das imagens no PR. Nunca gerar capturas de referência no macOS.
 - **Lisboa e Porto.** Quando a alteração toca numa funcionalidade das duas redes, cobrir o modo `live` (Lisboa) e o modo `estimated` (Porto), como descrito em `.agents/domain/metro-networks.md`.
+- **Dispositivos.** Em PR e push na `main`, `desktop-safari`, `mobile-android` e `ipad` correm só os testes de interação com a tag `@todos-dispositivos`. Marcar só fluxos críticos cujo comportamento dependa do motor, do toque, do layout, do teclado, da geolocalização ou do armazenamento, e indicar o motivo no PR. Não retirar a tag para fazer um PR passar.
+- **Run noturno.** Uma falha do run noturno é investigada. Um teste instável corrige-se; não se resolve com mais retries.
 - **Seletores.** Preferir papéis e nomes acessíveis (`getByRole`, `getByLabel`). Usar classes CSS apenas quando não houver nome acessível, e mantê-las nos helpers quando forem partilhadas.
 
 ## Falhas conhecidas e testes ignorados
@@ -42,13 +44,14 @@ No CI, a fluidez corre num job próprio, com 1 worker, e ainda não bloqueia o P
 
 - Correr `pnpm build` e `pnpm test:e2e` antes de abrir o PR. Localmente, os testes visuais falham por diferenças de renderização do sistema operativo; os restantes projetos têm de passar.
 - Reportar no PR, na tabela de validação, o resultado de `pnpm test:e2e` e os testes acrescentados ou alterados.
-- O CI (`.github/workflows/e2e.yml`) corre todos os projetos em cada PR; um PR com o job **Playwright (desktop, mobile e iPad)** a falhar não é integrado.
+- Em cada PR e push na `main`, o CI (`.github/workflows/e2e.yml`) corre a interação completa em `desktop` e `mobile` e só os testes `@todos-dispositivos` em `desktop-safari`, `mobile-android` e `ipad`; a lógica, o aspeto e a fluidez não são reduzidos. A matriz completa corre todas as noites (`.github/workflows/e2e-noturno.yml`). Um PR com o job **Playwright (desktop, mobile e iPad)** a falhar não é integrado.
 
 ## Revisão
 
 Quem revê confirma que:
 
 - cada alteração de comportamento visível tem os testes e2e correspondentes atualizados;
+- os testes de interação novos estão bem classificados (com ou sem `@todos-dispositivos`);
 - não foram removidas asserções nem acrescentados `test.skip` ou `test.fail` sem motivo e sem issue;
 - as capturas alteradas correspondem a uma alteração visual intencional;
 - os dados de teste continuam a refletir o formato real das APIs.

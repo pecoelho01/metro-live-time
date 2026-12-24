@@ -10,10 +10,18 @@ As pastas seguem as rotas da aplicação (`homepage/`, `network/`, `estacoes/`, 
 
 | Sufixo | O que testa | Projetos |
 | --- | --- | --- |
-| `*.interaction.spec.ts` | Cliques, toque, navegação, diálogos | `desktop`, `desktop-safari`, `mobile`, `mobile-android`, `ipad` |
+| `*.interaction.spec.ts` | Cliques, toque, navegação, diálogos | `desktop` e `mobile` sempre; `desktop-safari`, `mobile-android` e `ipad` em PR e push na `main` só com a tag `@todos-dispositivos` (todos os testes no run noturno e localmente) |
 | `*.visual.spec.ts` | Capturas de ecrã (tag `@captura`, só em `desktop` e `mobile`), scroll horizontal e tamanho dos alvos (44 px táteis, 24 px desktop) | `desktop`, `mobile`, `mobile-small`, `ipad` |
 | `*.logic.spec.ts` | Dados e regras (favoritos, partidas, estados de erro) | `logic` (desktop Chromium) |
 | `*.perf.spec.ts` | Fluidez: LCP, CLS, long tasks e frames por segundo | `perf-desktop`, `perf-mobile` (Chromium com CPU 4× mais lenta e rede 4G) |
+
+Em cada PR e push na `main`, `desktop-safari`, `mobile-android` e `ipad` correm só os testes de interação marcados com a tag `@todos-dispositivos`; `desktop` (Chromium) e `mobile` (WebKit) correm todos. Marcar um teste quando cobre um fluxo crítico cujo comportamento depende do motor, do toque, do layout, do teclado, da geolocalização ou do armazenamento. A tag escreve-se por extenso em cada `test(...)`, nunca no `describe`:
+
+```ts
+test("abre a estação mais próxima", { tag: "@todos-dispositivos" }, async ({ page }) => {
+```
+
+O `pnpm test:e2e-scripts` falha se existir uma tag desconhecida (por exemplo, mal escrita).
 
 Importar sempre `test` e `expect` de `fixtures/test.ts`, e não de `@playwright/test`, para ter os mocks, o relógio fixo e as verificações descritas abaixo.
 
@@ -46,9 +54,13 @@ pnpm build                                     # os testes usam o build de produ
 pnpm test:e2e                                  # todos os projetos
 pnpm test:e2e --project=logic                  # um projeto
 pnpm test:e2e tests/e2e/network                # uma rota
-E2E_SUITE=functional pnpm test:e2e             # tudo exceto a fluidez, como no job principal do CI
+E2E_SUITE=functional pnpm test:e2e             # sem fluidez e com a matriz reduzida, como num PR
+E2E_SUITE=functional-all-devices pnpm test:e2e # sem fluidez e com a matriz completa, como no run noturno
+pnpm test:e2e -g "abre a estação mais próxima" --repeat-each=3 --retries=0  # repetir um teste
 E2E_SUITE=perf pnpm test:e2e                   # só a fluidez, com 1 worker, como no job de fluidez do CI
 ```
+
+Sem `E2E_SUITE`, corre a matriz completa, incluindo a fluidez.
 
 ## Capturas de referência
 
@@ -71,10 +83,16 @@ O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts) e na `ma
 
 | Job | `E2E_SUITE` | Projetos | Workers | Bloqueia o PR |
 | --- | --- | --- | --- | --- |
-| Playwright (desktop, mobile e iPad) | `functional` | interação, lógica e aspeto | 4 | Sim |
+| Playwright (desktop, mobile e iPad) | `functional` | interação (matriz reduzida), lógica e aspeto | 4 | Sim |
 | Fluidez (não bloqueante) | `perf` | `perf-desktop`, `perf-mobile` | 1 | Não, enquanto os limites são calibrados |
 
 A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Quando o job principal falha, o relatório HTML e os traces ficam no artefacto `playwright-report`. A versão da imagem é lida de `@playwright/test` em `apps/web/package.json`, que tem de ser uma versão exata.
+
+### Run noturno
+
+O workflow `.github/workflows/e2e-noturno.yml` (**Testes e2e (noturno)**) corre todas as noites às 03:23 UTC, com `E2E_SUITE=functional-all-devices`: a matriz completa, sem fluidez. Cada teste corre 3 vezes e sem retries, para detetar instabilidade. Quando falha, o relatório e os traces ficam no artefacto `playwright-report-noturno` durante 14 dias.
+
+Também se corre à mão em GitHub → Actions → **Testes e2e (noturno)** → **Run workflow**. O schedule e o botão só existem com o ficheiro na `main`, e o schedule corre sempre sobre a `main`. Em repositórios públicos, o GitHub desativa os schedules ao fim de 60 dias sem atividade.
 
 ## Falhas conhecidas
 
