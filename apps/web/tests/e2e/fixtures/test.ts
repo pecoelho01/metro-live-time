@@ -17,12 +17,18 @@ interface E2eOptions {
   allowedPageError: RegExp | null;
 }
 
+interface E2eFixtures {
+  /** Problemas detetados no teste atual; se não estiver vazia no fim, o teste falha. */
+  unexpectedProblems: string[];
+  stableEnvironment: void;
+}
+
 /**
  * Teste base de todos os e2e: fixa o relógio, responde às APIs com dados fixos e falha o teste quando há um pedido
  * sem mock ou um erro de JavaScript não tratado.
  * As estimativas de horário e o texto "Atualizado HH:MM" dependem da hora, por isso o relógio é fixo por defeito.
  */
-export const test = base.extend<E2eOptions & { stableEnvironment: void }>({
+export const test = base.extend<E2eOptions & E2eFixtures>({
   hasFixedClock: [true, { option: true }],
   allowedPageError: [null, { option: true }],
   // O segundo argumento chama-se `provideFixture` (e não `use`) para o ESLint não o confundir com um hook do React.
@@ -30,20 +36,24 @@ export const test = base.extend<E2eOptions & { stableEnvironment: void }>({
     waitForHydrationOnNavigation(page);
     await provideFixture(page);
   },
-  stableEnvironment: [async ({ page, hasFixedClock, allowedPageError }, provideFixture, testInfo) => {
-    const problems: string[] = [];
+  // O Playwright exige um objeto desestruturado como primeiro argumento, mesmo sem dependências.
+  unexpectedProblems: async ({}, provideFixture) => {
+    await provideFixture([]);
+  },
+  stableEnvironment: [async ({ page, hasFixedClock, allowedPageError, unexpectedProblems }, provideFixture, testInfo) => {
     page.on("pageerror", (error) => {
-      if (!allowedPageError?.test(error.message)) problems.push(`Erro de JavaScript não tratado: ${error.message}`);
+      if (allowedPageError?.test(error.message)) return;
+      unexpectedProblems.push(`Erro de JavaScript não tratado: ${error.message}`);
     });
     if (hasFixedClock) {
       await page.clock.setFixedTime(SERVICE_HOURS_INSTANT);
       await reportTimerErrors(page);
     }
     await mockMetroApi(page, (request) => {
-      problems.push(`Pedido sem mock: ${request.method()} ${new URL(request.url()).pathname}`);
+      unexpectedProblems.push(`Pedido sem mock: ${request.method()} ${new URL(request.url()).pathname}`);
     });
     await provideFixture();
-    failOnUnexpectedProblems(problems, testInfo);
+    failOnUnexpectedProblems(unexpectedProblems, testInfo);
   }, { auto: true }],
 });
 
@@ -78,7 +88,7 @@ async function reportTimerErrors(page: Page) {
   }, TIMER_FUNCTIONS);
 }
 
-function failOnUnexpectedProblems(problems: string[], testInfo: TestInfo) {
+export function failOnUnexpectedProblems(problems: string[], testInfo: Pick<TestInfo, "expectedStatus">) {
   if (problems.length === 0) return;
 
   // Num `test.fail` espera-se "failed", e este erro contaria como a falha esperada e passaria despercebido.

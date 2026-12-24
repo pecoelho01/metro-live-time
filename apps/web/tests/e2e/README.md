@@ -35,7 +35,9 @@ Além das asserções, um teste falha quando:
 - a página faz um pedido `/api/*` sem mock: acrescentar o mock em `fixtures/api-mocks.ts`, ou registar uma rota com `page.route` no teste;
 - há um erro de JavaScript não tratado, incluindo nos callbacks dos temporizadores: se for o próprio teste a provocá-lo, permitir só essa mensagem com `test.use({ allowedPageError: /mensagem/ })` no `describe` mais pequeno possível.
 
-Isto também se aplica aos testes com `test.fail`: estes problemas não contam como a falha esperada. Um pedido ou erro que aconteça depois da última asserção pode escapar, porque o teste pode terminar antes. Com `retries`, um problema intermitente num `test.fail` pode não ser assinalado se não se repetir na segunda tentativa.
+Estas verificações têm testes próprios em `fixtures/unexpected-problems.logic.spec.ts`.
+
+Isto também se aplica aos testes com `test.fail`: estes problemas não contam como a falha esperada. Chamar `test.fail` só depois de os dados aparecerem, junto da asserção que falha, para uma espera falhada não passar pela falha conhecida. Um pedido ou erro que aconteça depois da última asserção pode escapar, porque o teste pode terminar antes. Com `retries`, um problema intermitente num `test.fail` pode não ser assinalado se não se repetir na segunda tentativa.
 
 ## Comandos
 
