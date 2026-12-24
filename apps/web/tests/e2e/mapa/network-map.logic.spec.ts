@@ -1,3 +1,4 @@
+import { mockApiFailure } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import { trainDetails } from "../helpers/map";
 
@@ -21,7 +22,7 @@ test.describe("mapa da rede (dados)", () => {
   });
 
   test("avisa quando os comboios em tempo real não estão disponíveis", async ({ page }) => {
-    await page.route("**/api/waiting/ALL", (route) => route.fulfill({ status: 503, json: {} }));
+    await mockApiFailure(page, "waiting");
 
     await page.goto("/lisboa/mapa");
 
@@ -30,7 +31,7 @@ test.describe("mapa da rede (dados)", () => {
   });
 
   test("avisa quando a estatística dos elevadores falha", async ({ page }) => {
-    await page.route("**/api/elevators", (route) => route.fulfill({ status: 503, json: {} }));
+    await mockApiFailure(page, "elevators");
 
     await page.goto("/lisboa/mapa");
 
