@@ -38,6 +38,17 @@ A rede parada (`networkidle`) só se usa em dois casos:
 
 Para testar o que muda com o tempo, como a atualização a cada 10 ou 30 segundos, chamar `page.clock.install({ time: SERVICE_HOURS_INSTANT })` antes do `goto` e avançar com `page.clock.runFor(...)`, como em `network/live-refresh.logic.spec.ts`. Nunca esperar em tempo real.
 
+## Acessibilidade
+
+Os testes de `acessibilidade/` cobrem várias rotas e correm só em `logic`:
+
+- `axe.logic.spec.ts` procura violações das regras WCAG A e AA em cada ecrã de `APP_SCREENS`, em desktop com o tema claro e em mobile com o tema escuro. Um ecrã novo tem de ser acrescentado a essa lista.
+- `keyboard.logic.spec.ts` verifica a ordem do Tab, o foco visível e os fluxos feitos só com o teclado.
+
+O axe não consegue medir o contraste do texto sobre vidro ou gradientes: para isso existe o `pnpm check:contrast`. Também não substitui um teste com um leitor de ecrã.
+
+Uma violação conhecida entra em `KNOWN_VIOLATIONS`, com a regra e o elemento; o resto do ecrã continua a ser verificado.
+
 ## Falhas automáticas
 
 Além das asserções, um teste falha quando:
@@ -104,6 +115,8 @@ Alguns testes estão marcados com `test.fail` porque a interface ainda tem probl
 - "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, #136): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
 - Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, #137): o aviso só existe no painel de favoritos, escondido nessa página.
 - Posição indisponível mostra "Permite a localização" (`network/station-search.interaction.spec.ts`, #138): qualquer erro de localização pede a permissão, mesmo quando já foi dada.
+- Violações encontradas pelo axe (`acessibilidade/axe.logic.spec.ts`): o mapa esconde as estações e os comboios dos leitores de ecrã (#140), as linhas da estação podem não ser lidas (#141) e o link para mudar de rede não responde ao texto visível no controlo por voz (#142).
+- Teclado (`acessibilidade/keyboard.logic.spec.ts`): o Escape não fecha o pop-up de guardar (#143), o foco perde-se ao fechar o pop-up e os detalhes do mapa (#144), as setas não mudam de separador (#145) e o foco não se vê no item do menu da página atual (#146).
 
 ## Dados de teste
 
