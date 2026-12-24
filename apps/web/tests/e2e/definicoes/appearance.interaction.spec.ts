@@ -3,6 +3,7 @@ import { expect, test } from "../fixtures/test";
 import { seedLocalStorage } from "../fixtures/storage";
 import { mockMetroApi } from "../fixtures/api-mocks";
 import { expectOpaqueSurface } from "../helpers/glass";
+import { mainMenu } from "../helpers/navigation";
 
 /** Opacidade do vidro fino no nível 0, no tema claro (`--glass-opacity-min` em glass.css). */
 const MINIMUM_LIGHT_GLASS_ALPHA = 0.48;
@@ -18,10 +19,6 @@ function themeOption(page: Page, name: "Sistema" | "Claro" | "Escuro") {
 
 function opacitySlider(page: Page) {
   return page.getByRole("slider", { name: "Opacidade do vidro" });
-}
-
-function mainMenu(page: Page) {
-  return page.getByRole("navigation", { name: "Menu principal" });
 }
 
 /** `rgb(r, g, b)` não tem canal alfa; `rgba(…)` e `color(srgb … / a)` trazem um quarto valor. */
@@ -56,17 +53,9 @@ async function blockAppearanceStorage(page: Page, method: "getItem" | "setItem")
   }, method);
 }
 
-/**
- * Ao recarregar ou mudar de página, o WebKit comunica como erro os pré-carregamentos do Next.js (`?_rsc=`) que
- * cancela. São pedidos à própria aplicação, sem CORS, por isso esta mensagem não indica um problema da página.
- */
-const CANCELLED_PREFETCH_ERROR = /\?_rsc=\S+ due to access control checks\.$/;
-
-function collectPageErrors(page: Page) {
+/** Erros de hidratação, que o React só escreve na consola. Os erros não tratados já fazem falhar qualquer teste. */
+function collectHydrationErrors(page: Page) {
   const errors: string[] = [];
-  page.on("pageerror", (error) => {
-    if (!CANCELLED_PREFETCH_ERROR.test(error.message)) errors.push(error.message);
-  });
   page.on("console", (message) => {
     if (message.type() === "error" && /hydrat|Minified React error/i.test(message.text())) errors.push(message.text());
   });
@@ -78,8 +67,8 @@ test.describe("definições: aparência", () => {
     await page.emulateMedia({ colorScheme: "light" });
   });
 
-  test("o tema Escuro persiste ao recarregar e noutras páginas", async ({ page }) => {
-    const errors = collectPageErrors(page);
+  test("o tema Escuro persiste ao recarregar e noutras páginas", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    const errors = collectHydrationErrors(page);
     await page.goto("/lisboa/definicoes");
 
     await themeOption(page, "Escuro").check();
@@ -131,7 +120,7 @@ test.describe("definições: aparência", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   });
 
-  test("a opacidade muda a barra ao vivo, persiste e respeita o mínimo", async ({ page }) => {
+  test("a opacidade muda a barra ao vivo, persiste e respeita o mínimo", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa/definicoes");
 
     await opacitySlider(page).fill("100");
@@ -164,11 +153,13 @@ test.describe("definições: aparência", () => {
       .toBeCloseTo(MINIMUM_THICK_GLASS_ALPHA, 2);
   });
 
-  test("um separador fora das Definições acompanha as escolhas feitas noutro", async ({ page, context }) => {
+  test("um separador fora das Definições acompanha as escolhas feitas noutro", async ({ page, context, unexpectedProblems }) => {
     await page.goto("/lisboa");
     const settingsTab = await context.newPage();
     await settingsTab.emulateMedia({ colorScheme: "light" });
-    await mockMetroApi(settingsTab);
+    await mockMetroApi(settingsTab, (request) => {
+      unexpectedProblems.push(`Pedido sem mock: ${request.method()} ${new URL(request.url()).pathname}`);
+    });
     await settingsTab.goto("/lisboa/definicoes", { waitUntil: "networkidle" });
 
     // Com repetição, porque a nova página ainda pode estar a hidratar.
@@ -194,7 +185,7 @@ test.describe("definições: aparência", () => {
   });
 
   test("sem poder ler o armazenamento, segue o dispositivo sem erros", async ({ page }) => {
-    const errors = collectPageErrors(page);
+    const errors = collectHydrationErrors(page);
     await blockAppearanceStorage(page, "getItem");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/lisboa/definicoes");
