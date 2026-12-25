@@ -160,6 +160,7 @@ export function StationExplorer({ network, initialStation = null }: {
         isFavorite={selectedStation
           ? favorites.isFavorite(selectedStation)
           : false}
+        storageError={favorites.storageError}
         onToggleFavorite={favorites.toggleFavorite}
         favoriteGroups={favorites.groups}
         onSaveStation={favorites.saveStation}

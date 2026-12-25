@@ -14,6 +14,7 @@ export function StationResults({
   station,
   departures,
   isFavorite,
+  storageError,
   onToggleFavorite,
   favoriteGroups,
   onSaveStation,
@@ -23,6 +24,7 @@ export function StationResults({
   station: Station | null;
   departures: DeparturesViewState;
   isFavorite: boolean;
+  storageError: boolean;
   onToggleFavorite: (station: Station) => void;
   favoriteGroups: FavoriteGroup[];
   onSaveStation: (station: Station, groupId: string, direction?: string) => void;
@@ -44,25 +46,33 @@ export function StationResults({
             departureGroups={departures.groups}
             onAddGroupAndSave={onAddGroupAndSave}
           />
-          <StationDetails
-            station={station}
-            network={network}
-            times={(
-              <>
-                {departures.estimatedFallback ? (
-                  <div className="notice">
-                    {estimatedDataMessage(network)}
-                  </div>
-                ) : null}
-                <DepartureCards
-                  groups={departures.groups}
-                  station={station}
-                  network={network}
-                  loading={departures.loading}
-                />
-              </>
-            )}
-          />
+          <div>
+            {/* A região existe sempre, para os leitores de ecrã anunciarem o aviso quando ele aparece. */}
+            <div role="status">
+              {storageError ? (
+                <p className="notice">Não foi possível guardar os favoritos neste browser.</p>
+              ) : null}
+            </div>
+            <StationDetails
+              station={station}
+              network={network}
+              times={(
+                <>
+                  {departures.estimatedFallback ? (
+                    <div className="notice">
+                      {estimatedDataMessage(network)}
+                    </div>
+                  ) : null}
+                  <DepartureCards
+                    groups={departures.groups}
+                    station={station}
+                    network={network}
+                    loading={departures.loading}
+                  />
+                </>
+              )}
+            />
+          </div>
         </>
       ) : null}
     </section>

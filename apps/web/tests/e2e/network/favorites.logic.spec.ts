@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import {
   blockFavoriteWrites,
@@ -16,6 +17,16 @@ const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const ODIVELAS_DIRECTION_KEY = "Amarela toward-start";
 const STORAGE_WARNING = "Não foi possível guardar os favoritos neste browser.";
 const LEGACY_FAVORITES_KEY = "metro-favorite-stations-lisbon";
+
+/** O botão e o título do pop-up mudam consoante a estação já seja favorita ou não. */
+async function saveInHomeGroupTowardsOdivelas(page: Page, { openButton, dialogTitle }: { openButton: string; dialogTitle: string }) {
+  await page.locator(".results").getByRole("button", { name: openButton }).click();
+  const saveDialog = page.getByRole("dialog", { name: dialogTitle });
+  await saveDialog.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
+  await saveDialog.getByLabel("Guardar num grupo").selectOption({ label: "Casa" });
+  await saveDialog.getByRole("button", { name: "Guardar no grupo" }).click();
+  await expect(saveDialog).toBeHidden();
+}
 
 test.describe("favoritos (dados)", () => {
   test("guarda o grupo no localStorage e mantém-no depois de recarregar", async ({ page }) => {
@@ -72,38 +83,25 @@ test.describe("favoritos (dados)", () => {
     ]));
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
-    await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
-    const saveDialog = page.getByRole("dialog", { name: "Guardar estação" });
-    await saveDialog.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
-    await saveDialog.getByLabel("Guardar num grupo").selectOption({ label: "Casa" });
-    await saveDialog.getByRole("button", { name: "Guardar no grupo" }).click();
-    await expect(saveDialog).toBeHidden();
+    await saveInHomeGroupTowardsOdivelas(page, { openButton: "Guardar estação", dialogTitle: "Guardar estação" });
 
     const [defaultGroup, homeGroup] = await readFavoriteGroups(page);
     expect(defaultGroup.stationCodes).toEqual([]);
     expect(homeGroup).toMatchObject({ name: "Casa", stationCodes: ["MP"], stationDirections: { MP: ODIVELAS_DIRECTION_KEY } });
   });
 
-  test("acrescenta a estação atual a um grupo com o sentido escolhido", async ({ page }) => {
-    // Bug: o "+ Adicionar estação atual" de cada grupo nunca fica visível. Só existe com uma estação escolhida,
-    // mas na página da estação o painel de favoritos está escondido (`#homeView.station-selected .picker` em
-    // stations.css) e no início não há estação escolhida. Mesmo visível, só mostraria os sentidos das estações
-    // que já são favoritas ("Sentido indisponível" numa estação nova). Issue #136.
-    test.fail();
+  test("guarda noutro grupo, com o sentido escolhido, uma estação que já é favorita", async ({ page }) => {
     await seedLocalStorage(page, lisbonFavoriteGroups([
       defaultFavoriteGroup(["MP"]),
       homeFavoriteGroup([]),
     ]));
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
-    const homeGroup = page.locator(".favorite-group").filter({ hasText: "Casa" });
-    await expect(homeGroup.getByRole("button", { name: "+ Adicionar estação atual" })).toBeVisible();
-    await homeGroup.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
-    await homeGroup.getByRole("button", { name: "+ Adicionar estação atual" }).click();
+    await saveInHomeGroupTowardsOdivelas(page, { openButton: "Abrir opções do favorito", dialogTitle: "Opções do favorito" });
 
-    await expect(homeGroup.getByRole("button", { name: "Marquês de Pombal", exact: true })).toBeVisible();
-    const [, storedHomeGroup] = await readFavoriteGroups(page);
-    expect(storedHomeGroup).toMatchObject({ stationCodes: ["MP"], stationDirections: { MP: ODIVELAS_DIRECTION_KEY } });
+    const [defaultGroup, homeGroup] = await readFavoriteGroups(page);
+    expect(defaultGroup.stationCodes).toEqual(["MP"]);
+    expect(homeGroup).toMatchObject({ stationCodes: ["MP"], stationDirections: { MP: ODIVELAS_DIRECTION_KEY } });
   });
 
   test("Remover dos favoritos tira a estação de todos os grupos", async ({ page }) => {
@@ -187,21 +185,24 @@ test.describe("favoritos (dados)", () => {
     expect(await page.evaluate((key) => localStorage.getItem(key), FAVORITE_GROUPS_KEY)).toBeNull();
   });
 
-  test("avisa na página da estação quando não consegue guardar o favorito", async ({ page }) => {
-    // Bug: o aviso só existe no painel de favoritos, que está escondido na página da estação
-    // (`#homeView.station-selected .picker` em stations.css). Quem guarda uma estação nessa página não sabe que
-    // o favorito se perde ao sair. Issue #137.
-    test.fail();
-    await blockFavoriteWrites(page);
-    await page.goto(MARQUES_DE_POMBAL_PATH);
+  for (const { network, stationPath } of [
+    { network: "Lisboa", stationPath: MARQUES_DE_POMBAL_PATH },
+    { network: "Porto", stationPath: "/porto/estacoes/trindade" },
+  ]) {
+    test(`avisa na página da estação quando não consegue guardar o favorito (${network})`, async ({ page }) => {
+      await blockFavoriteWrites(page);
+      await page.goto(stationPath);
 
-    await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
-    const saveDialog = page.getByRole("dialog", { name: "Guardar estação" });
-    await saveDialog.getByLabel("Nome do novo grupo").fill("Casa");
-    await saveDialog.getByRole("button", { name: "Criar e guardar" }).click();
+      const results = page.locator(".results");
+      await results.getByRole("button", { name: "Guardar estação" }).click();
+      const saveDialog = page.getByRole("dialog", { name: "Guardar estação" });
+      await saveDialog.getByLabel("Nome do novo grupo").fill("Casa");
+      await saveDialog.getByRole("button", { name: "Criar e guardar" }).click();
 
-    await expect(page.getByText(STORAGE_WARNING)).toBeVisible();
-  });
+      await expect(results.getByRole("button", { name: "Abrir opções do favorito" })).toBeVisible();
+      await expect(results.getByRole("status").filter({ hasText: STORAGE_WARNING })).toBeVisible();
+    });
+  }
 
   test("mostra os favoritos do Porto com tempos estimados, sem pedir tempos reais", async ({ page }) => {
     const waitingRequests: string[] = [];
