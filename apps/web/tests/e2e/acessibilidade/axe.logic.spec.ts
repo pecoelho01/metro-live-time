@@ -22,15 +22,7 @@ interface KnownViolation {
 }
 
 /** Falhas conhecidas, ignoradas só nestes elementos. Cada uma tem um `test.fail` que avisa quando for corrigida. */
-const KNOWN_VIOLATIONS: KnownViolation[] = [
-  {
-    // O nome acessível não contém o texto visível, o que impede o controlo por voz. Issue #142.
-    problem: "o link para mudar de rede não responde ao texto visível no controlo por voz",
-    rule: "label-content-name-mismatch",
-    target: ".network-switch",
-    path: "/lisboa",
-  },
-];
+const KNOWN_VIOLATIONS: KnownViolation[] = [];
 
 interface Screen {
   name: string;
