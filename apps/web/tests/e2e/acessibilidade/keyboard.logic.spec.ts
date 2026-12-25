@@ -91,7 +91,7 @@ test.describe("teclado", () => {
       "Linhas",
       "Mapa",
       "Sobre",
-      "Mudar de metro (atual: Lisboa)",
+      "Rede atual: Lisboa · Mudar de metro",
       "Definições",
       "Estação",
       "Escolher estação",

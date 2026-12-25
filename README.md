@@ -309,7 +309,7 @@ NEXT_PUBLIC_SITE_URL=https://dominio.example
 
 - `/` — escolha da rede.
 - `/lisboa` e `/porto` — estações e próximos metros.
-- `/{rede}/estacoes/{slug}` — detalhe de estação.
+- `/{rede}/estacoes/{slug}` — detalhe de estação; `{slug}` vem do nome (`marques-de-pombal`) e o código da estação (`MP`) devolve 404.
 - `/{rede}/viagem` — planeador.
 - `/{rede}/linhas` — estado das linhas.
 - `/{rede}/mapa` — mapa da rede.
