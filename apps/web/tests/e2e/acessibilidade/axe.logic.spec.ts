@@ -24,13 +24,6 @@ interface KnownViolation {
 /** Falhas conhecidas, ignoradas só nestes elementos. Cada uma tem um `test.fail` que avisa quando for corrigida. */
 const KNOWN_VIOLATIONS: KnownViolation[] = [
   {
-    // O SVG tem role="img", que esconde dos leitores de ecrã as estações e os comboios. Issue #140.
-    problem: "o mapa esconde as estações e os comboios dos leitores de ecrã",
-    rule: "nested-interactive",
-    target: ".network-map__svg",
-    path: "/lisboa/mapa",
-  },
-  {
     // O aria-label está num <p>, que não o aceita, por isso as linhas podem não ser lidas. Issue #141.
     problem: "as linhas da estação podem não ser lidas",
     rule: "aria-prohibited-attr",
