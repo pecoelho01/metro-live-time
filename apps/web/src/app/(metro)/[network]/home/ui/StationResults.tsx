@@ -97,6 +97,7 @@ function SelectedStationHeader({
       <div>
         <p
           className="selected-lines"
+          role="img"
           aria-label={station.lines.join(", ")}
         >
           {station.lines.map((line) => (

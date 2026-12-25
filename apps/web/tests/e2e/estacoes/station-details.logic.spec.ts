@@ -1,7 +1,20 @@
 import { mockApiFailure } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 
+const STATION_LINES = [
+  { path: "/lisboa/estacoes/marques-de-pombal", lines: "Azul, Amarela" },
+  { path: "/porto/estacoes/trindade", lines: "A, B, Bx, C, D, E, F" },
+];
+
 test.describe("detalhes da estação (dados)", () => {
+  for (const { path, lines } of STATION_LINES) {
+    test(`as linhas de ${path} têm nome para os leitores de ecrã`, async ({ page }) => {
+      await page.goto(path);
+
+      await expect(page.getByRole("img", { name: lines, exact: true })).toBeVisible();
+    });
+  }
+
   test("mostra o estado de cada elevador da estação", async ({ page }) => {
     await page.goto("/lisboa/estacoes/marques-de-pombal");
     await page.getByRole("tab", { name: "Acessibilidade" }).click();
