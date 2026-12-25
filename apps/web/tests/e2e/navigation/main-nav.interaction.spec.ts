@@ -1,7 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
-import { holdRouteResponses, mainMenu, menuLink, SLOW_START_TARGETS } from "../helpers/navigation";
+import {
+  expectIndicatorOn,
+  holdRouteResponses,
+  mainMenu,
+  menuIndicator,
+  menuLink,
+  slideMenu,
+  SLOW_START_TARGETS,
+  touchSlideMenu,
+} from "../helpers/navigation";
 
 const NAVIGATION_TARGETS = [
   { label: "Viagem", path: "/lisboa/viagem", heading: "Pesquisa a tua viagem" },
@@ -18,8 +27,9 @@ async function expectFilterWidthToMatchMenu(page: Page, refractionFilter: Locato
   await expect(refractionFilter).toHaveAttribute("width", String(menuWidth));
 }
 
-function backgroundOf(link: Locator) {
-  return link.evaluate((element) => getComputedStyle(element).backgroundColor);
+function centerX(element: Element) {
+  const { left, width } = element.getBoundingClientRect();
+  return left + width / 2;
 }
 
 test.describe("navegação principal", () => {
@@ -33,22 +43,90 @@ test.describe("navegação principal", () => {
       await expect(page.getByRole("heading", { name: target.heading, exact: true })).toBeVisible();
       await expect(mainMenu(page).getByRole("link", { name: target.label, exact: true }))
         .toHaveAttribute("aria-current", "page");
+      await expectIndicatorOn(page, target.label);
     }
+  });
+
+  test("deslizar na barra leva a cápsula e abre a secção onde se larga", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await page.goto("/lisboa");
+
+    await slideMenu(page, "Início", "Mapa");
+
+    await expectIndicatorOn(page, "Mapa");
+    await expect(page).toHaveURL(/\/lisboa$/);
+
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/lisboa\/mapa$/);
+    await expect(page.getByRole("heading", { name: "Mapa em tempo real", exact: true })).toBeVisible();
+    await expectIndicatorOn(page, "Mapa");
+  });
+
+  test("deslizar com o dedo abre a secção", { tag: "@todos-dispositivos" }, async ({ page, browserName, hasTouch }) => {
+    test.skip(browserName !== "chromium" || !hasTouch, "o toque contínuo só se simula através do CDP, em ecrãs táteis");
+    await page.goto("/lisboa");
+
+    await touchSlideMenu(page, "Início", "Linhas");
+
+    await expect(page).toHaveURL(/\/lisboa\/linhas$/);
+    await expectIndicatorOn(page, "Linhas");
+  });
+
+  test("os ícones da cápsula ficam alinhados com os da barra a meio do caminho", async ({ page }) => {
+    await page.goto("/lisboa");
+    await slideMenu(page, "Início", "Viagem", { share: 0.5 });
+    // O esticar e o seguimento do ponteiro acabam pouco depois de o rato parar.
+    await expect(mainMenu(page).locator("[data-dragging]")).toHaveAttribute("style", /--indicator-drag-index: 0\.5000.*--indicator-stretch: 0\.0000/);
+
+    const [indicatorCenter, homeIcon, homeIconCopy] = await Promise.all([
+      menuIndicator(page).evaluate(centerX),
+      menuLink(page, "Início").locator(".menu-icon").evaluate(centerX),
+      menuIndicator(page).locator(".menu-icon").first().evaluate(centerX),
+    ]);
+    // A cápsula amplia a cópia 1.08 vezes a partir do seu centro.
+    expect(homeIconCopy).toBeCloseTo(indicatorCenter + (homeIcon - indicatorCenter) * 1.08, 0);
+    await page.mouse.up();
+  });
+
+  test("voltar ao ponto de partida cancela e o toque seguinte funciona", async ({ page }) => {
+    // Na página de uma estação, um toque em Início sairia da página.
+    await page.goto("/lisboa/estacoes/marques-de-pombal");
+
+    await slideMenu(page, "Início", "Linhas");
+    const start = await menuLink(page, "Início").boundingBox();
+    if (!start) throw new Error("O item Início não está visível na barra.");
+    // Para lá do primeiro item, a cápsula fica presa ao limite da barra.
+    await page.mouse.move(Math.max(start.x - 20, 0), start.y + start.height / 2, { steps: 5 });
+    await expectIndicatorOn(page, "Início");
+    await page.mouse.up();
+
+    await expect(mainMenu(page).locator("[data-dragging]")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/estacoes\/marques-de-pombal$/);
+
+    await menuLink(page, "Linhas").click();
+    await expect(page).toHaveURL(/\/lisboa\/linhas$/);
+  });
+
+  test("fora das secções da barra não há cápsula, mas pode-se deslizar", async ({ page }) => {
+    await page.goto("/lisboa/definicoes");
+    await expect(menuIndicator(page)).toHaveCSS("opacity", "0");
+
+    await slideMenu(page, "Viagem", "Linhas");
+    await expectIndicatorOn(page, "Linhas");
+    await page.mouse.up();
+
+    await expect(page).toHaveURL(/\/lisboa\/linhas$/);
   });
 
   for (const target of SLOW_START_TARGETS) {
     test(`destaca ${target.label} logo no toque, antes de o servidor responder`, { tag: "@todos-dispositivos" }, async ({ page }) => {
       const releaseResponses = await holdRouteResponses(page, `/lisboa/${target.segment}`, { letRouteTreeThrough: false });
       await page.goto("/lisboa");
-      const activeBackground = await backgroundOf(menuLink(page, "Início"));
-      const inactiveBackground = await backgroundOf(menuLink(page, "Sobre"));
 
       await menuLink(page, target.label).click();
 
       // O pathname ainda não mudou, mas só o item tocado tem o aspeto de ativo.
       await expect(page).toHaveURL(/\/lisboa$/);
-      await expect(menuLink(page, target.label)).toHaveCSS("background-color", activeBackground);
-      await expect(menuLink(page, "Início")).toHaveCSS("background-color", inactiveBackground);
+      await expectIndicatorOn(page, target.label);
       await expect(menuLink(page, "Início")).toHaveAttribute("aria-current", "page");
 
       releaseResponses();

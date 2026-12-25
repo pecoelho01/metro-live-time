@@ -61,6 +61,7 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 - Um elemento com `backdrop-filter` (ou `filter`, `transform`) passa a ser a referência dos descendentes `position: fixed`. Não o aplicar a um elemento que contenha diálogos ou menus fixos, e não o aplicar a nenhum antepassado de uma superfície de vidro (o desfoque deixaria de ver a página).
 - Um estado ativo (`.active`) tem de redefinir o fundo com `--glass-active-bg`; caso contrário, a regra da superfície apaga-o.
 - Transições só em cor de fundo, cor, contorno, opacidade e `transform` (160–200 ms, `ease-out`); nunca em `filter` ou `backdrop-filter`. Uma animação de entrada não pode deixar `transform` no fim.
+- O item ativo da navegação é uma única cápsula (`.main-menu__indicator`) que desliza por cima dos ícones, com um toque ou ao arrastar, e leva uma cópia deles na cor ativa. Os `.menu-item` não mudam de fundo nem de cor. Exceção à duração das transições: durante o arrasto, a posição é escrita a cada fotograma, sem transição; num toque ou ao largar, a cápsula assenta com uma mola de 450 ms, só em `transform`. Com `prefers-reduced-motion`, não cresce, não estica nem anima.
 - O foco por teclado é uma regra global (`outline` de 2 px em `--ink`). Não usar `outline` para outros efeitos; num contentor que corte o contorno, usar `outline-offset` negativo.
 - `--surface` é opaco, porque também é usado em traços e preenchimentos de SVG no mapa.
 - Não usar fontes da Apple (`SF Mono`, `SFMono-Regular`).
