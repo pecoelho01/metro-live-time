@@ -145,7 +145,7 @@ test.describe("teclado", () => {
     await expect(page.locator(".results").getByRole("button", { name: "Abrir opções do favorito" })).toBeFocused();
   });
 
-  for (const stationPath of [MARQUES_DE_POMBAL_PATH, "/porto/estacoes/trindade"]) {
+  for (const stationPath of [MARQUES_DE_POMBAL_PATH, TRINDADE_PATH]) {
     test(`o Escape fecha o pop-up de guardar (${stationPath})`, async ({ page }) => {
       await openSaveDialogWithKeyboard(page, stationPath);
 
@@ -190,15 +190,28 @@ test.describe("teclado", () => {
     await expect(page.getByRole("button", { name: "Amarela, sentido Odivelas" }).first()).toBeFocused();
   });
 
-  test("as setas mudam de separador na estação", async ({ page }) => {
-    await page.goto(MARQUES_DE_POMBAL_PATH);
-    await page.getByRole("tab", { name: "Tempos" }).focus();
+  // O componente é o mesmo nas duas redes.
+  for (const path of [MARQUES_DE_POMBAL_PATH, TRINDADE_PATH]) {
+    test(`as setas mudam de separador na estação (${path})`, async ({ page }) => {
+      await page.goto(path);
+      await page.getByRole("tab", { name: "Tempos" }).focus();
 
-    await page.keyboard.press("ArrowRight");
+      // Nas pontas, as setas dão a volta.
+      for (const { key, tabName } of [
+        { key: "ArrowRight", tabName: "Localização" },
+        { key: "ArrowLeft", tabName: "Tempos" },
+        { key: "ArrowLeft", tabName: "Acessibilidade" },
+        { key: "ArrowRight", tabName: "Tempos" },
+      ]) {
+        await page.keyboard.press(key);
+        await expect(page.getByRole("tab", { name: tabName })).toBeFocused();
+        await expect(page.getByRole("tab", { selected: true })).toHaveText(tabName);
+        await expect(page.getByRole("tabpanel", { name: tabName })).toBeVisible();
+      }
 
-    // Bug: com role="tab", os leitores de ecrã anunciam que as setas mudam de separador, mas só o Tab funciona.
-    // Issue #145.
-    test.fail();
-    await expect(page.getByRole("tab", { name: "Localização" })).toBeFocused();
-  });
+      // O Tab sai dos separadores em vez de passar por cada um.
+      await page.keyboard.press("Tab");
+      await expect(page.locator('[role="tab"]:focus')).toHaveCount(0);
+    });
+  }
 });

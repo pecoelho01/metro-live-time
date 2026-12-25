@@ -124,7 +124,6 @@ Alguns testes estão marcados com `test.fail` porque a interface ainda tem probl
 - Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, #137): o aviso só existe no painel de favoritos, escondido nessa página.
 - Posição indisponível mostra "Permite a localização" (`network/station-search.interaction.spec.ts`, #138): qualquer erro de localização pede a permissão, mesmo quando já foi dada.
 - Violações encontradas pelo axe (`acessibilidade/axe.logic.spec.ts`): o mapa esconde as estações e os comboios dos leitores de ecrã (#140), as linhas da estação podem não ser lidas (#141) e o link para mudar de rede não responde ao texto visível no controlo por voz (#142).
-- Teclado (`acessibilidade/keyboard.logic.spec.ts`): as setas não mudam de separador (#145).
 
 ## Dados de teste
 
