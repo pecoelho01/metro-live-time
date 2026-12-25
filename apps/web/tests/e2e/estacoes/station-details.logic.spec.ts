@@ -29,6 +29,15 @@ test.describe("detalhes da estação (dados)", () => {
     await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
   });
 
+  for (const path of ["/lisboa/estacoes/MP", "/lisboa/estacoes/mp", "/porto/estacoes/P5726"]) {
+    test(`mostra a página 404 quando o endereço usa o código da estação: ${path}`, async ({ page }) => {
+      const response = await page.goto(path);
+
+      expect(response?.status()).toBe(404);
+      await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+    });
+  }
+
   test("mostra a acessibilidade do Porto sem consultar elevadores", async ({ page }) => {
     const elevatorRequests: string[] = [];
     page.on("request", (request) => {
