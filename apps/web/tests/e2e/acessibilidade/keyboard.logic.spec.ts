@@ -71,8 +71,8 @@ function saveDialog(page: Page) {
   return page.getByRole("dialog", { name: "Guardar estação" });
 }
 
-async function openSaveDialogWithKeyboard(page: Page) {
-  await page.goto(MARQUES_DE_POMBAL_PATH);
+async function openSaveDialogWithKeyboard(page: Page, stationPath = MARQUES_DE_POMBAL_PATH) {
+  await page.goto(stationPath);
   await saveButton(page).focus();
   await page.keyboard.press("Enter");
   await expect(saveDialog(page)).toBeVisible();
@@ -143,15 +143,17 @@ test.describe("teclado", () => {
     expect((await readFavoriteGroups(page)).map(({ name }) => name)).toContain("Casa");
   });
 
-  test("o Escape fecha o pop-up de guardar", async ({ page }) => {
-    await openSaveDialogWithKeyboard(page);
+  for (const stationPath of [MARQUES_DE_POMBAL_PATH, "/porto/estacoes/trindade"]) {
+    test(`o Escape fecha o pop-up de guardar (${stationPath})`, async ({ page }) => {
+      await openSaveDialogWithKeyboard(page, stationPath);
 
-    await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
 
-    // Bug: o pop-up (StationPicker.tsx) só fecha no botão ×. Issue #143.
-    test.fail();
-    await expect(saveDialog(page)).toBeHidden();
-  });
+      await expect(saveDialog(page)).toBeHidden();
+      // O botão só mantém este nome enquanto a estação não estiver guardada.
+      await expect(saveButton(page)).toBeVisible();
+    });
+  }
 
   test("fechar o pop-up de guardar devolve o foco ao botão que o abriu", async ({ page }) => {
     await openSaveDialogWithKeyboard(page);

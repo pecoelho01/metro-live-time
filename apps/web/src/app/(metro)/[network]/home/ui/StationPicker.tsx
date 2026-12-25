@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DeparturesViewState } from "@/app/(metro)/[network]/home/lib/types";
 import { getLineDisruptionDescription } from "@/app/(metro)/[network]/home/lib/line-disruptions";
 import type { LineStatus } from "@/app/(metro)/[network]/lib/status-utils";
@@ -554,6 +554,18 @@ export function SaveStationMenu({
   const selectedDirection = selectedDirectionKey || departureGroups[0]?.directionKey || "";
   const directionId = `${idPrefix}-direction-choice`;
   const groupSelectId = `${idPrefix}-group-choice`;
+
+  // No documento, porque o foco pode estar fora do pop-up (no Safari, clicar num botão não lhe dá foco).
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsOpen(false);
+    }
+
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [isOpen]);
 
   function removeFavorite() {
     onToggle(station);
