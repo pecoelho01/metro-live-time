@@ -1,7 +1,20 @@
 import { mockApiFailure } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 
+const STATION_LINES = [
+  { path: "/lisboa/estacoes/marques-de-pombal", lines: "Azul, Amarela" },
+  { path: "/porto/estacoes/trindade", lines: "A, B, Bx, C, D, E, F" },
+];
+
 test.describe("detalhes da estação (dados)", () => {
+  for (const { path, lines } of STATION_LINES) {
+    test(`as linhas de ${path} têm nome para os leitores de ecrã`, async ({ page }) => {
+      await page.goto(path);
+
+      await expect(page.getByRole("img", { name: lines, exact: true })).toBeVisible();
+    });
+  }
+
   test("mostra o estado de cada elevador da estação", async ({ page }) => {
     await page.goto("/lisboa/estacoes/marques-de-pombal");
     await page.getByRole("tab", { name: "Acessibilidade" }).click();
@@ -28,6 +41,15 @@ test.describe("detalhes da estação (dados)", () => {
     expect(response?.status()).toBe(404);
     await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
   });
+
+  for (const path of ["/lisboa/estacoes/MP", "/lisboa/estacoes/mp", "/porto/estacoes/P5726"]) {
+    test(`mostra a página 404 quando o endereço usa o código da estação: ${path}`, async ({ page }) => {
+      const response = await page.goto(path);
+
+      expect(response?.status()).toBe(404);
+      await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+    });
+  }
 
   test("mostra a acessibilidade do Porto sem consultar elevadores", async ({ page }) => {
     const elevatorRequests: string[] = [];

@@ -6,7 +6,7 @@ export function NetworkSwitchLink({ network }: { network: NetworkConfig }) {
     <Link
       className="network-switch"
       href="/"
-      aria-label={`Mudar de metro (atual: ${network.shortLabel})`}
+      aria-label={`Rede atual: ${network.shortLabel} · Mudar de metro`}
       title="Mudar de metro"
     >
       <svg

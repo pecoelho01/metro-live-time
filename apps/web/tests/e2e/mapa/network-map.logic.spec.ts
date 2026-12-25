@@ -13,6 +13,14 @@ test.describe("mapa da rede (dados)", () => {
     await expect(dashboard).toContainText("Atualizado às 12:00");
   });
 
+  test("expõe as estações e os comboios num grupo com nome", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+
+    const map = page.getByRole("group", { name: "Mapa do metro em tempo real" });
+    await expect(map.getByRole("button", { name: "Estação Alameda" })).toBeVisible();
+    await expect(map.getByRole("button", { name: "Amarela, sentido Odivelas" }).first()).toBeVisible();
+  });
+
   test("segue o comboio indicado no endereço e filtra a sua linha", async ({ page }) => {
     await page.goto("/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C1A&estacao=MP");
 

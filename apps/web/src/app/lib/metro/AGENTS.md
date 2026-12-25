@@ -8,7 +8,7 @@ Ler `.agents/domain/metro-networks.md` antes de alterar esta pasta.
 - `config.ts`: configuração de cada rede e funções de acesso (`getNetworkById`, `getNetworkBySlug`, `getNetworks`).
 - `types.ts`: `NetworkConfig`, `NetworkId`, `NetworkSlug` e `Station`.
 - `lisbon/data.ts` e `porto/data.ts`: dados estáticos de estações, linhas, coordenadas, rotas, terminais e intervalos.
-- `routing.ts`: conversão entre estações e slugs de URL (`stationSlug`, `stationFromSlug`).
+- `routing.ts`: conversão entre estações e slugs de URL (`stationSlug`, `stationFromSlug`). Só os slugs de `stationSlug` são endereços válidos; os códigos de estação devolvem 404.
 
 ## Regras
 

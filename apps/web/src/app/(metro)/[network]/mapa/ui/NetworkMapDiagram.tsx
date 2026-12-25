@@ -78,7 +78,7 @@ export function NetworkMapDiagram({
         <svg
           className={`network-map__svg network-map__svg--labels-${stationLabelLevel(zoom)}`}
           viewBox={`0 0 ${projection.width} ${projection.height}`}
-          role="img"
+          role="group"
           aria-label="Mapa do metro em tempo real"
           style={{ width: `${projection.width * zoom}px`, maxWidth: "none" }}
         >
