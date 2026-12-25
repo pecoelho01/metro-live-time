@@ -184,21 +184,24 @@ test.describe("favoritos (dados)", () => {
     expect(await page.evaluate((key) => localStorage.getItem(key), FAVORITE_GROUPS_KEY)).toBeNull();
   });
 
-  test("avisa na página da estação quando não consegue guardar o favorito", async ({ page }) => {
-    // Bug: o aviso só existe no painel de favoritos, que está escondido na página da estação
-    // (`#homeView.station-selected .picker` em stations.css). Quem guarda uma estação nessa página não sabe que
-    // o favorito se perde ao sair. Issue #137.
-    test.fail();
-    await blockFavoriteWrites(page);
-    await page.goto(MARQUES_DE_POMBAL_PATH);
+  for (const { network, stationPath } of [
+    { network: "Lisboa", stationPath: MARQUES_DE_POMBAL_PATH },
+    { network: "Porto", stationPath: "/porto/estacoes/trindade" },
+  ]) {
+    test(`avisa na página da estação quando não consegue guardar o favorito (${network})`, async ({ page }) => {
+      await blockFavoriteWrites(page);
+      await page.goto(stationPath);
 
-    await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
-    const saveDialog = page.getByRole("dialog", { name: "Guardar estação" });
-    await saveDialog.getByLabel("Nome do novo grupo").fill("Casa");
-    await saveDialog.getByRole("button", { name: "Criar e guardar" }).click();
+      const results = page.locator(".results");
+      await results.getByRole("button", { name: "Guardar estação" }).click();
+      const saveDialog = page.getByRole("dialog", { name: "Guardar estação" });
+      await saveDialog.getByLabel("Nome do novo grupo").fill("Casa");
+      await saveDialog.getByRole("button", { name: "Criar e guardar" }).click();
 
-    await expect(page.getByText(STORAGE_WARNING)).toBeVisible();
-  });
+      await expect(results.getByRole("button", { name: "Abrir opções do favorito" })).toBeVisible();
+      await expect(results.getByRole("status").filter({ hasText: STORAGE_WARNING })).toBeVisible();
+    });
+  }
 
   test("mostra os favoritos do Porto com tempos estimados, sem pedir tempos reais", async ({ page }) => {
     const waitingRequests: string[] = [];
