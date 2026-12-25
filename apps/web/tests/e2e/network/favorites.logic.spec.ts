@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import {
   blockFavoriteWrites,
@@ -16,6 +17,16 @@ const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const ODIVELAS_DIRECTION_KEY = "Amarela toward-start";
 const STORAGE_WARNING = "Não foi possível guardar os favoritos neste browser.";
 const LEGACY_FAVORITES_KEY = "metro-favorite-stations-lisbon";
+
+/** O botão e o título do pop-up mudam consoante a estação já seja favorita ou não. */
+async function saveInHomeGroupTowardsOdivelas(page: Page, { openButton, dialogTitle }: { openButton: string; dialogTitle: string }) {
+  await page.locator(".results").getByRole("button", { name: openButton }).click();
+  const saveDialog = page.getByRole("dialog", { name: dialogTitle });
+  await saveDialog.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
+  await saveDialog.getByLabel("Guardar num grupo").selectOption({ label: "Casa" });
+  await saveDialog.getByRole("button", { name: "Guardar no grupo" }).click();
+  await expect(saveDialog).toBeHidden();
+}
 
 test.describe("favoritos (dados)", () => {
   test("guarda o grupo no localStorage e mantém-no depois de recarregar", async ({ page }) => {
@@ -72,12 +83,7 @@ test.describe("favoritos (dados)", () => {
     ]));
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
-    await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
-    const saveDialog = page.getByRole("dialog", { name: "Guardar estação" });
-    await saveDialog.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
-    await saveDialog.getByLabel("Guardar num grupo").selectOption({ label: "Casa" });
-    await saveDialog.getByRole("button", { name: "Guardar no grupo" }).click();
-    await expect(saveDialog).toBeHidden();
+    await saveInHomeGroupTowardsOdivelas(page, { openButton: "Guardar estação", dialogTitle: "Guardar estação" });
 
     const [defaultGroup, homeGroup] = await readFavoriteGroups(page);
     expect(defaultGroup.stationCodes).toEqual([]);
@@ -91,12 +97,7 @@ test.describe("favoritos (dados)", () => {
     ]));
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
-    await page.locator(".results").getByRole("button", { name: "Abrir opções do favorito" }).click();
-    const saveDialog = page.getByRole("dialog", { name: "Opções do favorito" });
-    await saveDialog.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
-    await saveDialog.getByLabel("Guardar num grupo").selectOption({ label: "Casa" });
-    await saveDialog.getByRole("button", { name: "Guardar no grupo" }).click();
-    await expect(saveDialog).toBeHidden();
+    await saveInHomeGroupTowardsOdivelas(page, { openButton: "Abrir opções do favorito", dialogTitle: "Opções do favorito" });
 
     const [defaultGroup, homeGroup] = await readFavoriteGroups(page);
     expect(defaultGroup.stationCodes).toEqual(["MP"]);
