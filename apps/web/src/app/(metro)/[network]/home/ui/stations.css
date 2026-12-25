@@ -1898,3 +1898,68 @@
     }
   }
 }
+
+/* Tamanho mínimo dos alvos: 24px com rato (WCAG 2.5.8) e 44px em ecrãs táteis (responsive-ui.md).
+   Usa `pointer` e não a largura, porque um tablet é tátil e mais largo do que os breakpoints. */
+@layer refinements {
+  .favorite-group__heading button,
+  .favorite-remove-station {
+    min-height: 24px;
+    min-width: 24px;
+  }
+
+  .accessibility-source {
+    align-items: center;
+    display: inline-flex;
+    justify-self: start;
+    min-height: 24px;
+  }
+
+  @media (pointer: coarse) {
+    .station-suggestions button,
+    .nearest-button,
+    .maps-link,
+    .accessibility-source,
+    .favorite-item,
+    .favorite-group__heading button,
+    .favorite-group-form input,
+    .favorite-save-select,
+    .favorite-save-popup input,
+    .favorite-save-popup button,
+    .selected-actions .refresh-button,
+    .selected-actions .station-favorite-toggle,
+    .selected-actions .station-change-link {
+      min-height: 44px;
+    }
+
+    /* As margens negativas aproveitam o espaçamento à volta, para o aspeto não mudar com a área de toque. */
+    .favorite-group__heading button {
+      margin-block: -8px;
+      min-width: 44px;
+    }
+
+    .favorite-remove-station,
+    .favorite-save-close,
+    .favorite-toggle {
+      height: 44px;
+      width: 44px;
+    }
+
+    /* Compensa em 320px a largura que o botão de remover maior tira aos tempos. */
+    .favorite-station-row {
+      grid-template-columns: minmax(96px, 38%) minmax(0, 1fr) auto;
+    }
+
+    .favorite-remove-station {
+      margin: 0 -12px 0 -6px;
+    }
+
+    .favorite-save-close {
+      margin: -12px -12px -6px 0;
+    }
+
+    .favorite-save-select {
+      background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+    }
+  }
+}
