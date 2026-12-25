@@ -99,7 +99,7 @@ Rever sempre as capturas alteradas no diff do PR antes de aprovar.
 
 ## CI
 
-O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts e alterações só a ficheiros `.md`) e na `main`, dentro da imagem do Playwright, com dois jobs em paralelo, cada um no seu runner:
+O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts) e na `main`, dentro da imagem do Playwright, com dois jobs em paralelo, cada um no seu runner:
 
 | Job | `E2E_SUITE` | Projetos | Workers | Bloqueia o PR |
 | --- | --- | --- | --- | --- |
