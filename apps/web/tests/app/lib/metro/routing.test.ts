@@ -31,4 +31,10 @@ describe("rotas das redes", () => {
     expect(slug).toBe("baixa-chiado");
     expect(stationFromSlug(slug, network)?.code).toBe("BC");
   });
+
+  it.each(getNetworks())("não resolve estações pelo código na rede $slug", (network) => {
+    for (const { code } of network.stations) {
+      expect(stationFromSlug(code, network), code).toBeNull();
+    }
+  });
 });

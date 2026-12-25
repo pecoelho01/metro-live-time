@@ -13,7 +13,5 @@ export function stationSlug(station: Station, network: NetworkConfig): string {
 export function stationFromSlug(slug: string, network: NetworkConfig): Station | null {
   const normalizedSlug = slugify(slug);
 
-  return network.stations.find((station) => {
-    return stationSlug(station, network) === normalizedSlug || slugify(station.code) === normalizedSlug;
-  }) ?? null;
+  return network.stations.find((station) => stationSlug(station, network) === normalizedSlug) ?? null;
 }

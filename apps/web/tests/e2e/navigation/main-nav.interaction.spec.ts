@@ -167,7 +167,7 @@ test.describe("navegação principal", () => {
   test("muda de rede através da ligação do cabeçalho", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa/linhas");
 
-    await page.getByRole("link", { name: "Mudar de metro (atual: Lisboa)" }).filter({ visible: true }).click();
+    await page.getByRole("link", { name: "Rede atual: Lisboa · Mudar de metro" }).filter({ visible: true }).click();
 
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole("heading", { name: "Qual rede?" })).toBeVisible();
