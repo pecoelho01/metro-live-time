@@ -100,7 +100,7 @@ Corrigir o que não bater certo. Na resposta final, indicar os testes alterados,
 ### No PR
 
 - Reportar na tabela de validação a verificação final e os testes acrescentados ou alterados, e só os testes que foram realmente executados. Quando nenhum teste mudar, explicar porquê.
-- Em cada PR e push na `main`, o CI (`.github/workflows/e2e.yml`) corre a interação completa em `desktop` e `mobile` e só os testes `@todos-dispositivos` em `desktop-safari`, `mobile-android` e `ipad`; a lógica, o aspeto e a fluidez não são reduzidos. A matriz completa corre todas as noites (`.github/workflows/e2e-noturno.yml`). Um PR com o job **Playwright (desktop, mobile e iPad)** a falhar não é integrado.
+- Em cada PR e push na `main`, o CI (`.github/workflows/e2e.yml`) corre a interação completa em `desktop` e `mobile` e só os testes `@todos-dispositivos` em `desktop-safari`, `mobile-android` e `ipad`; a lógica, o aspeto e a fluidez não são reduzidos. A matriz completa corre todas as noites (`.github/workflows/e2e-noturno.yml`). Alterações que só tocam em ficheiros `.md` não correm os testes e2e. Um PR com o job **Playwright (desktop, mobile e iPad)** a falhar não é integrado.
 
 ## Revisão
 
