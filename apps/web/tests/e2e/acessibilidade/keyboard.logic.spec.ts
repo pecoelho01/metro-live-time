@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
 import { readFavoriteGroups } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
-import { stationDetails } from "../helpers/map";
+import { openTrainDetailsWithKeyboard, stationDetails, trainDetails } from "../helpers/map";
 
 // Só em `logic` (Chromium): no Safari, o Tab só percorre as ligações com uma opção do sistema ativa.
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
+const TRINDADE_PATH = "/porto/estacoes/trindade";
 const MAXIMUM_TAB_STOPS = 40;
 const PAGES_WITH_VISIBLE_FOCUS = [
   "/",
@@ -141,6 +142,7 @@ test.describe("teclado", () => {
 
     await expect(saveDialog(page)).toBeHidden();
     expect((await readFavoriteGroups(page)).map(({ name }) => name)).toContain("Casa");
+    await expect(page.locator(".results").getByRole("button", { name: "Abrir opções do favorito" })).toBeFocused();
   });
 
   for (const stationPath of [MARQUES_DE_POMBAL_PATH, "/porto/estacoes/trindade"]) {
@@ -155,16 +157,16 @@ test.describe("teclado", () => {
     });
   }
 
-  test("fechar o pop-up de guardar devolve o foco ao botão que o abriu", async ({ page }) => {
-    await openSaveDialogWithKeyboard(page);
+  for (const stationPath of [MARQUES_DE_POMBAL_PATH, TRINDADE_PATH]) {
+    test(`fechar o pop-up de guardar devolve o foco ao botão que o abriu (${stationPath})`, async ({ page }) => {
+      await openSaveDialogWithKeyboard(page, stationPath);
 
-    await saveDialog(page).getByRole("button", { name: "Fechar pop-up" }).press("Enter");
-    await expect(saveDialog(page)).toBeHidden();
+      await saveDialog(page).getByRole("button", { name: "Fechar pop-up" }).press("Enter");
 
-    // Bug: o foco perde-se e quem usa o teclado volta ao topo da página. Issue #144.
-    test.fail();
-    await expect(saveButton(page)).toBeFocused();
-  });
+      await expect(saveDialog(page)).toBeHidden();
+      await expect(saveButton(page)).toBeFocused();
+    });
+  }
 
   test("fechar os detalhes do mapa devolve o foco à estação", async ({ page }) => {
     await page.goto("/lisboa/mapa");
@@ -173,11 +175,19 @@ test.describe("teclado", () => {
     await page.keyboard.press("Enter");
     const details = stationDetails(page, "Marquês de Pombal");
     await details.getByRole("button", { name: "Fechar detalhes" }).press("Enter");
-    await expect(details).toBeHidden();
 
-    // Bug: o foco perde-se, como no pop-up de guardar. Issue #144.
-    test.fail();
+    await expect(details).toBeHidden();
     await expect(station).toBeFocused();
+  });
+
+  test("fechar os detalhes do mapa devolve o foco ao comboio", async ({ page }) => {
+    await page.goto("/lisboa/mapa");
+    await openTrainDetailsWithKeyboard(page);
+
+    await trainDetails(page).getByRole("button", { name: "Fechar detalhes" }).press("Enter");
+
+    await expect(trainDetails(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Amarela, sentido Odivelas" }).first()).toBeFocused();
   });
 
   test("as setas mudam de separador na estação", async ({ page }) => {
