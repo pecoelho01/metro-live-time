@@ -62,7 +62,7 @@ export function StationPicker({
   onSaveStation: (station: Station, groupId: string, direction?: string) => void;
   onRenameGroup: (groupId: string, name: string) => void;
   onRemoveGroup: (groupId: string) => void;
-  onToggleGroupStation: (groupId: string, station: Station, direction?: string) => void;
+  onToggleGroupStation: (groupId: string, station: Station) => void;
 }) {
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter") {
@@ -244,7 +244,7 @@ function FavoritesCard({
   onSaveStation: (station: Station, groupId: string, direction?: string) => void;
   onRenameGroup: (groupId: string, name: string) => void;
   onRemoveGroup: (groupId: string) => void;
-  onToggleGroupStation: (groupId: string, station: Station, direction?: string) => void;
+  onToggleGroupStation: (groupId: string, station: Station) => void;
 }) {
   if (!selectedStation && favoriteStations.length === 0) {
     return null;
@@ -336,14 +336,13 @@ function FavoriteGroupCard({
   onSelect: (station: Station) => void;
   onRename: (id: string, name: string) => void;
   onRemove: (id: string) => void;
-  onToggleStation: (id: string, station: Station, direction?: string) => void;
+  onToggleStation: (id: string, station: Station) => void;
   showActions: boolean;
 }) {
   const stations = group.stationCodes.flatMap((code) => {
     const station = network.stations.find((candidate) => candidate.code === code);
     return station ? [station] : [];
   });
-  const canAddSelectedStation = selectedStation && !group.stationCodes.includes(selectedStation.code);
 
   function handleRename() {
     const name = window.prompt("Nome do grupo", group.name);
@@ -375,14 +374,6 @@ function FavoriteGroupCard({
           />
         ))}
       </div>
-      {canAddSelectedStation ? (
-        <AddStationToGroup
-          group={group}
-          station={selectedStation}
-          departureGroups={departureStates[selectedStation.code]?.groups || []}
-          onAdd={(direction) => onToggleStation(group.id, selectedStation, direction)}
-        />
-      ) : null}
     </div>
   );
 }
@@ -477,32 +468,6 @@ function FavoriteDirectionTime({ direction, lineClass }: {
       <span className="favorite-direction-time__destination">{direction.destination}</span>
       <strong className={direction.waitColor}>{direction.wait}</strong>
     </span>
-  );
-}
-
-function AddStationToGroup({ group, station, departureGroups, onAdd }: {
-  group: FavoriteGroup;
-  station: Station;
-  departureGroups: DepartureGroup[];
-  onAdd: (direction: string) => void;
-}) {
-  const [direction, setDirection] = useState(group.stationDirections?.[station.code] || "");
-  const selectedDirection = direction || departureGroups[0]?.directionKey || "";
-  const selectId = `${group.id}-add-direction`;
-
-  return (
-    <div className="favorite-group-add">
-      <label className="favorite-save-label" htmlFor={selectId}>Sentido</label>
-      <DirectionSelect
-        id={selectId}
-        value={selectedDirection}
-        departureGroups={departureGroups}
-        onChange={setDirection}
-      />
-      <button type="button" onClick={() => onAdd(selectedDirection)}>
-        + Adicionar estação atual
-      </button>
-    </div>
   );
 }
 
