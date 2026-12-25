@@ -106,7 +106,9 @@ O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts) e na `ma
 | Playwright (desktop, mobile e iPad) | `functional` | interação (matriz reduzida), lógica e aspeto | 4 | Sim |
 | Fluidez (não bloqueante) | `perf` | `perf-desktop`, `perf-mobile` | 1 | Não, enquanto os limites são calibrados |
 
-A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Quando o job principal falha, o relatório HTML e os traces ficam no artefacto `playwright-report`. Nos PRs, o trace só é gravado na segunda tentativa, porque gravar todos os testes atrasa a suite; a primeira tentativa guarda a captura do ecrã. A versão da imagem é lida de `@playwright/test` em `apps/web/package.json`, que tem de ser uma versão exata.
+A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Quando o job principal falha, o relatório HTML e os traces ficam no artefacto `playwright-report`. A versão da imagem é lida de `@playwright/test` em `apps/web/package.json`, que tem de ser uma versão exata.
+
+Nos PRs, o trace só é gravado na segunda tentativa de um teste que falhou, porque gravar todos os testes atrasa a suite. Da primeira tentativa fica a captura do ecrã. O run noturno, sem retries, e a fluidez continuam a guardar o trace de cada falha.
 
 ### Run noturno
 
