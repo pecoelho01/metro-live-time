@@ -120,7 +120,6 @@ Alguns testes estão marcados com `test.fail` porque a interface ainda tem probl
 
 - Sem rede, uma página nunca visitada mostra "Qual rede?" ou a página de erro (`casos-raros/resilience.logic.spec.ts`, #148): nada diz que falta a ligação.
 - Alvos de toque abaixo do mínimo (`network/home.visual.spec.ts`, #106): não cumprem `.agents/policies/responsive-ui.md` nem o critério 2.5.8 da WCAG 2.2 (44 px em ecrãs táteis, 24 px em desktop).
-- "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, #136): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
 - Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, #137): o aviso só existe no painel de favoritos, escondido nessa página.
 - Posição indisponível mostra "Permite a localização" (`network/station-search.interaction.spec.ts`, #138): qualquer erro de localização pede a permissão, mesmo quando já foi dada.
 - Violações encontradas pelo axe (`acessibilidade/axe.logic.spec.ts`): o mapa esconde as estações e os comboios dos leitores de ecrã (#140), as linhas da estação podem não ser lidas (#141) e o link para mudar de rede não responde ao texto visível no controlo por voz (#142).

@@ -84,26 +84,23 @@ test.describe("favoritos (dados)", () => {
     expect(homeGroup).toMatchObject({ name: "Casa", stationCodes: ["MP"], stationDirections: { MP: ODIVELAS_DIRECTION_KEY } });
   });
 
-  test("acrescenta a estação atual a um grupo com o sentido escolhido", async ({ page }) => {
-    // Bug: o "+ Adicionar estação atual" de cada grupo nunca fica visível. Só existe com uma estação escolhida,
-    // mas na página da estação o painel de favoritos está escondido (`#homeView.station-selected .picker` em
-    // stations.css) e no início não há estação escolhida. Mesmo visível, só mostraria os sentidos das estações
-    // que já são favoritas ("Sentido indisponível" numa estação nova). Issue #136.
-    test.fail();
+  test("guarda noutro grupo, com o sentido escolhido, uma estação que já é favorita", async ({ page }) => {
     await seedLocalStorage(page, lisbonFavoriteGroups([
       defaultFavoriteGroup(["MP"]),
       homeFavoriteGroup([]),
     ]));
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
-    const homeGroup = page.locator(".favorite-group").filter({ hasText: "Casa" });
-    await expect(homeGroup.getByRole("button", { name: "+ Adicionar estação atual" })).toBeVisible();
-    await homeGroup.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
-    await homeGroup.getByRole("button", { name: "+ Adicionar estação atual" }).click();
+    await page.locator(".results").getByRole("button", { name: "Abrir opções do favorito" }).click();
+    const saveDialog = page.getByRole("dialog", { name: "Opções do favorito" });
+    await saveDialog.getByLabel("Sentido").selectOption({ label: "Amarela · Odivelas" });
+    await saveDialog.getByLabel("Guardar num grupo").selectOption({ label: "Casa" });
+    await saveDialog.getByRole("button", { name: "Guardar no grupo" }).click();
+    await expect(saveDialog).toBeHidden();
 
-    await expect(homeGroup.getByRole("button", { name: "Marquês de Pombal", exact: true })).toBeVisible();
-    const [, storedHomeGroup] = await readFavoriteGroups(page);
-    expect(storedHomeGroup).toMatchObject({ stationCodes: ["MP"], stationDirections: { MP: ODIVELAS_DIRECTION_KEY } });
+    const [defaultGroup, homeGroup] = await readFavoriteGroups(page);
+    expect(defaultGroup.stationCodes).toEqual(["MP"]);
+    expect(homeGroup).toMatchObject({ stationCodes: ["MP"], stationDirections: { MP: ODIVELAS_DIRECTION_KEY } });
   });
 
   test("Remover dos favoritos tira a estação de todos os grupos", async ({ page }) => {
