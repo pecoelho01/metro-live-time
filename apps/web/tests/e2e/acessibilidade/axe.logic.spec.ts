@@ -24,13 +24,6 @@ interface KnownViolation {
 /** Falhas conhecidas, ignoradas só nestes elementos. Cada uma tem um `test.fail` que avisa quando for corrigida. */
 const KNOWN_VIOLATIONS: KnownViolation[] = [
   {
-    // O aria-label está num <p>, que não o aceita, por isso as linhas podem não ser lidas. Issue #141.
-    problem: "as linhas da estação podem não ser lidas",
-    rule: "aria-prohibited-attr",
-    target: ".selected-lines",
-    path: MARQUES_DE_POMBAL_PATH,
-  },
-  {
     // O nome acessível não contém o texto visível, o que impede o controlo por voz. Issue #142.
     problem: "o link para mudar de rede não responde ao texto visível no controlo por voz",
     rule: "label-content-name-mismatch",
