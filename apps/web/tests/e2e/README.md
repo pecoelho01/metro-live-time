@@ -118,7 +118,6 @@ Também se corre à mão em GitHub → Actions → **Testes e2e (noturno)** → 
 
 Alguns testes estão marcados com `test.fail` porque a interface ainda tem problemas conhecidos. Quando forem corrigidos, o teste passa e o Playwright falha para lembrar de remover o `test.fail`:
 
-- Sem rede, uma página nunca visitada mostra "Qual rede?" ou a página de erro (`casos-raros/resilience.logic.spec.ts`, #148): nada diz que falta a ligação.
 - Alvos de toque abaixo do mínimo (`network/home.visual.spec.ts`, #106): não cumprem `.agents/policies/responsive-ui.md` nem o critério 2.5.8 da WCAG 2.2 (44 px em ecrãs táteis, 24 px em desktop).
 - "+ Adicionar estação atual" nunca fica visível (`network/favorites.logic.spec.ts`, #136): na página da estação o painel de favoritos está escondido e no início não há estação escolhida.
 - Aviso de favoritos por guardar invisível na página da estação (`network/favorites.logic.spec.ts`, #137): o aviso só existe no painel de favoritos, escondido nessa página.

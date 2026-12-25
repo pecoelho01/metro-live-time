@@ -22,7 +22,7 @@ interface FetchEventStub {
 }
 
 type FetchHandler = (event: FetchEventStub) => void;
-type ActivateHandler = (event: { waitUntil: (work: Promise<unknown>) => void }) => void;
+type LifecycleHandler = (event: { waitUntil: (work: Promise<unknown>) => void }) => void;
 type PushHandler = (event: {
   data?: { json: () => unknown };
   waitUntil: (work: Promise<unknown>) => void;
@@ -139,13 +139,32 @@ describe("service worker", () => {
     expect(cacheDelete).toHaveBeenCalledExactlyOnceWith("metro-live-time-next-v1");
   });
 
+  it("guarda a página sem ligação ao instalar", async () => {
+    const { installHandler, cacheAdd } = loadServiceWorker({});
+    const lifetimePromises: Array<Promise<unknown>> = [];
+
+    installHandler({ waitUntil: (work) => lifetimePromises.push(work) });
+    await lifetimePromises[0];
+
+    expect(cacheAdd).toHaveBeenCalledWith("/offline.html");
+  });
+
+  it("não serve a página sem ligação da cache antes de ir à rede", () => {
+    const { fetchHandler } = loadServiceWorker({});
+    const respondWith = vi.fn();
+
+    fetchHandler({ request: createRequest({ path: "/offline.html" }), respondWith, waitUntil: vi.fn() });
+
+    expect(respondWith).not.toHaveBeenCalled();
+  });
+
   it("usa a navegação pedida em cache quando a rede falha", async () => {
     const request = createNavigationRequest("/lisboa/estacoes/alameda");
     const cachedResponse: ServiceWorkerResponse = { ok: true, clone: vi.fn() };
     const cacheMatch = vi.fn<CacheMatch>(async (cacheRequest) => {
       return cacheRequest === request ? cachedResponse : undefined;
     });
-    const { fetchHandler } = loadServiceWorker({
+    const { fetchHandler, cachePut } = loadServiceWorker({
       cacheMatch,
       networkError: new Error("Rede indisponível"),
     });
@@ -161,16 +180,19 @@ describe("service worker", () => {
     await expect(responsePromises[0]).resolves.toBe(cachedResponse);
     await expect(lifetimePromises[0]).resolves.toBe(false);
     expect(cacheMatch).toHaveBeenCalledExactlyOnceWith(request);
+    expect(cachePut).not.toHaveBeenCalled();
   });
 
-  it("usa a raiz em cache quando a navegação pedida não existe", async () => {
+  it.each([
+    { name: "a página sem ligação", cachedPaths: ["/", "/offline.html"], servedPath: "/offline.html" },
+    { name: "a raiz quando falta a página sem ligação", cachedPaths: ["/"], servedPath: "/" },
+  ])("numa navegação fora da cache e sem rede, serve $name", async ({ cachedPaths, servedPath }) => {
     const request = createNavigationRequest("/lisboa/estacoes/alameda");
-    const appShellResponse: ServiceWorkerResponse = { ok: true, clone: vi.fn() };
-    const cacheMatch = vi.fn<CacheMatch>(async (cacheRequest) => {
-      return cacheRequest === "/" ? appShellResponse : undefined;
-    });
-    const { fetchHandler } = loadServiceWorker({
-      cacheMatch,
+    const cachedResponses = new Map<RequestStub | string, ServiceWorkerResponse>(
+      cachedPaths.map((path) => [path, { ok: true, clone: vi.fn() }]),
+    );
+    const { fetchHandler, cachePut } = loadServiceWorker({
+      cacheMatch: async (cacheRequest) => cachedResponses.get(cacheRequest),
       networkError: new Error("Rede indisponível"),
     });
     const responsePromises: Array<Promise<ServiceWorkerResponse>> = [];
@@ -182,10 +204,9 @@ describe("service worker", () => {
       waitUntil: (work) => lifetimePromises.push(work),
     });
 
-    await expect(responsePromises[0]).resolves.toBe(appShellResponse);
+    await expect(responsePromises[0]).resolves.toBe(cachedResponses.get(servedPath));
     await expect(lifetimePromises[0]).resolves.toBe(false);
-    expect(cacheMatch).toHaveBeenNthCalledWith(1, request);
-    expect(cacheMatch).toHaveBeenNthCalledWith(2, "/");
+    expect(cachePut).not.toHaveBeenCalled();
   });
 
   it("entrega a resposta de rede quando a escrita na cache falha", async () => {
@@ -334,14 +355,16 @@ function loadServiceWorker({
     navigate?: (url: string) => Promise<unknown>;
   }>;
 }) {
+  let installHandler: LifecycleHandler | undefined;
   let fetchHandler: FetchHandler | undefined;
-  let activateHandler: ActivateHandler | undefined;
+  let activateHandler: LifecycleHandler | undefined;
   let pushHandler: PushHandler | undefined;
   let notificationClickHandler: NotificationClickHandler | undefined;
   const cachePut = vi.fn(() => cacheWrite ?? Promise.resolve());
   const showNotification = vi.fn().mockResolvedValue(undefined);
   const openWindow = vi.fn().mockResolvedValue(undefined);
-  const cache = { add: vi.fn(), put: cachePut };
+  const cacheAdd = vi.fn(async () => undefined);
+  const cache = { add: cacheAdd, put: cachePut };
   const cacheDelete = vi.fn(async () => true);
   const fetch = vi.fn(async () => {
       if (networkError) {
@@ -367,7 +390,9 @@ function loadServiceWorker({
         if (eventName === "fetch") {
           fetchHandler = handler as FetchHandler;
         } else if (eventName === "activate") {
-          activateHandler = handler as ActivateHandler;
+          activateHandler = handler as LifecycleHandler;
+        } else if (eventName === "install") {
+          installHandler = handler as LifecycleHandler;
         } else if (eventName === "push") {
           pushHandler = handler as PushHandler;
         } else if (eventName === "notificationclick") {
@@ -383,14 +408,16 @@ function loadServiceWorker({
 
   vm.runInContext(serviceWorkerSource, context);
 
-  if (!fetchHandler || !activateHandler) {
-    throw new Error("O service worker não registou os handlers de fetch e activate.");
+  if (!installHandler || !fetchHandler || !activateHandler) {
+    throw new Error("O service worker não registou os handlers de install, fetch e activate.");
   }
   if (!pushHandler || !notificationClickHandler) {
     throw new Error("O service worker não registou os handlers de notificações.");
   }
 
   return {
+    installHandler,
+    cacheAdd,
     activateHandler,
     cacheDelete,
     fetch,
