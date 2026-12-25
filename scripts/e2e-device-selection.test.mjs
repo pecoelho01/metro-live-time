@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const WEB_DIR = fileURLToPath(new URL("../apps/web/", import.meta.url));
 const PLAYWRIGHT_BIN = fileURLToPath(new URL("../apps/web/node_modules/.bin/playwright", import.meta.url));
+const E2E_WORKFLOW = fileURLToPath(new URL("../.github/workflows/e2e.yml", import.meta.url));
+// Argumentos de cada parte da matriz do job `e2e`, como em { part: "iPad", id: ipad, args: "--project=ipad" }.
+const WORKFLOW_PART_ARGS_PATTERN = /\{ part: .*, args: "([^"]+)" \}/g;
 const LIST_MAX_BUFFER = 64 * 1024 * 1024;
 
 const FULL_INTERACTION_PROJECTS = ["desktop", "mobile"];
@@ -16,13 +20,13 @@ const ALL_DEVICES_TAG = "todos-dispositivos";
 const KNOWN_TAGS = ["captura", ALL_DEVICES_TAG];
 
 /** Lista os testes que o playwright.config.ts seleciona com este E2E_SUITE (sem valor: variável removida). */
-function listTests(suite) {
+function listTests(suite, extraArgs = []) {
   const env = { ...process.env };
   delete env.E2E_SUITE;
   if (suite) env.E2E_SUITE = suite;
 
   const options = { cwd: WEB_DIR, env, encoding: "utf8", maxBuffer: LIST_MAX_BUFFER, stdio: "pipe" };
-  const report = execFileSync(PLAYWRIGHT_BIN, ["test", "--list", "--reporter=json"], options);
+  const report = execFileSync(PLAYWRIGHT_BIN, ["test", "--list", "--reporter=json", ...extraArgs], options);
   return JSON.parse(report).suites.flatMap(testsInSuite);
 }
 
@@ -82,6 +86,15 @@ test("no PR, a lógica e os testes visuais não são reduzidos", () => {
   for (const project of VISUAL_PROJECTS) {
     assert.notEqual(testIds(functionalTests, project, isVisual).length, 0, project);
   }
+});
+
+test("as partes do workflow correm todos os testes do PR, uma só vez", () => {
+  const workflow = readFileSync(E2E_WORKFLOW, "utf8");
+  const partArgs = [...workflow.matchAll(WORKFLOW_PART_ARGS_PATTERN)].map(([, args]) => args.split(" "));
+  assert.notEqual(partArgs.length, 0);
+
+  const idsInAllParts = partArgs.flatMap((args) => listTests("functional", args)).map(projectTestId).sort();
+  assert.deepEqual(idsInAllParts, functionalTests.map(projectTestId).sort());
 });
 
 test("a fluidez corre os mesmos testes em desktop e mobile", () => {
