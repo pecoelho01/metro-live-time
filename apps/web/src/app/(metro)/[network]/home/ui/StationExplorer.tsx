@@ -15,7 +15,6 @@ import { StationPicker } from "@/app/(metro)/[network]/home/ui/StationPicker";
 import { StationResults } from "@/app/(metro)/[network]/home/ui/StationResults";
 import { useFavoriteGroups } from "@/app/(metro)/[network]/home/hooks/useFavoriteGroups";
 import { useFavoriteDepartures } from "@/app/(metro)/[network]/home/hooks/useFavoriteDepartures";
-import { useIsMobileLayout } from "@/app/(metro)/[network]/home/hooks/useIsMobileLayout";
 import { stationSlug } from "@/app/lib/metro/routing";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 import "@/app/(metro)/[network]/home/ui/departures.css";
@@ -50,14 +49,9 @@ export function StationExplorer({ network, initialStation = null }: {
   const departures = useDepartures(selectedStation, network);
   const { lines: lineStatuses } = useNetworkStatus();
   const favorites = useFavoriteGroups(network);
-  const isMobileLayout = useIsMobileLayout();
-  // Em mobile, a página da estação esconde os favoritos: não vale a pena pedir os seus tempos.
-  // O CSS também os esconde em desktop, mas aí os pedidos mantêm-se de propósito.
-  const shouldSkipFavorites = selectedStation !== null && isMobileLayout;
-  const favoriteDepartures = useFavoriteDepartures(
-    shouldSkipFavorites ? NO_STATIONS : favorites.favoriteStations,
-    network,
-  );
+  // A página da estação esconde os favoritos (CSS), por isso não se pedem os seus tempos.
+  const visibleFavoriteStations = selectedStation ? NO_STATIONS : favorites.favoriteStations;
+  const favoriteDepartures = useFavoriteDepartures(visibleFavoriteStations, network);
   const lineDisruptions = getLineDisruptions(network, lineStatuses);
 
   useEffect(() => {
