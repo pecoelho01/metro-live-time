@@ -48,11 +48,24 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   e2e:
-    name: Playwright (desktop, mobile e iPad)
+    name: Playwright (${{ matrix.part }})
     needs: playwright-version
     if: github.event.pull_request.draft != true && inputs.update-snapshots != true
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      # Uma parte com erros não cancela as outras, para o PR mostrar todas as falhas de uma vez.
+      fail-fast: false
+      matrix:
+        # Cada parte corre num runner. A divisão segue o tempo de cada projeto, para todas acabarem ao mesmo tempo.
+        # O `pnpm test:e2e-scripts` confirma que, juntas, correm todos os testes, sem repetir nenhum.
+        include:
+          - { part: "lógica", id: logica, args: "--project=logic" }
+          - { part: "desktop e Android", id: desktop-android, args: "--project=desktop --project=mobile-android" }
+          - { part: "mobile 1/2", id: mobile-1, args: "--project=mobile --shard=1/2" }
+          - { part: "mobile 2/2", id: mobile-2, args: "--project=mobile --shard=2/2" }
+          - { part: "Safari e mobile pequeno", id: safari-mobile-small, args: "--project=desktop-safari --project=mobile-small" }
+          - { part: "iPad", id: ipad, args: "--project=ipad" }
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --ipc=host
@@ -80,6 +93,7 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Confirmar que todas as rotas têm testes e2e
+        if: matrix.id == 'logica'
         run: pnpm check:e2e-routes
 
       - name: Mostrar os CPUs do runner
@@ -89,13 +103,13 @@ jobs:
         run: pnpm build
 
       - name: Executar testes e2e
-        run: pnpm test:e2e
+        run: pnpm test:e2e ${{ matrix.args }}
 
       - name: Guardar o relatório
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.id }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/

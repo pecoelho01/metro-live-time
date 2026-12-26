@@ -99,14 +99,14 @@ Rever sempre as capturas alteradas no diff do PR antes de aprovar.
 
 ## CI
 
-O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts) e na `main`, dentro da imagem do Playwright, com dois jobs em paralelo, cada um no seu runner:
+O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts) e na `main`, dentro da imagem do Playwright, com os jobs em paralelo, cada um no seu runner:
 
 | Job | `E2E_SUITE` | Projetos | Workers | Bloqueia o PR |
 | --- | --- | --- | --- | --- |
-| Playwright (desktop, mobile e iPad) | `functional` | interação (matriz reduzida), lógica e aspeto | 4 | Sim |
+| Playwright (lógica, desktop e Android, mobile 1/2, mobile 2/2, Safari e mobile pequeno, iPad) | `functional` | interação (matriz reduzida), lógica e aspeto | 4 em cada parte | Sim |
 | Fluidez (não bloqueante) | `perf` | `perf-desktop`, `perf-mobile` | 1 | Não, enquanto os limites são calibrados |
 
-A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Quando o job principal falha, o relatório HTML e os traces ficam no artefacto `playwright-report`. A versão da imagem é lida de `@playwright/test` em `apps/web/package.json`, que tem de ser uma versão exata.
+A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Os testes que bloqueiam o PR estão divididos em partes, na matriz do job `e2e`. Um projeto novo em `playwright.config.ts` tem de ser acrescentado a uma parte; o `pnpm test:e2e-scripts` falha se algum teste ficar de fora. Quando uma parte falha, o relatório HTML e os traces ficam no artefacto `playwright-report-<parte>`. A versão da imagem é lida de `@playwright/test` em `apps/web/package.json`, que tem de ser uma versão exata.
 
 ### Run noturno
 
