@@ -6,6 +6,7 @@ const MARQUES_DE_POMBAL_COORDINATES = { latitude: 38.7246, longitude: -9.15 };
 // Códigos de GeolocationPositionError.
 const PERMISSION_DENIED = 1;
 const POSITION_UNAVAILABLE = 2;
+const TIMEOUT = 3;
 
 test.describe("pesquisa de estação", () => {
   test("abre a estação escolhida nas sugestões", { tag: "@todos-dispositivos" }, async ({ page }) => {
@@ -86,16 +87,22 @@ test.describe("pesquisa de estação", () => {
     });
 
     test("avisa quando a posição não está disponível", async ({ page }) => {
-      // Bug: qualquer erro de localização mostra "Permite a localização", mesmo com a permissão dada e sem sinal
-      // de GPS (POSITION_UNAVAILABLE) ou com o tempo esgotado (TIMEOUT), o que leva a pessoa a procurar uma
-      // permissão que já deu (StationExplorer.tsx). Issue #138.
-      test.fail();
       await failGeolocation(page, POSITION_UNAVAILABLE);
       await page.goto("/lisboa");
 
       await page.getByRole("button", { name: "Usar estação mais próxima" }).click();
 
       await expect(page.getByRole("button", { name: "Localização indisponível" })).toBeVisible();
+    });
+
+    // No Porto, para cobrir também a outra rede: o componente é partilhado.
+    test("sugere tentar de novo quando o tempo se esgota", async ({ page }) => {
+      await failGeolocation(page, TIMEOUT);
+      await page.goto("/porto");
+
+      await page.getByRole("button", { name: "Usar estação mais próxima" }).click();
+
+      await expect(page.getByRole("button", { name: "A localização demorou. Tenta de novo" })).toBeVisible();
     });
   });
 });
