@@ -74,6 +74,7 @@ test.describe("mapa da rede", () => {
 
     await page.getByRole("button", { name: "Fechar detalhes" }).click();
     await expect(trainDetails(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Amarela, sentido Odivelas" }).last()).toBeFocused();
   });
 
   test("abre os detalhes de um comboio com o teclado", async ({ page }) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DeparturesViewState } from "@/app/(metro)/[network]/home/lib/types";
 import { getLineDisruptionDescription } from "@/app/(metro)/[network]/home/lib/line-disruptions";
 import type { LineStatus } from "@/app/(metro)/[network]/lib/status-utils";
@@ -519,6 +519,27 @@ export function SaveStationMenu({
   const selectedDirection = selectedDirectionKey || departureGroups[0]?.directionKey || "";
   const directionId = `${idPrefix}-direction-choice`;
   const groupSelectId = `${idPrefix}-group-choice`;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  // Ao fechar, seja como for, o elemento com foco sai da página; o foco volta ao botão que abriu o pop-up.
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const trigger = triggerRef.current;
+    return () => trigger?.focus();
+  }, [isOpen]);
+
+  // No documento, porque o foco pode estar fora do pop-up (no Safari, clicar num botão não lhe dá foco).
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsOpen(false);
+    }
+
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [isOpen]);
 
   function removeFavorite() {
     onToggle(station);
@@ -542,6 +563,7 @@ export function SaveStationMenu({
   return (
     <div className="favorite-save-menu">
       <button
+        ref={triggerRef}
         className={isFavorite ? "favorite-toggle active" : "station-favorite-toggle"}
         type="button"
         aria-label={isFavorite ? "Abrir opções do favorito" : "Guardar estação"}

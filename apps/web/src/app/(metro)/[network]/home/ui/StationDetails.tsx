@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { stationMapQuery } from "@/app/(metro)/[network]/home/lib/station-location";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
@@ -50,6 +50,18 @@ export function StationDetails({ station, network, times }: {
     setActivePanel("times");
   }, [station.code]);
 
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    // Com modificadores, as setas são atalhos do browser (por exemplo, Alt + ← volta à página anterior).
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+    const nextPanel = panelForArrowKey(event.key, activePanel);
+    if (!nextPanel) return;
+
+    event.preventDefault();
+    setActivePanel(nextPanel);
+    document.getElementById(`station-tab-${nextPanel}`)?.focus();
+  }
+
   return (
     <div className="station-details">
       <div
@@ -68,8 +80,10 @@ export function StationDetails({ station, network, times }: {
               role="tab"
               aria-selected={active}
               aria-controls={`station-panel-${panel.name}`}
+              tabIndex={active ? 0 : -1}
               key={panel.name}
               onClick={() => setActivePanel(panel.name)}
+              onKeyDown={handleTabKeyDown}
             >
               {panel.label}
             </button>
@@ -103,6 +117,15 @@ export function StationDetails({ station, network, times }: {
       </div>
     </div>
   );
+}
+
+/** Devolve o separador anterior ou seguinte, dando a volta nas pontas, ou `null` se a tecla não for uma seta horizontal. */
+function panelForArrowKey(key: string, activePanel: DetailPanel): DetailPanel | null {
+  if (key !== "ArrowLeft" && key !== "ArrowRight") return null;
+
+  const activeIndex = detailPanels.findIndex((panel) => panel.name === activePanel);
+  const step = key === "ArrowRight" ? 1 : -1;
+  return detailPanels[(activeIndex + step + detailPanels.length) % detailPanels.length].name;
 }
 
 function StationQuickFacts({ station, network, onSelectPanel }: {
