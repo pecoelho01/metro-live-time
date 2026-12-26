@@ -344,7 +344,7 @@ async function hashWebPushState(
     preferences.installationId,
     preferences.enabled,
     preferences.network,
-    [...preferences.lines].sort(),
+    [...preferences.lines].sort((firstLine, secondLine) => firstLine.localeCompare(secondLine)),
     serializePushSubscription(subscription),
   ]);
   try {
