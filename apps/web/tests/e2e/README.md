@@ -108,6 +108,8 @@ O workflow `.github/workflows/e2e.yml` corre em cada PR (exceto drafts) e na `ma
 
 A fluidez corre sozinha para as medições não competirem por CPU com outros testes. As medições de cada run aparecem no resumo do job e no artefacto `playwright-report-fluidez`. Os testes que bloqueiam o PR estão divididos em partes, na matriz do job `e2e`. Um projeto novo em `playwright.config.ts` tem de ser acrescentado a uma parte; o `pnpm test:e2e-scripts` falha se algum teste ficar de fora. Quando uma parte falha, o relatório HTML e os traces ficam no artefacto `playwright-report-<parte>`. A versão da imagem é lida de `@playwright/test` em `apps/web/package.json`, que tem de ser uma versão exata.
 
+Nos PRs, o trace só é gravado na segunda tentativa de um teste que falhou, porque gravar todos os testes atrasa a suite. Da primeira tentativa fica a captura do ecrã. O run noturno, sem retries, e a fluidez continuam a guardar o trace de cada falha.
+
 ### Run noturno
 
 O workflow `.github/workflows/e2e-noturno.yml` (**Testes e2e (noturno)**) corre todas as noites às 03:23 UTC, com `E2E_SUITE=functional-all-devices`: a matriz completa, sem fluidez. Cada teste corre 3 vezes e sem retries, para detetar instabilidade. Quando falha, o relatório e os traces ficam no artefacto `playwright-report-noturno` durante 14 dias.

@@ -104,6 +104,14 @@ function workerCount() {
   return process.env.CI ? CI_FUNCTIONAL_WORKERS : undefined;
 }
 
+/**
+ * Gravar o trace de todos os testes atrasa cada um deles. Nos PRs há uma segunda tentativa, por isso só essa é gravada.
+ * O run noturno não tem retries e a fluidez mede com os limites atuais: ambos continuam a gravar todas as tentativas.
+ */
+function traceMode() {
+  return process.env.CI && E2E_SUITE === "functional" ? "on-first-retry" : "retain-on-failure";
+}
+
 export default defineConfig({
   testDir: "./tests/e2e",
   outputDir: "./test-results/e2e",
@@ -125,7 +133,7 @@ export default defineConfig({
     timezoneId: "Europe/Lisbon",
     // O service worker interceta pedidos e impediria os mocks de page.route.
     serviceWorkers: "block",
-    trace: "retain-on-failure",
+    trace: traceMode(),
     screenshot: "only-on-failure",
   },
   projects: ALL_PROJECTS.filter(isInSelectedSuite),
