@@ -41,10 +41,11 @@ export function useDestinationSuggestions(
   const [status, setStatus] = useState<DestinationSearchStatus>("idle");
   const activeSearch = useRef<DestinationSearchRequest | null>(null);
 
-  const localSuggestions = useMemo(() => findLocalSuggestions(input, network), [input, network]);
+  // Os espaços nas pontas não mudam a pesquisa, por isso não devem repetir o pedido pago à Google Places.
+  const query = input.trim();
+  const localSuggestions = useMemo(() => findLocalSuggestions(query, network), [query, network]);
 
   useEffect(() => {
-    const query = input.trim();
     const isCurrentSelection = selection?.label === query;
     // Repõe imediatamente as sugestões locais antes de iniciar a pesquisa remota.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -95,7 +96,7 @@ export function useDestinationSuggestions(
         activeSearch.current = null;
       }
     };
-  }, [input, localSuggestions, network, selection?.label, sessionToken]);
+  }, [query, localSuggestions, network, selection?.label, sessionToken]);
 
   function clearSuggestions() {
     cancelDestinationSearch(activeSearch.current);
