@@ -23,6 +23,17 @@ import "@/app/(metro)/[network]/home/ui/stations.css";
 
 const DEFAULT_LOCATION_MESSAGE = "Usar estação mais próxima";
 
+function geolocationErrorMessage(error: GeolocationPositionError) {
+  switch (error.code) {
+    case error.PERMISSION_DENIED:
+      return "Permite a localização";
+    case error.TIMEOUT:
+      return "A localização demorou. Tenta de novo";
+    default:
+      return "Localização indisponível";
+  }
+}
+
 export function StationExplorer({ network, initialStation = null }: {
   network: NetworkConfig;
   initialStation?: Station | null;
@@ -110,7 +121,7 @@ export function StationExplorer({ network, initialStation = null }: {
             setLocationMessage("Localização indisponível");
           });
       },
-      () => setLocationMessage("Permite a localização"),
+      (error) => setLocationMessage(geolocationErrorMessage(error)),
       {
         enableHighAccuracy: true,
         timeout: 10_000,
