@@ -112,7 +112,7 @@ Nos PRs, o trace só é gravado na segunda tentativa de um teste que falhou, por
 
 ### Run noturno
 
-O workflow `.github/workflows/e2e-noturno.yml` (**Testes e2e (noturno)**) corre todas as noites às 03:23 UTC, com `E2E_SUITE=functional-all-devices`: a matriz completa, sem fluidez. Cada teste corre 3 vezes e sem retries, para detetar instabilidade. Quando falha, o relatório e os traces ficam no artefacto `playwright-report-noturno` durante 14 dias.
+O workflow `.github/workflows/e2e-noturno.yml` (**Testes e2e (noturno)**) corre todas as noites às 03:23 UTC, com `E2E_SUITE=functional-all-devices`: a matriz completa, sem fluidez. Cada teste corre 3 vezes e sem retries, para detetar instabilidade. Os testes são divididos por quatro runners (`--shard`). Quando uma parte falha, o relatório e os traces ficam no artefacto `playwright-report-noturno-<parte>` durante 14 dias.
 
 Também se corre à mão em GitHub → Actions → **Testes e2e (noturno)** → **Run workflow**. O schedule e o botão só existem com o ficheiro na `main`, e o schedule corre sempre sobre a `main`. Em repositórios públicos, o GitHub desativa os schedules ao fim de 60 dias sem atividade.
 
