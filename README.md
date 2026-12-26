@@ -183,6 +183,11 @@ tempo real. Por segurança, o backend aceita apenas endpoints dos serviços Push
 da Google/FCM, Mozilla, Apple e Microsoft/WNS; outros serviços exigem uma
 alteração explícita da allowlist e dos respetivos testes.
 
+Com as notificações ativas, o browser só volta a sincronizar ao carregar a página
+quando as linhas ou a subscrição mudam, ou passadas 24 horas. Para forçar uma
+sincronização, apaga a chave `metrolivetime.web-push.sync.v1` do `localStorage`
+e recarrega a página.
+
 Para validar manualmente:
 
 1. Abre `/lisboa/definicoes` através de HTTPS sem uma permissão anterior.
