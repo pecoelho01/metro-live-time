@@ -345,10 +345,6 @@ export function MainNavigation({ network }: { network: NetworkConfig }) {
 
       <div className="main-menu__meta">
         <NetworkSwitchLink network={network} />
-        <span className="main-menu__live">
-          <span aria-hidden="true" />
-          Ao vivo
-        </span>
         <SettingsLink network={network} />
       </div>
     </nav>

@@ -4,7 +4,7 @@ import type { Route } from "next";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { liveTrainPosition, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import {
   createMapProjection,
@@ -34,6 +34,7 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
   const preferredStationCode = searchParams.get("estacao") || "";
   const liveMap = useLiveNetworkMap(network, followedTrainId, preferredStationCode);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
+  const detailsOriginRef = useRef<Element | null>(null);
   const projection = useMemo(() => createMapProjection(network), [network]);
   const initialFocusPoint = projection.points[preferredStationCode] ?? null;
 
@@ -56,13 +57,26 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
   );
 
   function selectTrain(train: LiveTrain) {
+    detailsOriginRef.current = document.activeElement;
     setSelectedStation(null);
     liveMap.setSelectedTrain(train);
   }
 
   function selectStation(station: Station) {
+    detailsOriginRef.current = document.activeElement;
     liveMap.setSelectedTrain(null);
     setSelectedStation(station);
+  }
+
+  function closeDetails() {
+    liveMap.setSelectedTrain(null);
+    setSelectedStation(null);
+
+    const origin = detailsOriginRef.current;
+    if (origin instanceof SVGElement) {
+      // Sem scroll, para o mapa não saltar se tiver sido arrastado com os detalhes abertos.
+      origin.focus({ preventScroll: true });
+    }
   }
 
   return (
@@ -121,14 +135,14 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
               network={network}
               projection={projection.points}
               now={liveMap.now}
-              onClose={() => liveMap.setSelectedTrain(null)}
+              onClose={closeDetails}
             />
           ) : null}
           {selectedStation ? (
             <StationDetails
               station={selectedStation}
               network={network}
-              onClose={() => setSelectedStation(null)}
+              onClose={closeDetails}
             />
           ) : null}
         </div>

@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures/test";
-import { expectNoHorizontalScroll } from "../helpers/layout";
+import { expectNoHorizontalScroll, expectTargetsOfMinimumSize } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
@@ -32,6 +32,20 @@ test.describe("detalhes da estação (aspeto)", () => {
       await waitForStableRender(page);
 
       await expectNoHorizontalScroll(page);
+    }
+  });
+
+  test("alvos dos separadores com o tamanho mínimo", async ({ page, isMobile }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    for (const [tabName, linkName] of [
+      ["Localização", "Abrir no Google Maps"],
+      ["Acessibilidade", "Consultar informação oficial"],
+    ]) {
+      await page.getByRole("tab", { name: tabName }).click();
+      await expect(page.getByRole("link", { name: linkName })).toBeVisible();
+
+      await expectTargetsOfMinimumSize(page.locator(".station-details"), isMobile);
     }
   });
 });
