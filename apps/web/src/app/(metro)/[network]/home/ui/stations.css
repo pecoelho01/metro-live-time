@@ -1121,22 +1121,6 @@
     padding: 0 12px 0 18px;
   }
 
-  .shell:has(#homeView) .main-menu__live,
-  .shell:has(#homeView) .mobile-app-header__live {
-    color: var(--live-ink);
-    font-size: 14px;
-    gap: 6px;
-    letter-spacing: 0.07em;
-  }
-
-  .shell:has(#homeView) .main-menu__live > span,
-  .shell:has(#homeView) .mobile-app-header__live > span {
-    background: var(--scan);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--scan) 12%, transparent);
-    height: 6px;
-    width: 6px;
-  }
-
   .shell:has(#homeView) .main-menu .icon-button,
   .shell:has(#homeView) .mobile-app-header .icon-button {
     background: transparent;
