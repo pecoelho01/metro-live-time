@@ -45,10 +45,6 @@ export default async function MetroLayout({ children, params }: {
             </Link>
             <div>
               <NetworkSwitchLink network={network} />
-              <span className="mobile-app-header__live">
-                <span aria-hidden="true" />
-                Ao vivo
-              </span>
               <SettingsLink network={network} />
             </div>
           </header>

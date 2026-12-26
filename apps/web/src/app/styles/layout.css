@@ -726,27 +726,6 @@
     width: 16px;
   }
 
-  .main-menu__live,
-  .mobile-app-header__live {
-    align-items: center;
-    color: var(--live-ink);
-    display: inline-flex;
-    font-size: 14px;
-    font-weight: 850;
-    gap: 6px;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-  }
-
-  .main-menu__live > span,
-  .mobile-app-header__live > span {
-    background: var(--ok);
-    border-radius: 999px;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 12%, transparent);
-    height: 6px;
-    width: 6px;
-  }
-
   @media (max-width: 980px) {
     .main-menu__links {
       grid-template-columns: repeat(5, minmax(54px, 1fr));

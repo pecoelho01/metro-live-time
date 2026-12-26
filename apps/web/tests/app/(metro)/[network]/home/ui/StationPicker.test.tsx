@@ -175,6 +175,32 @@ describe("SaveStationMenu", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
+
+  it("fecha o pop-up sem guardar com o Escape, mesmo com o foco fora dele", () => {
+    const onSave = vi.fn();
+    const onAddGroupAndSave = vi.fn(() => "new-group");
+    render(
+      <SaveStationMenu
+        station={station}
+        isFavorite={false}
+        groups={[]}
+        onToggle={vi.fn()}
+        onSave={onSave}
+        departureGroups={departureGroups}
+        idPrefix="station-results"
+        onAddGroupAndSave={onAddGroupAndSave}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Guardar estação" }));
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onAddGroupAndSave).not.toHaveBeenCalled();
+  });
 });
 
 describe("tempos nos favoritos", () => {
