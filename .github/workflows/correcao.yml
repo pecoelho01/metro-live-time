@@ -42,20 +42,32 @@ jobs:
       - name: Instalar dependências
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Validar tipos e lint
-        run: pnpm check
+      # Verificações independentes, em simultâneo. Cada uma tem o seu log e todas terminam, mesmo que outra falhe.
+      # O build fica à parte, porque escreve em .next tal como o typecheck.
+      - name: Validar tipos, lint e testes
+        run: |
+          logs=$(mktemp -d)
+          checks=(typecheck lint test test:worktree-cleanup test:contrast test:e2e-scripts)
+          pids=()
+          for check in "${checks[@]}"; do
+            pnpm run "$check" > "$logs/$check" 2>&1 &
+            pids+=($!)
+          done
 
-      - name: Executar testes
-        run: pnpm test
-
-      - name: Executar testes da limpeza de worktrees
-        run: pnpm test:worktree-cleanup
-
-      - name: Executar testes da medição de contraste
-        run: pnpm test:contrast
-
-      - name: Executar testes dos scripts e2e
-        run: pnpm test:e2e-scripts
+          failed=0
+          for index in "${!checks[@]}"; do
+            check="${checks[$index]}"
+            status=0
+            wait "${pids[$index]}" || status=$?
+            echo "::group::$check (código $status, ${SECONDS}s)"
+            cat "$logs/$check"
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::pnpm $check falhou com o código $status"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Build
         run: pnpm build
