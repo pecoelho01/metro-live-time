@@ -20,10 +20,11 @@ import { parseAutocompleteResponse, parsePlaceDetailsResponse } from "@/server/f
 import { autocompleteGooglePlaces } from "@/server/features/places/places.service";
 import type { GooglePlaceDetailsResult, GooglePlacePredictionResult } from "@/server/features/places/places.types";
 import { parseCatalogStationExits } from "@/server/features/station-exits/station-exits.mapper";
-import { waitingPayloadForStation } from "@/server/features/stations/stations.mapper";
+import { waitingPayloadForStation } from "@/app/lib/metro/waiting";
 import {
   EMPTY_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
+  NETWORK_WAITING_RESPONSE,
   PLACES_NOT_CONFIGURED_RESPONSE,
   stationExitsNear,
 } from "./api-mocks";
@@ -37,6 +38,7 @@ import caboDaRocaDetails from "./data/lisboa/places-details-cabo-da-roca.json";
 import cacilhasDetails from "./data/lisboa/places-details-cacilhas.json";
 import operationalStatus from "./data/lisboa/status-operational.json";
 import marquesDePombalWaiting from "./data/lisboa/waiting-marques-de-pombal.json";
+import saldanhaWaiting from "./data/lisboa/waiting-saldanha.json";
 import { defaultFavoriteGroup, favoriteGroupsStorageKey, homeFavoriteGroup, lisbonFavoriteGroups } from "./storage";
 
 const DATA_DIRECTORY = fileURLToPath(new URL("./data/", import.meta.url));
@@ -47,6 +49,7 @@ const NOON_IN_LISBON = new Date("2026-01-15T12:00:00Z");
 const MOCKED_TRAIN_COUNT = 12;
 const lisbon = getNetworkById("lisbon");
 const marquesDePombal = lisbonStation("MP");
+const saldanha = lisbonStation("SA");
 
 /** Cada ficheiro de `data/` é comparado com o que a aplicação produz ou lê; um ficheiro novo tem de entrar aqui. */
 const CONTRACT_CHECKS: Record<string, () => void | Promise<void>> = {
@@ -60,6 +63,7 @@ const CONTRACT_CHECKS: Record<string, () => void | Promise<void>> = {
   "lisboa/places-details-cacilhas.json": () => expectPlaceDetails(cacilhasDetails),
   "lisboa/status-operational.json": () => expectOperationalStatus(operationalStatus),
   "lisboa/waiting-marques-de-pombal.json": () => expectLiveWaitingTimes(marquesDePombalWaiting),
+  "lisboa/waiting-saldanha.json": () => expectSaldanhaWaitingTimes(saldanhaWaiting),
 };
 
 function lisbonStation(code: string) {
@@ -163,6 +167,17 @@ function expectLiveWaitingTimes(payload: unknown) {
   expect(liveTrainsFromPayload(payload, lisbon)).toHaveLength(MOCKED_TRAIN_COUNT);
 }
 
+/** Só um sentido tem tempos reais; a aplicação completa os outros com estimativas. */
+function expectSaldanhaWaitingTimes(payload: unknown) {
+  expect(waitingPayloadForStation(payload, saldanha.code)).toEqual(payload);
+
+  const groups = createDepartureGroups(payload, saldanha, lisbon, NOON_IN_LISBON);
+  const liveGroups = groups.filter((group) => group.source === "live");
+  expect(liveGroups).toHaveLength(1);
+  expect(liveGroups[0]).toMatchObject({ line: "Amarela", destination: "Odivelas" });
+  expect(liveGroups[0].trains.map((train) => train.seconds)).toEqual([304, 604, 904]);
+}
+
 describe("dados de mock dos testes e2e", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -181,6 +196,15 @@ describe("dados de mock dos testes e2e", () => {
     const interruptedLines = lines.filter(({ value }) => isLineInterrupted(value));
 
     expect(interruptedLines.map(({ line }) => line)).toEqual(["Verde"]);
+  });
+
+  it("a resposta da rede junta as estações sem acrescentar comboios ao mapa", () => {
+    expect(waitingPayloadForStation(NETWORK_WAITING_RESPONSE, marquesDePombal.code)).toEqual(marquesDePombalWaiting);
+    expect(waitingPayloadForStation(NETWORK_WAITING_RESPONSE, saldanha.code)).toEqual(saldanhaWaiting);
+
+    const fetchedAt = NOON_IN_LISBON.getTime();
+    expect(liveTrainsFromPayload(NETWORK_WAITING_RESPONSE, lisbon, { fetchedAt }))
+      .toEqual(liveTrainsFromPayload(marquesDePombalWaiting, lisbon, { fetchedAt }));
   });
 
   it("uma estação sem comboios fica só com estimativas", () => {

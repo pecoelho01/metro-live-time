@@ -1,0 +1,6 @@
+{
+  "resposta": [
+    { "stop_id": "SA", "cais": "SAA1", "hora": "20260115120000", "comboio": "1A", "tempoChegada1": "304", "comboio2": "2A", "tempoChegada2": "604", "comboio3": "3A", "tempoChegada3": "904", "destino": "43", "sairServico": "0", "UT": "3" }
+  ],
+  "codigo": "200"
+}

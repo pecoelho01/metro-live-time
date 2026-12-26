@@ -1,4 +1,4 @@
-import { waitingPayloadForStation } from "@/server/features/stations/stations.mapper";
+import { waitingPayloadForStation } from "@/app/lib/metro/waiting";
 import { stationsGateway, type StationsGateway } from "@/server/features/stations/stations.gateway";
 
 const WAITING_SNAPSHOT_CACHE_MS = 5_000;
