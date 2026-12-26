@@ -3,8 +3,12 @@ name: Testes e2e
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    # Alterações só de documentação não mudam a app nem os testes. O GitHub avalia todos os ficheiros do PR, por
+    # isso um PR que também mude código corre sempre.
+    paths-ignore: ["**/*.md"]
   push:
     branches: [main]
+    paths-ignore: ["**/*.md"]
   workflow_dispatch:
     inputs:
       update-snapshots:

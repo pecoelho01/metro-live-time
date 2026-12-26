@@ -8,7 +8,7 @@ Os testes e2e (Playwright, em `apps/web/tests/e2e/`) descrevem o que o utilizado
 - Rotas novas, removidas ou renomeadas.
 - Alterações ao formato das respostas de `/api/*` usadas pelo cliente.
 - Alterações a `apps/web/public/`, `apps/web/next.config.ts`, às dependências da app, ao Playwright ou aos próprios testes e2e.
-- Não se aplica a alterações exclusivamente de servidor sem efeito no cliente, de Supabase, de documentação ou de scripts sem relação com os e2e. Em caso de dúvida, aplica-se.
+- Não se aplica a alterações exclusivamente de servidor sem efeito no cliente, de Supabase, de documentação ou de scripts sem relação com os e2e. Em caso de dúvida, aplica-se. O CI não corre os workflows **Correção** e **Testes e2e** quando a alteração só toca em ficheiros `.md`.
 
 ## Como acompanhar uma alteração
 
