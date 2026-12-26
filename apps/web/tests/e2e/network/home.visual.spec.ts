@@ -87,12 +87,11 @@ test.describe("início da rede (aspeto)", () => {
     await waitForFavoriteTimes(page);
     await waitForStableRender(page);
 
-    // Falha conhecida: em ecrãs táteis, os botões dos favoritos e "Usar estação mais próxima" têm menos de 44 px;
-    // em desktop, "Editar" e "Eliminar" têm 21 px de altura e o botão "×" de remover tem 19 px de largura.
-    // Quando a interface for corrigida (#106), este teste passa e o Playwright avisa para remover esta linha.
-    // Só a partir daqui se espera a falha: se os dados não aparecerem, o teste tem de falhar.
-    test.fail(true, "Alvos do início abaixo do tamanho mínimo (ver responsive-ui.md e WCAG 2.5.8).");
     await expectTargetsOfMinimumSize(page.locator("#homeView"), isMobile);
+
+    await page.getByRole("searchbox", { name: "Estação" }).fill("mar");
+    await expect(page.locator(".station-suggestions")).toContainText("Martim Moniz");
+    await expectTargetsOfMinimumSize(page.locator(".station-suggestions"), isMobile);
   });
 
   test("alvos da estação com o tamanho mínimo", async ({ page, isMobile }) => {
@@ -101,9 +100,18 @@ test.describe("início da rede (aspeto)", () => {
     await expect(page.getByRole("link", { name: "Seguir comboio" }).first()).toBeVisible();
     await waitForStableRender(page);
 
-    // Falha conhecida (#106): "Seguir comboio" tem cerca de 10 px de altura e, no iPad, as ações da estação têm 42 px.
-    // Só a partir daqui se espera a falha: se os dados não aparecerem, o teste tem de falhar.
-    test.fail(true, "Alvos da estação abaixo do tamanho mínimo (ver responsive-ui.md e WCAG 2.5.8).");
     await expectTargetsOfMinimumSize(page.locator("#homeView"), isMobile);
+  });
+
+  test("alvos do pop-up de guardar com o tamanho mínimo", async ({ page, isMobile }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await waitForStationData(page);
+    await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
+    const dialog = page.getByRole("dialog", { name: "Guardar estação" });
+    await expect(dialog).toBeVisible();
+    // Durante a animação de entrada, o `transform` dá medidas fracionadas (43,99 px em vez de 44).
+    await dialog.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+
+    await expectTargetsOfMinimumSize(dialog, isMobile);
   });
 });
