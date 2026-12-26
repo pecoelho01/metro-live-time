@@ -37,7 +37,8 @@ Ponto de partida para encontrar os testes afetados; os caminhos são relativos a
 | Configuração ou dados das redes (`apps/web/src/app/lib/metro/`) | Lisboa e Porto em todas as rotas que usam esses dados |
 | Favoritos, preferências ou chaves do armazenamento | `fixtures/storage.ts`, `network/favorites.*.spec.ts` e `definicoes/` |
 | Service worker ou cache no browser | `network/service-worker.logic.spec.ts` e `casos-raros/` (sem rede) |
-| Redirecionamentos em `next.config.ts` ou manifest | Ainda não têm testes e2e: acrescentar um para o comportamento alterado |
+| Imagem de partilha (`og.jpg`) ou o seu redirecionamento | `static/share-image.logic.spec.ts` |
+| Outros redirecionamentos em `next.config.ts` ou manifest | Ainda não têm testes e2e: acrescentar um para o comportamento alterado |
 | Componentes do mapa ou listas longas | `mapa/`, `helpers/map.ts` e a fluidez |
 | Next.js, React, Playwright ou outra dependência da app | Todos os testes, a hidratação e os prefetches em `fixtures/test.ts` e, com uma versão nova do Playwright, as capturas |
 | Correção de um bug com issue | O `test.fail` ou a entrada em `KNOWN_VIOLATIONS`, e a linha em `Falhas conhecidas` do README |
