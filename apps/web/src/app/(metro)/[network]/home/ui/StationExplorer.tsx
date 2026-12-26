@@ -15,6 +15,7 @@ import { StationPicker } from "@/app/(metro)/[network]/home/ui/StationPicker";
 import { StationResults } from "@/app/(metro)/[network]/home/ui/StationResults";
 import { useFavoriteGroups } from "@/app/(metro)/[network]/home/hooks/useFavoriteGroups";
 import { useFavoriteDepartures } from "@/app/(metro)/[network]/home/hooks/useFavoriteDepartures";
+import { useIsMobileLayout } from "@/app/(metro)/[network]/home/hooks/useIsMobileLayout";
 import { stationSlug } from "@/app/lib/metro/routing";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 import "@/app/(metro)/[network]/home/ui/departures.css";
@@ -22,6 +23,8 @@ import "@/app/(metro)/[network]/home/ui/outage.css";
 import "@/app/(metro)/[network]/home/ui/stations.css";
 
 const DEFAULT_LOCATION_MESSAGE = "Usar estação mais próxima";
+// Constante para manter a mesma referência entre renders e não reiniciar o efeito dos favoritos.
+const NO_STATIONS: Station[] = [];
 
 function geolocationErrorMessage(error: GeolocationPositionError) {
   switch (error.code) {
@@ -47,7 +50,14 @@ export function StationExplorer({ network, initialStation = null }: {
   const departures = useDepartures(selectedStation, network);
   const { lines: lineStatuses } = useNetworkStatus();
   const favorites = useFavoriteGroups(network);
-  const favoriteDepartures = useFavoriteDepartures(favorites.favoriteStations, network);
+  const isMobileLayout = useIsMobileLayout();
+  // Em mobile, a página da estação esconde os favoritos: não vale a pena pedir os seus tempos.
+  // O CSS também os esconde em desktop, mas aí os pedidos mantêm-se de propósito.
+  const shouldSkipFavorites = selectedStation !== null && isMobileLayout;
+  const favoriteDepartures = useFavoriteDepartures(
+    shouldSkipFavorites ? NO_STATIONS : favorites.favoriteStations,
+    network,
+  );
   const lineDisruptions = getLineDisruptions(network, lineStatuses);
 
   useEffect(() => {

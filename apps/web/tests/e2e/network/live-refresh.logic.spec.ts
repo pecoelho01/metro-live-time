@@ -6,6 +6,11 @@ import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import { planJourneyToOceanario } from "../helpers/journey";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
+const MARQUES_DE_POMBAL_WAITING_PATH = "/api/waiting/MP";
+const FAVORITE_STATION_CODES = ["AM", "RA", "CS"];
+const FAVORITE_WAITING_PATHS = FAVORITE_STATION_CODES.map((code) => `/api/waiting/${code}`);
+const MOBILE_VIEWPORT = { width: 390, height: 844 };
+const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 const WAITING_REFRESH_MS = 10_000;
 const STATUS_REFRESH_MS = 30_000;
 const ONE_MINUTE_MS = 60_000;
@@ -44,6 +49,10 @@ function trackLiveRequests(page: Page) {
     if (pathname === "/api/status" || pathname.startsWith("/api/waiting/")) livePaths.push(pathname);
   });
   return livePaths;
+}
+
+function onlyWaitingPaths(livePaths: string[]) {
+  return livePaths.filter((path) => path.startsWith("/api/waiting/"));
 }
 
 /** O Playwright não consegue esconder um separador, por isso altera-se o valor que a aplicação lê. */
@@ -141,6 +150,60 @@ test.describe("atualização automática", () => {
     await setTabHidden(page, false);
     await page.clock.runFor(STATUS_REFRESH_MS);
     await expect.poll(() => liveRequests).toEqual(expect.arrayContaining(["/api/waiting/MP", "/api/status"]));
+  });
+
+  test("em mobile, a página da estação só pede os tempos dessa estação", async ({ page }) => {
+    await page.setViewportSize(MOBILE_VIEWPORT);
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(FAVORITE_STATION_CODES)]));
+    const liveRequests = trackLiveRequests(page);
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+
+    await page.clock.runFor(WAITING_REFRESH_MS);
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
+
+    const waitingRequests = onlyWaitingPaths(liveRequests);
+    expect(new Set(waitingRequests)).toEqual(new Set([MARQUES_DE_POMBAL_WAITING_PATH]));
+    expect(waitingRequests.length).toBeGreaterThan(1);
+  });
+
+  test("em desktop, a página da estação continua a pedir os tempos dos favoritos", async ({ page }) => {
+    await page.setViewportSize(DESKTOP_VIEWPORT);
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(FAVORITE_STATION_CODES)]));
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    const liveRequests = trackLiveRequests(page);
+
+    await page.clock.runFor(WAITING_REFRESH_MS);
+
+    await expect.poll(() => liveRequests)
+      .toEqual(expect.arrayContaining([MARQUES_DE_POMBAL_WAITING_PATH, ...FAVORITE_WAITING_PATHS]));
+  });
+
+  test("os favoritos escondidos em mobile são pedidos assim que o ecrã passa a desktop", async ({ page }) => {
+    await page.setViewportSize(MOBILE_VIEWPORT);
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(FAVORITE_STATION_CODES)]));
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    const liveRequests = trackLiveRequests(page);
+
+    await page.setViewportSize(DESKTOP_VIEWPORT);
+
+    await expect.poll(() => liveRequests).toEqual(expect.arrayContaining(FAVORITE_WAITING_PATHS));
+  });
+
+  test("em mobile, voltar à página inicial pede logo os tempos dos favoritos", async ({ page }) => {
+    await page.setViewportSize(MOBILE_VIEWPORT);
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+    await page.goto("/lisboa");
+    await page.locator(".favorites-card").getByRole("button", { name: "Marquês de Pombal", exact: true }).click();
+    await expect(page).toHaveURL(MARQUES_DE_POMBAL_PATH);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+
+    await page.goBack();
+
+    await expect(page.getByLabel("Tempos em tempo real")).toContainText(INITIAL_WAIT);
   });
 
   for (const path of ["/porto/estacoes/trindade", "/porto/linhas", "/porto/mapa"]) {
