@@ -22,6 +22,8 @@ import "@/app/(metro)/[network]/home/ui/outage.css";
 import "@/app/(metro)/[network]/home/ui/stations.css";
 
 const DEFAULT_LOCATION_MESSAGE = "Usar estação mais próxima";
+// Constante para manter a mesma referência entre renders e não reiniciar o efeito dos favoritos.
+const NO_STATIONS: Station[] = [];
 
 function geolocationErrorMessage(error: GeolocationPositionError) {
   switch (error.code) {
@@ -47,7 +49,9 @@ export function StationExplorer({ network, initialStation = null }: {
   const departures = useDepartures(selectedStation, network);
   const { lines: lineStatuses } = useNetworkStatus();
   const favorites = useFavoriteGroups(network);
-  const favoriteDepartures = useFavoriteDepartures(favorites.favoriteStations, network);
+  // A página da estação esconde os favoritos (CSS), por isso não se pedem os seus tempos.
+  const visibleFavoriteStations = selectedStation ? NO_STATIONS : favorites.favoriteStations;
+  const favoriteDepartures = useFavoriteDepartures(visibleFavoriteStations, network);
   const lineDisruptions = getLineDisruptions(network, lineStatuses);
 
   useEffect(() => {
