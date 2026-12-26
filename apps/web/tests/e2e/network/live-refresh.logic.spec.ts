@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
-import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
+import { lisbonStatusWithInterruptions, mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import marquesDePombalWaiting from "../fixtures/data/lisboa/waiting-marques-de-pombal.json";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import { planJourneyToOceanario } from "../helpers/journey";
+import { menuLink } from "../helpers/navigation";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const MARQUES_DE_POMBAL_WAITING_PATH = "/api/waiting/MP";
@@ -195,4 +196,55 @@ test.describe("atualização automática", () => {
       expect(liveRequests).toEqual([]);
     });
   }
+});
+
+test.describe("estado das linhas só onde é mostrado", () => {
+  function greenLineCard(page: Page) {
+    return page.locator("article.status-card").filter({ hasText: "Linha Verde" });
+  }
+
+  /** Retém as respostas do estado até `release()`; nessa altura, a linha verde já está interrompida. */
+  async function holdInterruptedStatus(page: Page) {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/status", async (route) => {
+      await released;
+      await route.fulfill({ json: lisbonStatusWithInterruptions(["verde"]) });
+    });
+    return release;
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+  });
+
+  for (const path of ["/lisboa/mapa", "/lisboa/viagem", "/lisboa/sobre", "/lisboa/definicoes"]) {
+    test(`não pede o estado das linhas numa página que não o mostra (${path})`, async ({ page }) => {
+      const liveRequests = trackLiveRequests(page);
+      await page.goto(path);
+
+      await page.clock.runFor(ONE_MINUTE_MS);
+      // Provar que um pedido não acontece exige esperar pela rede parada.
+      await page.waitForLoadState("networkidle");
+
+      expect(liveRequests).not.toContain("/api/status");
+    });
+  }
+
+  test("não mostra um estado antigo ao voltar às linhas depois de mais de 30 segundos no mapa", async ({ page }) => {
+    await page.goto("/lisboa/linhas");
+    await expect(greenLineCard(page)).toContainText("Operacional");
+    await menuLink(page, "Mapa").click();
+    await expect(page.getByRole("region", { name: "Resumo operacional" })).toBeVisible();
+    await page.clock.runFor(STATUS_REFRESH_MS + 1_000);
+
+    const releaseStatus = await holdInterruptedStatus(page);
+    await menuLink(page, "Linhas").click();
+
+    await expect(greenLineCard(page)).toContainText("A consultar…");
+    await expect(greenLineCard(page)).not.toContainText("Operacional");
+
+    releaseStatus();
+    await expect(greenLineCard(page)).toContainText("Circulação interrompida");
+  });
 });
