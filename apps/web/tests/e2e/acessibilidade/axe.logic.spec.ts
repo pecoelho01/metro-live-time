@@ -78,6 +78,15 @@ const APP_SCREENS: Screen[] = [
       await expect(page.locator(".journey-leg")).toHaveCount(2);
     },
   },
+  {
+    name: "página sem ligação à internet",
+    open: async (page) => {
+      await page.goto("/");
+      // Sem `goto`, que espera pela hidratação do React: esta página não o usa.
+      await page.evaluate(() => { window.location.href = "/offline.html"; });
+      await expect(page.getByRole("heading", { name: "Sem ligação à internet" })).toBeVisible();
+    },
+  },
 ];
 
 async function findViolations(page: Page) {

@@ -1,14 +1,18 @@
 // Mudar o nome quando a estratégia de cache muda, para o `activate` apagar as entradas antigas.
 const CACHE_NAME = "metro-live-time-next-v2";
+// O browser só reinstala o service worker quando `sw.js` muda, por isso só então é renovado o conteúdo de
+// `offline.html` guardado na cache.
+const OFFLINE_PAGE = "/offline.html";
 const APP_SHELL = [
   "/",
+  OFFLINE_PAGE,
   "/assets/favicon.svg",
   "/manifest.webmanifest",
 ];
 // Só estes ficheiros são servidos da cache primeiro: os de `/_next/static/` têm um hash no nome e os de
 // `/assets/` não mudam entre builds. O resto (respostas RSC, imagens geradas, etc.) vai sempre à rede.
 const IMMUTABLE_ASSET_PREFIXES = ["/_next/static/", "/assets/"];
-const APP_SHELL_ASSETS = new Set(APP_SHELL.filter((path) => path !== "/"));
+const APP_SHELL_ASSETS = new Set(APP_SHELL.filter((path) => path !== "/" && path !== OFFLINE_PAGE));
 const NOTIFICATION_ICON = "/assets/favicon.svg";
 const NOTIFICATION_LINES = new Set(["Azul", "Amarela", "Verde", "Vermelha"]);
 
@@ -118,11 +122,17 @@ function respondToNavigation(event) {
   event.respondWith(
     networkResponse
       .then(({ response }) => response)
-      .catch(async () => {
-        return await caches.match(request) || caches.match("/");
-      }),
+      .catch(() => findOfflineResponse(request)),
   );
   event.waitUntil(storePreparedResponse(request, networkResponse));
+}
+
+async function findOfflineResponse(request) {
+  return (
+    await caches.match(request)
+    || await caches.match(OFFLINE_PAGE)
+    || caches.match("/")
+  );
 }
 
 function respondToAsset(event) {

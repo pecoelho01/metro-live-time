@@ -116,9 +116,9 @@ Também se corre à mão em GitHub → Actions → **Testes e2e (noturno)** → 
 
 ## Falhas conhecidas
 
-Alguns testes estão marcados com `test.fail` porque a interface ainda tem problemas conhecidos. Quando forem corrigidos, o teste passa e o Playwright falha para lembrar de remover o `test.fail`:
+Um teste é marcado com `test.fail` quando a interface tem um problema conhecido, e fica nesta lista com o issue. Quando for corrigido, o teste passa e o Playwright falha para lembrar de remover o `test.fail`:
 
-- Sem rede, uma página nunca visitada mostra "Qual rede?" ou a página de erro (`casos-raros/resilience.logic.spec.ts`, #148): nada diz que falta a ligação.
+De momento não há falhas conhecidas.
 
 ## Dados de teste
 

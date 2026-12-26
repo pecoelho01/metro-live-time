@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Sem ligação à internet | MetroLiveTime</title>
+  <script>
+    // Antes da primeira pintura, com a mesma regra do `appearanceScript` de `layout.tsx`.
+    (() => {
+      const root = document.documentElement;
+      const darkScheme = matchMedia("(prefers-color-scheme: dark)");
+
+      function readStoredTheme() {
+        try {
+          return localStorage.getItem("metro-theme");
+        } catch {
+          // Armazenamento bloqueado: fica o tema do sistema.
+          return null;
+        }
+      }
+
+      function applyTheme() {
+        const choice = readStoredTheme();
+        root.dataset.theme =
+          choice === "dark" || choice === "light" ? choice : darkScheme.matches ? "dark" : "light";
+      }
+
+      applyTheme();
+      darkScheme.addEventListener("change", applyTheme);
+    })();
+  </script>
+  <style>
+    /* Cópia dos valores de `src/app/styles/`: a página não pode depender do CSS do build. */
+    :root {
+      color-scheme: light;
+      --bg: #eef3f5;
+      --ink: #172126;
+      --muted: #5f6d74;
+      --subtle: #626e75;
+      --line: #d8e1e6;
+      --line-strong: #b9c8d0;
+      --content-bg: #ffffff;
+      --content-bg-soft: #f4f7f8;
+      --content-border: var(--line);
+      --content-shadow: 0 6px 18px rgba(20, 33, 38, 0.05);
+      --content-shadow-tight: 0 2px 6px rgba(20, 33, 38, 0.05);
+      --glow-strength: 18%;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #000000;
+      --ink: #eff5f6;
+      --muted: #a5b0b5;
+      --subtle: #8c989d;
+      --line: #242424;
+      --line-strong: #3a3a3a;
+      --content-bg: #0e1012;
+      --content-bg-soft: #171a1d;
+      --content-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+      --content-shadow-tight: 0 2px 8px rgba(0, 0, 0, 0.26);
+      --glow-strength: 26%;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      background: var(--bg);
+    }
+
+    body {
+      background:
+        linear-gradient(var(--line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--line) 1px, transparent 1px);
+      background-attachment: fixed;
+      background-size: 48px 48px;
+      color: var(--ink);
+      font-family: Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 15px;
+      margin: 0;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+
+    /* Brilhos nas cores das linhas de Lisboa, como na escolha de rede. */
+    body::before {
+      background:
+        radial-gradient(circle at 8% 4%, color-mix(in srgb, #1677d2 var(--glow-strength), transparent), transparent 38vmax),
+        radial-gradient(circle at 96% 10%, color-mix(in srgb, #e7be00 var(--glow-strength), transparent), transparent 34vmax),
+        radial-gradient(circle at 4% 96%, color-mix(in srgb, #008d69 var(--glow-strength), transparent), transparent 36vmax),
+        radial-gradient(circle at 92% 92%, color-mix(in srgb, #db2f3d var(--glow-strength), transparent), transparent 38vmax);
+      content: "";
+      inset: 0;
+      pointer-events: none;
+      position: fixed;
+      z-index: -1;
+    }
+
+    main {
+      align-items: center;
+      display: flex;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: 24px;
+    }
+
+    .panel {
+      background: var(--content-bg);
+      border: 1px solid var(--content-border);
+      border-radius: 24px;
+      box-shadow: var(--content-shadow);
+      margin: 0 auto;
+      max-width: 840px;
+      padding: 28px;
+      width: 100%;
+    }
+
+    .eyebrow {
+      color: var(--subtle);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      margin: 0 0 8px;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      font-size: 44px;
+      font-weight: 700;
+      line-height: 1.06;
+      margin: 0;
+    }
+
+    .message {
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.5;
+      margin: 16px 0 24px;
+    }
+
+    button {
+      background: var(--content-bg-soft);
+      border: 1px solid var(--content-border);
+      border-radius: 18px;
+      box-shadow: var(--content-shadow-tight);
+      color: var(--ink);
+      cursor: pointer;
+      display: grid;
+      font: inherit;
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.1;
+      min-height: 150px;
+      padding: 20px;
+      text-align: left;
+    }
+
+    button:hover {
+      border-color: var(--line-strong);
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 860px) {
+      h1 {
+        font-size: 34px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      main {
+        padding: 12px;
+      }
+
+      .panel {
+        padding: 20px;
+      }
+
+      h1 {
+        font-size: 30px;
+      }
+    }
+
+    @media (prefers-contrast: more) {
+      :root,
+      [data-theme="dark"] {
+        --content-border: var(--ink);
+        --muted: var(--ink);
+        --subtle: var(--ink);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="panel">
+      <p class="eyebrow">MetroLiveTime</p>
+      <h1>Sem ligação à internet</h1>
+      <p class="message">Esta página ainda não está disponível sem ligação.</p>
+      <button type="button">Tentar novamente</button>
+    </div>
+  </main>
+  <script>
+    // O endereço continua a ser o da página pedida, por isso recarregar volta a abri-la.
+    document.querySelector("button").addEventListener("click", () => location.reload());
+  </script>
+</body>
+</html>

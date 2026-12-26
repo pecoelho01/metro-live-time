@@ -1,6 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { EMPTY_WAITING_RESPONSE } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
+import { isRscRequestFor, menuLink } from "../helpers/navigation";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const TRINDADE_PATH = "/porto/estacoes/trindade";
@@ -11,6 +12,7 @@ const BEFORE_LAST_TRAINS = new Date("2026-01-15T00:50:00Z");
 const AFTER_LAST_TRAINS = new Date("2026-01-15T02:30:00Z");
 const BEFORE_FIRST_TRAINS = new Date("2026-01-15T06:00:00Z");
 const PROVOKED_ERROR = "falha provocada pelo teste";
+const OFFLINE_HEADING = "Sem ligação à internet";
 
 function sourceBadges(page: Page) {
   return page.locator("article.direction .source-badge");
@@ -71,6 +73,14 @@ test.describe("sem rede", () => {
     });
   }
 
+  function abortAsOffline(route: Route) {
+    return route.abort("internetdisconnected");
+  }
+
+  function offlineHeading(page: Page) {
+    return page.getByRole("heading", { name: OFFLINE_HEADING, exact: true });
+  }
+
   /** Abre a estação duas vezes: o service worker só guarda as páginas depois de controlar o separador. */
   async function openStationThenLoseNetwork(page: Page) {
     await page.goto(MARQUES_DE_POMBAL_PATH);
@@ -81,7 +91,18 @@ test.describe("sem rede", () => {
 
     await page.context().setOffline(true);
     // `setOffline` não afeta os pedidos respondidos pelos mocks.
-    await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
+    await page.route("**/api/**", abortAsOffline);
+  }
+
+  async function restoreNetwork(page: Page) {
+    await page.context().setOffline(false);
+    await page.unroute("**/api/**", abortAsOffline);
+  }
+
+  /** Sem `goto`, que espera pela hidratação do React: a página sem ligação não o usa. */
+  async function openUnvisitedPage(page: Page, path: string) {
+    await page.evaluate((target) => { window.location.href = target; }, path);
+    await page.waitForURL(`**${path}`);
   }
 
   test("uma estação já visitada abre com estimativas", async ({ page }) => {
@@ -92,23 +113,41 @@ test.describe("sem rede", () => {
     await expect(page.getByRole("heading", { name: "Marquês de Pombal" })).toBeVisible();
     await expect(page.getByText(ESTIMATES_MESSAGE)).toBeVisible();
     await expect(sourceBadges(page).first()).toHaveText("Estimado");
+    await expect(offlineHeading(page)).toHaveCount(0);
   });
 
-  test.describe("página nunca visitada", () => {
-    // Faz parte do bug abaixo: a página inicial vem da cache, mas o JavaScript dela pode não estar lá.
-    test.use({ allowedPageError: /Failed to load chunk/ });
+  test("uma página nunca visitada avisa que não há ligação à internet", async ({ page }) => {
+    await openStationThenLoseNetwork(page);
 
-    test("avisa que não há ligação à internet", async ({ page }) => {
-      await openStationThenLoseNetwork(page);
+    await openUnvisitedPage(page, "/lisboa/viagem");
 
-      // Sem `goto`, que espera pela hidratação: com o bug, a página pode nunca ficar interativa.
-      await page.evaluate((path) => { window.location.href = path; }, "/lisboa/viagem");
-      await page.waitForURL("**/lisboa/viagem");
+    await expect(offlineHeading(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/lisboa\/viagem$/);
+  });
 
-      // Bug: mostra "Qual rede?" ou a página de erro, sem dizer que falta a ligação. Issue #148.
-      test.fail();
-      await expect(page.getByText(/sem (rede|ligação|internet)|offline/i).first()).toBeVisible();
-    });
+  test("Tentar novamente abre a página pedida quando a ligação volta", async ({ page }) => {
+    await openStationThenLoseNetwork(page);
+    await openUnvisitedPage(page, "/lisboa/viagem");
+    await expect(offlineHeading(page)).toBeVisible();
+
+    await restoreNetwork(page);
+    await page.getByRole("button", { name: "Tentar novamente" }).click();
+
+    await expect(page.getByRole("heading", { name: "Pesquisa a tua viagem" })).toBeVisible();
+    await expect(page).toHaveURL(/\/lisboa\/viagem$/);
+    await expect(offlineHeading(page)).toHaveCount(0);
+  });
+
+  test("seguir o menu para uma página nunca visitada avisa que não há ligação", async ({ page }) => {
+    // O router pré-carrega os links do menu e, conforme o momento em que a rede cai, a página podia abrir da
+    // memória. Sem o prefetch, a Viagem fica de facto por carregar.
+    await page.route((url) => isRscRequestFor(url.href, "/lisboa/viagem"), abortAsOffline);
+    await openStationThenLoseNetwork(page);
+
+    await menuLink(page, "Viagem").click();
+
+    await expect(offlineHeading(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/lisboa\/viagem$/);
   });
 });
 
