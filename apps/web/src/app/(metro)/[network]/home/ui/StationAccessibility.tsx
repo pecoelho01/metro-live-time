@@ -132,7 +132,7 @@ function ElevatorStatus({ station, compact = false }: { station: Station; compac
 
     async function loadElevatorStatus() {
       try {
-        const response = await fetch("/api/elevators", { cache: "no-store" });
+        const response = await fetch("/api/elevators");
         const payload = await response.json() as {
           stations?: ElevatorStationStatus[];
         };

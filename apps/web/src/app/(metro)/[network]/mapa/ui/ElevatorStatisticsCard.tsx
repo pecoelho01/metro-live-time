@@ -15,10 +15,7 @@ export function ElevatorStatisticsCard() {
 
     async function loadElevatorStatistics() {
       try {
-        const response = await fetch("/api/elevators", {
-          cache: "no-store",
-          signal: controller.signal,
-        });
+        const response = await fetch("/api/elevators", { signal: controller.signal });
         if (!response.ok) {
           throw new Error("Elevadores indisponíveis");
         }
