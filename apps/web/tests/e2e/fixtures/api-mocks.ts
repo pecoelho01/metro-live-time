@@ -10,6 +10,7 @@ import caboDaRocaDetails from "./data/lisboa/places-details-cabo-da-roca.json";
 import cacilhasDetails from "./data/lisboa/places-details-cacilhas.json";
 import lisbonOperationalStatus from "./data/lisboa/status-operational.json";
 import marquesDePombalWaiting from "./data/lisboa/waiting-marques-de-pombal.json";
+import saldanhaWaiting from "./data/lisboa/waiting-saldanha.json";
 
 /**
  * Locais a mais de 1,2 km de qualquer estação (`MAX_METRO_WALKING_DISTANCE`): Cacilhas liga ao metro pelo
@@ -26,8 +27,19 @@ export type LisbonLineName = "amarela" | "azul" | "verde" | "vermelha";
 
 const LISBON_LINE_NAMES: LisbonLineName[] = ["amarela", "azul", "verde", "vermelha"];
 const INTERRUPTED_LINE_STATUS = "Circulação interrompida";
-// O mapa pede /api/waiting/ALL; os comboios de Marquês de Pombal chegam para o desenhar.
-const WAITING_BY_STATION_CODE: Record<string, unknown> = { MP: marquesDePombalWaiting, ALL: marquesDePombalWaiting };
+/**
+ * Resposta de /api/waiting/ALL, usada pelo mapa e por quem mostra várias estações (favoritos e viagens). Em Saldanha
+ * só há os comboios da Amarela que já passaram em Marquês de Pombal: o mapa continua com os mesmos 12 comboios.
+ */
+export const NETWORK_WAITING_RESPONSE = {
+  ...marquesDePombalWaiting,
+  resposta: [...marquesDePombalWaiting.resposta, ...saldanhaWaiting.resposta],
+};
+const WAITING_BY_STATION_CODE: Record<string, unknown> = {
+  MP: marquesDePombalWaiting,
+  SA: saldanhaWaiting,
+  ALL: NETWORK_WAITING_RESPONSE,
+};
 export const EMPTY_WAITING_RESPONSE = { resposta: [], codigo: "200" };
 export const PLACES_NOT_CONFIGURED_RESPONSE = { error: "places_not_configured" };
 // Desvio pequeno para a saída ficar a poucos metros do centro da estação.

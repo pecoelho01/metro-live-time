@@ -4,7 +4,7 @@ import { destinationLineOptions, destinationLines } from "@/app/lib/metro/lisbon
 import { normalizeText } from "@/app/lib/text";
 import { elevatorsService } from "@/server/features/elevators/elevators.service";
 import { lineStatusService } from "@/server/features/line-status/line-status.service";
-import { isWaitingPayload } from "@/server/features/stations/stations.mapper";
+import { isWaitingPayload } from "@/app/lib/metro/waiting";
 import { stationsService } from "@/server/features/stations/stations.service";
 import { getInterruptionSummary } from "@/server/features/interruptions/interruptions.service";
 import { asRecord, createHttpError, readHttpError } from "@/server/http";
