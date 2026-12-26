@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "regions": ["cdg1"]
+  "regions": ["cdg1"],
+  "ignoreCommand": "git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ../../package.json ../../pnpm-*.yaml ':!tests' ':!*.md' ':!playwright.config.ts' ':!vitest.config.mts' ':!eslint.config.mjs' || exit 1"
 }

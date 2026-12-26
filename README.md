@@ -347,6 +347,17 @@ partir da raiz do repositório, com base no `pnpm-lock.yaml`. Configura as
 variáveis de ambiente no projeto e publica através do repositório GitHub ou da
 Vercel CLI.
 
+O `ignoreCommand` desse ficheiro salta o build quando, desde o último deploy com
+sucesso da mesma branch, só mudaram ficheiros que não chegam à aplicação: tudo o
+que está fora de `apps/web` (exceto o `package.json` e os `pnpm-*.yaml` da raiz)
+e, dentro de `apps/web`, os testes, os `.md` e as configurações do Playwright, do
+Vitest e do ESLint. O primeiro deploy de cada branch é sempre construído.
+
+- Depois de alterar variáveis de ambiente na Vercel, faz Redeploy com a opção
+  "Use project's Ignore Build Step" desmarcada; caso contrário, o build é saltado.
+- Um novo ficheiro fora de `apps/web` que afete o build, como um `.npmrc` na raiz,
+  tem de ser acrescentado ao comando.
+
 ## Nota
 
 MetroLiveTime é um projeto independente. Não é uma aplicação oficial do
