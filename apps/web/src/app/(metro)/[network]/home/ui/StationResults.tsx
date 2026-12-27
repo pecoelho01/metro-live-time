@@ -7,12 +7,15 @@ import type { DeparturesViewState } from "@/app/(metro)/[network]/home/lib/types
 import type { DepartureGroup } from "@/app/(metro)/[network]/lib/departures";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 import type { FavoriteGroup } from "@/app/(metro)/[network]/home/lib/favorite-groups";
-import { SaveStationMenu } from "@/app/(metro)/[network]/home/ui/StationPicker";
+import { getStationDisruptions } from "@/app/(metro)/[network]/home/lib/line-disruptions";
+import type { LineStatus } from "@/app/(metro)/[network]/lib/status-utils";
+import { LineDisruptionWarning, SaveStationMenu } from "@/app/(metro)/[network]/home/ui/StationPicker";
 
 export function StationResults({
   network,
   station,
   departures,
+  lineDisruptions,
   isFavorite,
   storageError,
   onToggleFavorite,
@@ -23,6 +26,7 @@ export function StationResults({
   network: NetworkConfig;
   station: Station | null;
   departures: DeparturesViewState;
+  lineDisruptions: LineStatus[];
   isFavorite: boolean;
   storageError: boolean;
   onToggleFavorite: (station: Station) => void;
@@ -45,6 +49,10 @@ export function StationResults({
             onSaveStation={onSaveStation}
             departureGroups={departures.groups}
             onAddGroupAndSave={onAddGroupAndSave}
+          />
+          <LineDisruptionWarning
+            network={network}
+            disruptions={getStationDisruptions(station, lineDisruptions)}
           />
           <div>
             {/* A região existe sempre, para os leitores de ecrã anunciarem o aviso quando ele aparece. */}

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import { mapTrains } from "../helpers/map";
 import { waitForStableRender } from "../helpers/visual";
@@ -41,6 +42,14 @@ const APP_SCREENS: Screen[] = [
   ...["/", "/lisboa", "/porto", "/porto/estacoes/trindade", "/porto/linhas", "/porto/mapa", "/porto/viagem"].map(route),
   ...["/lisboa/sobre", "/lisboa/definicoes", "/privacidade", "/termos", "/lisboa/nao-existe"].map(route),
   { name: "estação com tempos reais", open: openStation },
+  {
+    name: "estação com aviso de perturbação",
+    open: async (page) => {
+      await mockInterruptedLines(page, ["amarela"]);
+      await page.goto("/lisboa/estacoes/cidade-universitaria");
+      await expect(page.locator(".results .line-disruption-warning")).toBeVisible();
+    },
+  },
   {
     name: "acessibilidade da estação",
     open: async (page) => {

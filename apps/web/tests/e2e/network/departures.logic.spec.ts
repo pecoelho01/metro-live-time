@@ -34,6 +34,38 @@ test.describe("partidas", () => {
     await expect(disruptionWarning).not.toContainText("Linha Azul");
   });
 
+  test("avisa na página de uma estação da linha interrompida", async ({ page }) => {
+    await mockInterruptedLines(page, ["amarela"]);
+
+    await page.goto("/lisboa/estacoes/cidade-universitaria");
+
+    const disruptionWarning = page.locator(".results .line-disruption-warning");
+    await expect(disruptionWarning).toBeVisible();
+    await expect(disruptionWarning).toContainText("Linha Amarela");
+  });
+
+  test("numa estação com várias linhas, avisa só das linhas dessa estação", async ({ page }) => {
+    await mockInterruptedLines(page, ["amarela", "verde"]);
+
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    const disruptionWarning = page.locator(".results .line-disruption-warning");
+    await expect(disruptionWarning).toContainText("Linha Amarela");
+    await expect(disruptionWarning).not.toContainText("Linha Verde");
+  });
+
+  test("não avisa na página de uma estação sem linhas afetadas", async ({ page }) => {
+    await mockInterruptedLines(page, ["amarela"]);
+    await page.goto("/lisboa");
+    // O aviso no início confirma que o estado das linhas já chegou antes de abrir a estação.
+    await expect(page.locator(".line-disruption-warning")).toContainText("Linha Amarela");
+
+    await page.getByLabel("Escolher estação").selectOption({ label: "Alameda" });
+
+    await expect(page.locator(".results").getByRole("heading", { name: "Alameda" })).toBeVisible();
+    await expect(page.locator(".results .line-disruption-warning")).toHaveCount(0);
+  });
+
   test("bloqueia a pesquisa quando todas as linhas estão interrompidas", async ({ page }) => {
     await mockInterruptedLines(page, ["amarela", "azul", "verde", "vermelha"]);
 
@@ -54,6 +86,8 @@ test.describe("partidas", () => {
     await page.waitForLoadState("networkidle");
 
     await expect(page.locator(".source-badge").first()).toHaveText("Estimado");
+    // As linhas do Porto têm o estado "Estimado", que não pode ser apresentado como perturbação.
+    await expect(page.locator(".results .line-disruption-warning")).toHaveCount(0);
     expect(waitingRequests).toEqual([]);
   });
 
