@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { mockInterruptedLines } from "../fixtures/api-mocks";
+import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import { expectNoHorizontalScroll } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
@@ -31,6 +31,15 @@ test.describe("estado das linhas (aspeto)", () => {
   test("cabe no ecrã sem scroll horizontal", async ({ page }) => {
     await page.goto("/lisboa/linhas");
     await waitForLineStatus(page);
+    await waitForStableRender(page);
+
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("cabe no ecrã sem scroll horizontal quando o histórico falha", async ({ page }) => {
+    await mockApiFailure(page, "interruptions");
+    await page.goto("/lisboa/linhas");
+    await expect(page.getByText("Histórico indisponível")).toHaveCount(4);
     await waitForStableRender(page);
 
     await expectNoHorizontalScroll(page);

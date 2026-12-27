@@ -19,12 +19,6 @@ interface InterruptionSummaryState {
   loading: boolean;
 }
 
-export const emptyInterruptionMetrics: InterruptionMetrics = {
-  last24Hours: 0,
-  last7Days: 0,
-  last30Days: 0,
-};
-
 export function useInterruptionSummary(network: NetworkConfig): InterruptionSummaryState {
   const [summary, setSummary] = useState<InterruptionSummary | null>(null);
   const [loading, setLoading] = useState(network.id === "lisbon");
