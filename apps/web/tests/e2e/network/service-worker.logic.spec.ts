@@ -1,7 +1,8 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 
 const RSC_QUERY_PARAM = "_rsc=";
+const LINES_PATH = "/lisboa/linhas";
 
 function mainMenu(page: Page) {
   return page.getByRole("navigation", { name: "Menu principal" });
@@ -20,6 +21,51 @@ async function cachedUrls(page: Page) {
     }
     return urls;
   });
+}
+
+/**
+ * Simula o clique numa notificação de linha e devolve os endereços focados e abertos. O browser só autoriza `focus()` e
+ * `openWindow()` num clique real, por isso são substituídos; `matchAll()` e `navigate()` são os do browser.
+ */
+async function clickLineNotification(context: BrowserContext) {
+  const [serviceWorker] = context.serviceWorkers();
+
+  return serviceWorker.evaluate(async (notificationUrl) => {
+    interface WindowClientStub {
+      id: string;
+      url: string;
+    }
+    interface ServiceWorkerScope {
+      clients: {
+        get: (id: string) => Promise<WindowClientStub | undefined>;
+        openWindow: (url: string) => Promise<null>;
+      };
+      WindowClient: { prototype: { focus: (this: WindowClientStub) => Promise<WindowClientStub> } };
+    }
+
+    const { clients, WindowClient } = globalThis as unknown as ServiceWorkerScope;
+    const focusedUrls: string[] = [];
+    const openedUrls: string[] = [];
+    WindowClient.prototype.focus = async function focus() {
+      // Depois de uma navegação, o cliente da página anterior já não existe e o browser não o consegue focar.
+      if (!(await clients.get(this.id))) throw new TypeError("O cliente a focar já não existe.");
+      focusedUrls.push(this.url);
+      return this;
+    };
+    clients.openWindow = async (url) => {
+      openedUrls.push(url);
+      return null;
+    };
+
+    const pendingWork: Array<Promise<unknown>> = [];
+    dispatchEvent(Object.assign(new Event("notificationclick"), {
+      notification: { close: () => undefined, data: { url: notificationUrl } },
+      waitUntil: (work: Promise<unknown>) => pendingWork.push(work),
+    }));
+    await Promise.all(pendingWork);
+
+    return { focusedUrls, openedUrls };
+  }, LINES_PATH);
 }
 
 // O resto dos e2e bloqueia o service worker; aqui é preciso para confirmar o que ele interceta (#113).
@@ -51,5 +97,44 @@ test.describe("service worker", () => {
     const urls = await cachedUrls(page);
     expect(urls.some((url) => new URL(url).pathname.startsWith("/_next/static/"))).toBe(true);
     expect(urls.filter((url) => url.includes(RSC_QUERY_PARAM))).toEqual([]);
+  });
+
+  test("clicar numa notificação leva o separador controlado à página da linha", async ({ page, context }) => {
+    await page.goto("/lisboa");
+    await waitForServiceWorkerControl(page);
+
+    const { focusedUrls, openedUrls } = await clickLineNotification(context);
+
+    await expect(page).toHaveURL(LINES_PATH);
+    expect(focusedUrls).toEqual([page.url()]);
+    expect(openedUrls).toEqual([]);
+  });
+
+  test("clicar numa notificação abre a página da linha quando o separador não é controlado", async ({ page, context }) => {
+    await page.goto("/lisboa");
+    await waitForServiceWorkerControl(page);
+    // Equivale a recarregar com Shift: a página deixa de ser controlada pelo service worker (#198).
+    const devTools = await context.newCDPSession(page);
+    const reloaded = page.waitForEvent("load");
+    await devTools.send("Page.reload", { ignoreCache: true });
+    await reloaded;
+    expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+
+    const { focusedUrls, openedUrls } = await clickLineNotification(context);
+
+    expect(openedUrls).toEqual([new URL(LINES_PATH, page.url()).href]);
+    expect(focusedUrls).toEqual([]);
+  });
+
+  test("clicar numa notificação abre a página da linha sem nenhum separador aberto", async ({ page, context }) => {
+    await page.goto("/lisboa");
+    await waitForServiceWorkerControl(page);
+    const linesUrl = new URL(LINES_PATH, page.url()).href;
+    await page.close();
+
+    const { focusedUrls, openedUrls } = await clickLineNotification(context);
+
+    expect(openedUrls).toEqual([linesUrl]);
+    expect(focusedUrls).toEqual([]);
   });
 });

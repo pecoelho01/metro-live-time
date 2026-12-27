@@ -239,25 +239,23 @@ function safeNotificationUrl(candidateUrl) {
   return targetUrl.href;
 }
 
+/**
+ * `focus()` e `openWindow()` gastam a permissão dada pelo clique, por isso só se chama um deles: `focus()` depois de o
+ * separador mudar de página, ou `openWindow()` quando não há um separador que possa navegar.
+ */
 async function openNotificationTarget(targetUrl) {
-  const windowClients = await self.clients.matchAll({
-    type: "window",
-    includeUncontrolled: true,
-  });
-  const existingClient = windowClients.find((client) => {
-    try {
-      return new URL(client.url).origin === self.location.origin;
-    } catch {
-      return false;
-    }
-  });
+  // Sem `includeUncontrolled`: `navigate()` é sempre rejeitado num separador que este service worker não controla.
+  const [controlledClient] = await self.clients.matchAll({ type: "window" });
+  const navigatedClient = controlledClient ? await navigateClient(controlledClient, targetUrl) : null;
 
-  if (existingClient) {
-    if (typeof existingClient.navigate === "function") {
-      await existingClient.navigate(targetUrl);
-    }
-    return existingClient.focus();
+  return navigatedClient ? navigatedClient.focus() : self.clients.openWindow(targetUrl);
+}
+
+/** Devolve o cliente da página nova, porque o anterior deixa de existir, ou `null` se não foi possível navegar. */
+async function navigateClient(client, targetUrl) {
+  try {
+    return await client.navigate(targetUrl);
+  } catch {
+    return null;
   }
-
-  return self.clients.openWindow(targetUrl);
 }
