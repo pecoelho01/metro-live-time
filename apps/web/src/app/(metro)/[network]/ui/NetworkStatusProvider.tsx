@@ -33,7 +33,8 @@ export function NetworkStatusProvider({ network, children }: {
   // Só a página inicial, as estações e as linhas mostram o estado. Uma página nova que use `useNetworkStatus`
   // tem de ser acrescentada aqui; caso contrário, fica sem dados.
   const isStatusShown = segment === null || segment === "estacoes" || segment === "linhas";
-  const discardCount = useRef(0);
+  const requestCount = useRef(0);
+  const latestSettledRequest = useRef(0);
   const [lines, setLines] = useState<LineStatus[]>(() => {
     return network.dataMode === "estimated"
       ? network.statusLines.map((line) => ({ line, value: "Estimado" }))
@@ -45,27 +46,31 @@ export function NetworkStatusProvider({ network, children }: {
   const refresh = useCallback(async () => {
     if (network.dataMode === "estimated") return;
 
-    const discardCountAtStart = discardCount.current;
-    // Uma resposta pedida antes de o estado ser descartado já é antiga e não pode voltar a preenchê-lo.
-    function isOutdated() {
-      return discardCount.current !== discardCountAtStart;
-    }
+    requestCount.current += 1;
+    const requestNumber = requestCount.current;
+    let updatedLines: LineStatus[] | null;
 
     try {
-      setError(false);
       const response = await fetch("/api/status", { cache: "no-store" });
       const payload: unknown = await response.json();
       if (!response.ok) throw new Error("Não foi possível consultar o estado da rede.");
-      if (!isOutdated()) setLines(parseLisbonStatus(payload));
+      updatedLines = parseLisbonStatus(payload);
     } catch {
-      if (!isOutdated()) setError(true);
-    } finally {
-      if (!isOutdated()) setLoading(false);
+      updatedLines = null;
     }
+
+    // Um pedido mais recente já terminou, ou o estado foi descartado: este resultado é antigo.
+    if (requestNumber <= latestSettledRequest.current) return;
+
+    latestSettledRequest.current = requestNumber;
+    if (updatedLines) setLines(updatedLines);
+    // O erro só muda no fim do pedido, para o aviso não desaparecer e voltar a cada tentativa falhada.
+    setError(updatedLines === null);
+    setLoading(false);
   }, [network.dataMode]);
 
   const discardStatus = useCallback(() => {
-    discardCount.current += 1;
+    latestSettledRequest.current = requestCount.current;
     setLines([]);
     setError(false);
     setLoading(true);

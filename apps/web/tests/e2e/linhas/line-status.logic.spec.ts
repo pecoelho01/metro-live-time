@@ -1,10 +1,29 @@
 import type { Page } from "@playwright/test";
-import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
+import { lisbonStatusWithInterruptions, mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import lisbonInterruptions from "../fixtures/data/lisboa/interruptions.json";
-import { expect, test } from "../fixtures/test";
+import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
+
+const STATUS_REFRESH_MS = 30_000;
+const STALE_STATUS_NOTICE = "Não foi possível atualizar. Este é o último estado conhecido.";
 
 function lineCard(page: Page, line: string) {
   return page.locator("article.status-card").filter({ hasText: `Linha ${line}` });
+}
+
+/** Retém os pedidos do estado até `release()`; `requested` indica que o primeiro já começou. */
+async function holdStatus(page: Page, response: { status?: number; json: unknown }) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  const requested = page.waitForRequest("**/api/status");
+  await page.route("**/api/status", async (route) => {
+    await released;
+    await route.fulfill(response);
+  });
+  return { requested, release };
+}
+
+function staleStatusNotice(page: Page) {
+  return page.getByRole("status").filter({ hasText: STALE_STATUS_NOTICE });
 }
 
 async function expectUnavailableHistory(page: Page, line: string) {
@@ -48,6 +67,44 @@ test.describe("estado das linhas (dados)", () => {
 
     await expect(page.getByText("Não foi possível consultar o estado atual.")).toBeVisible();
     await expect(lineCard(page, "Azul")).toContainText("Indisponível");
+  });
+
+  test("avisa que o estado não foi atualizado e retira o aviso quando recupera", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await page.goto("/lisboa/linhas");
+    await expect(lineCard(page, "Verde")).toContainText("Operacional");
+    await expect(staleStatusNotice(page)).toHaveCount(0);
+
+    await mockApiFailure(page, "status");
+    await page.clock.runFor(STATUS_REFRESH_MS);
+    await expect(staleStatusNotice(page)).toBeVisible();
+    await expect(lineCard(page, "Verde")).toContainText("Operacional");
+
+    // Durante a tentativa automática seguinte, nem o aviso nem o botão mudam.
+    const { requested, release } = await holdStatus(page, { json: lisbonStatusWithInterruptions(["verde"]) });
+    await page.clock.runFor(STATUS_REFRESH_MS);
+    await requested;
+    await expect(staleStatusNotice(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Atualizar", exact: true })).toBeEnabled();
+
+    release();
+    await expect(lineCard(page, "Verde")).toContainText("Circulação interrompida");
+    await expect(staleStatusNotice(page)).toHaveCount(0);
+  });
+
+  test("Atualizar mostra o progresso e avisa quando falha", async ({ page }) => {
+    await page.goto("/lisboa/linhas");
+    await expect(lineCard(page, "Azul")).toContainText("Operacional");
+    const { requested, release } = await holdStatus(page, { status: 503, json: { error: "Indisponível" } });
+
+    await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+    await requested;
+    await expect(page.getByRole("button", { name: "A atualizar…" })).toBeDisabled();
+    await expect(lineCard(page, "Azul")).toContainText("Operacional");
+
+    release();
+    await expect(staleStatusNotice(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Atualizar", exact: true })).toBeEnabled();
   });
 
   test("continua a mostrar o estado quando o histórico falha", async ({ page }) => {

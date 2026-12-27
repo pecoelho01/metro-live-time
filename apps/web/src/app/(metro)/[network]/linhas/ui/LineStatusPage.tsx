@@ -22,10 +22,18 @@ export function LineStatusPage({ network }: { network: NetworkConfig }) {
     summary,
     loading: summaryLoading,
   } = useInterruptionSummary(network);
+  // Só a atualização pedida pela pessoa mostra progresso no botão; a automática não o faz piscar.
+  const [refreshing, setRefreshing] = useState(false);
   const [expandedLines, setExpandedLines] = useState(() => new Set(network.statusLines));
   const displayedLines = lines.length > 0
     ? lines
     : network.statusLines.map((line) => ({ line, value: loading ? "" : "Indisponível" }));
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    await refresh();
+    setRefreshing(false);
+  }
 
   function toggleLine(line: string) {
     setExpandedLines((currentLines) => {
@@ -50,16 +58,21 @@ export function LineStatusPage({ network }: { network: NetworkConfig }) {
             <h2>Linhas</h2>
           </div>
           <RefreshButton
-            loading={loading}
-            onRefresh={() => void refresh()}
+            loading={loading || refreshing}
+            onRefresh={() => void handleRefresh()}
           />
         </div>
 
-        {error && lines.length === 0 ? (
-          <p className="notice">
-            Não foi possível consultar o estado atual.
-          </p>
-        ) : null}
+        {/* A região existe sempre, para os leitores de ecrã anunciarem o aviso quando ele aparece. */}
+        <div role="status">
+          {error ? (
+            <p className="notice">
+              {lines.length > 0
+                ? "Não foi possível atualizar. Este é o último estado conhecido."
+                : "Não foi possível consultar o estado atual."}
+            </p>
+          ) : null}
+        </div>
 
         <div className="line-status">
           {network.dataMode === "estimated"
