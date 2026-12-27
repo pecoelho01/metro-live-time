@@ -33,6 +33,19 @@ describe("polling enquanto a página está visível", () => {
     expect(refresh).toHaveBeenCalledTimes(6);
   });
 
+  it("conta o primeiro intervalo a partir de um pedido começado antes", () => {
+    stopPolling();
+    lastRequestAt = Date.now() - 4_000;
+    stopPolling = startVisiblePolling({ refresh, intervalMs: INTERVAL_MS, getLastRequestAt: () => lastRequestAt });
+
+    vi.advanceTimersByTime(INTERVAL_MS - 4_000 - 1);
+    expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(INTERVAL_MS);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it("não atualiza com a página escondida", () => {
     setTabHidden(true);
     vi.advanceTimersByTime(INTERVAL_MS * 6);
