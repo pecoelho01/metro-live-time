@@ -13,6 +13,7 @@ import { parseElevatorStatistics } from "@/app/(metro)/[network]/mapa/lib/elevat
 import { liveTrainsFromPayload } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import { resolvePlacePrediction, searchPlacePredictions } from "@/app/(metro)/[network]/viagem/lib/journey-search";
 import type { DestinationSuggestion } from "@/app/(metro)/[network]/viagem/lib/types";
+import { DELETE as deleteWebNotifications } from "@/app/api/web/notifications/route";
 import { getNetworkById } from "@/app/lib/metro/config";
 import { parseElevatorStatus } from "@/server/features/elevators/elevators.mapper";
 import { mapInterruptionSummary } from "@/server/features/interruptions/interruptions.mapper";
@@ -26,6 +27,7 @@ import {
   lisbonStatusWithInterruptions,
   PLACES_NOT_CONFIGURED_RESPONSE,
   stationExitsNear,
+  WEB_NOTIFICATIONS_RESPONSE,
 } from "./api-mocks";
 import elevators from "./data/lisboa/elevators.json";
 import interruptions from "./data/lisboa/interruptions.json";
@@ -38,6 +40,11 @@ import cacilhasDetails from "./data/lisboa/places-details-cacilhas.json";
 import operationalStatus from "./data/lisboa/status-operational.json";
 import marquesDePombalWaiting from "./data/lisboa/waiting-marques-de-pombal.json";
 import { defaultFavoriteGroup, favoriteGroupsStorageKey, homeFavoriteGroup, lisbonFavoriteGroups } from "./storage";
+
+vi.mock("@/server/features/web-push/web-push.service", () => ({
+  removeWebPushNotificationSubscription: vi.fn(),
+  saveWebPushNotificationPreferences: vi.fn(),
+}));
 
 const DATA_DIRECTORY = fileURLToPath(new URL("./data/", import.meta.url));
 const SESSION_TOKEN = "123e4567-e89b-42d3-a456-426614174000";
@@ -203,6 +210,17 @@ describe("dados de mock dos testes e2e", () => {
 
     await expect(autocompleteGooglePlaces("destino", SESSION_TOKEN, "lisbon", environment))
       .rejects.toMatchObject({ status: 503, payload: PLACES_NOT_CONFIGURED_RESPONSE });
+  });
+
+  it("a resposta das notificações é a do servidor", async () => {
+    const response = await deleteWebNotifications(new Request("https://metrolivetime.pt/api/web/notifications", {
+      method: "DELETE",
+      headers: { "content-type": "application/json", origin: "https://metrolivetime.pt" },
+      body: JSON.stringify({ installationId: `web-${SESSION_TOKEN}` }),
+    }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(WEB_NOTIFICATIONS_RESPONSE);
   });
 
   it("os grupos de favoritos são lidos sem alterações", () => {

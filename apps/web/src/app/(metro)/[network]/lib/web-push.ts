@@ -11,11 +11,16 @@ const SYNC_VALIDITY_MS = 6 * 60 * 60 * 1000;
 
 export type WebPushPermission = NotificationPermission | "unsupported";
 
+/** Motivo por que as notificações deixaram de funcionar sem a pessoa as desativar na aplicação. */
+export type WebPushLossReason = "missing-subscription" | "revoked-permission";
+
 export interface StoredWebPushPreferences {
   installationId: string;
   enabled: boolean;
   network: NetworkSlug;
   lines: string[];
+  /** Existe enquanto a pessoa não responder ao aviso: reativar ou dispensar. */
+  lossReason?: WebPushLossReason;
 }
 
 export interface WebPushSupport {
@@ -117,12 +122,21 @@ export function loadWebPushPreferences(
     throw new Error("As preferências de notificações guardadas têm linhas inválidas.");
   }
 
-  return {
+  const preferences: StoredWebPushPreferences = {
     installationId: parsedPreferences.installationId,
     enabled: parsedPreferences.enabled,
     network: parsedPreferences.network,
     lines: [...new Set(parsedPreferences.lines)],
   };
+  // Um motivo desconhecido só perde o aviso; não invalida as restantes preferências.
+  const hasPendingLoss = !preferences.enabled && isWebPushLossReason(parsedPreferences.lossReason);
+  return hasPendingLoss ? { ...preferences, lossReason: parsedPreferences.lossReason } : preferences;
+}
+
+export function withoutWebPushLoss(preferences: StoredWebPushPreferences): StoredWebPushPreferences {
+  const acknowledgedPreferences = { ...preferences };
+  delete acknowledgedPreferences.lossReason;
+  return acknowledgedPreferences;
 }
 
 export function saveWebPushPreferences(
@@ -428,6 +442,10 @@ function isStoredWebPushPreferences(preferences: unknown): preferences is Stored
     && hasKnownNetwork
     && Array.isArray(preferences.lines)
     && preferences.lines.every((line) => typeof line === "string");
+}
+
+function isWebPushLossReason(lossReason: unknown): lossReason is WebPushLossReason {
+  return lossReason === "missing-subscription" || lossReason === "revoked-permission";
 }
 
 function isIosLike(navigatorValue: Navigator): boolean {

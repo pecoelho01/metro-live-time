@@ -49,6 +49,10 @@ O axe não consegue medir o contraste do texto sobre vidro ou gradientes: para i
 
 Uma violação conhecida entra em `KNOWN_VIOLATIONS`, com a regra e o elemento; o resto do ecrã continua a ser verificado.
 
+## Notificações Web Push
+
+Os browsers dos testes não têm serviço Push. `helpers/web-push.ts` simula a permissão, o service worker e a subscrição, que se mantém entre carregamentos, e fornece uma chave VAPID de teste ao código do cliente. Essa chave só é usada quando o build não define `NEXT_PUBLIC_WEB_PUSH_VAPID_PUBLIC_KEY`, como no CI. Com a variável vazia no `.env.local` (como em `.env.example`), o valor vazio fica no build e os testes de reativação falham: retirar a linha ou dar-lhe uma chave válida antes do `pnpm build`.
+
 ## Falhas automáticas
 
 Além das asserções, um teste falha quando:

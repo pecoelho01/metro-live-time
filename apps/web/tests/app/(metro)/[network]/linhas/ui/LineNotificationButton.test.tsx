@@ -41,8 +41,10 @@ function webPushState(changes: Record<string, unknown> = {}) {
   return {
     available: true,
     busy: false,
+    dismissLoss: vi.fn(),
     enabled: false,
     error: "",
+    hasPendingLoss: false,
     hasPreferences: false,
     isLineSelected: () => false,
     permission: "default" as const,

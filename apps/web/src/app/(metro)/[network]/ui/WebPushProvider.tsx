@@ -24,7 +24,9 @@ import {
   synchronizeAndRecordWebPush,
   unsubscribeWebPush,
   waitForReadyServiceWorker,
+  withoutWebPushLoss,
   type StoredWebPushPreferences,
+  type WebPushLossReason,
   type WebPushPermission,
 } from "@/app/(metro)/[network]/lib/web-push";
 import type { NetworkConfig } from "@/app/lib/metro/types";
@@ -32,8 +34,10 @@ import type { NetworkConfig } from "@/app/lib/metro/types";
 interface WebPushContextValue {
   available: boolean;
   busy: boolean;
+  dismissLoss: () => void;
   enabled: boolean;
   error: string;
+  hasPendingLoss: boolean;
   hasPreferences: boolean;
   isLineSelected: (line: string) => boolean;
   permission: WebPushPermission;
@@ -50,11 +54,10 @@ const MISSING_SUBSCRIPTION_MESSAGE =
   "A subscrição deste browser deixou de existir. Volta a ativar as notificações.";
 const REVOKED_PERMISSION_MESSAGE =
   "A permissão deixou de estar ativa. As notificações foram desativadas.";
-
-interface PreferencesReconciliation {
-  preferences: StoredWebPushPreferences;
-  reason: string;
-}
+const LOSS_MESSAGES: Record<WebPushLossReason, string> = {
+  "missing-subscription": MISSING_SUBSCRIPTION_MESSAGE,
+  "revoked-permission": REVOKED_PERMISSION_MESSAGE,
+};
 
 export function WebPushProvider({ children, network }: {
   children: ReactNode;
@@ -87,17 +90,18 @@ export function WebPushProvider({ children, network }: {
 
         setPreferences(storedPreferences);
         setEnabledState(Boolean(storedPreferences?.enabled));
+        if (storedPreferences?.lossReason) setError(LOSS_MESSAGES[storedPreferences.lossReason]);
         if (!storedPreferences?.enabled) return;
 
-        const reconciliation = await reconcileEnabledPreferences(
+        const lossReason = await reconcileEnabledPreferences(
           storedPreferences,
           support.supported && supportsNetworkNotifications,
         );
-        if (!isActive || !reconciliation) return;
+        if (!isActive || !lossReason) return;
 
-        setPreferences(reconciliation.preferences);
+        setPreferences({ ...storedPreferences, enabled: false, lossReason });
         setEnabledState(false);
-        setError(reconciliation.reason);
+        setError(LOSS_MESSAGES[lossReason]);
       } catch (initializationError) {
         if (isActive) setError(errorMessage(initializationError));
       } finally {
@@ -134,7 +138,7 @@ export function WebPushProvider({ children, network }: {
         registration,
         vapidPublicKey: VAPID_PUBLIC_KEY,
       });
-      const enabledPreferences = { ...pendingPreferences, enabled: true };
+      const enabledPreferences = { ...withoutWebPushLoss(pendingPreferences), enabled: true };
       await synchronizeAndRecordWebPush(localStorage, enabledPreferences, subscription);
       saveWebPushPreferences(localStorage, enabledPreferences);
 
@@ -155,6 +159,7 @@ export function WebPushProvider({ children, network }: {
     try {
       if (preferences) {
         const disabledPreferences = await disableStoredPreferences(preferences);
+        saveWebPushPreferences(localStorage, disabledPreferences);
         setPreferences(disabledPreferences);
       }
       setEnabledState(false);
@@ -221,12 +226,30 @@ export function WebPushProvider({ children, network }: {
     }
   }, [preferences]);
 
+  const dismissLoss = useCallback(() => {
+    setError("");
+    try {
+      // Outro separador pode ter reativado as notificações: parte do que está guardado, não do que está em memória.
+      const storedPreferences = loadWebPushPreferences(localStorage, network);
+      if (storedPreferences?.lossReason) {
+        saveWebPushPreferences(localStorage, withoutWebPushLoss(storedPreferences));
+      }
+      setPreferences(storedPreferences && withoutWebPushLoss(storedPreferences));
+      setEnabledState(Boolean(storedPreferences?.enabled));
+    } catch {
+      // Sem armazenamento, o aviso é dispensado só até ao próximo carregamento.
+      setPreferences((currentPreferences) => currentPreferences && withoutWebPushLoss(currentPreferences));
+    }
+  }, [network]);
+
   const selectedLines = useMemo(() => preferences?.lines ?? [], [preferences]);
   const contextValue = useMemo<WebPushContextValue>(() => ({
     available,
     busy,
+    dismissLoss,
     enabled,
     error,
+    hasPendingLoss: preferences?.lossReason !== undefined,
     hasPreferences: preferences !== null,
     isLineSelected: (line) => selectedLines.includes(line),
     permission,
@@ -238,6 +261,7 @@ export function WebPushProvider({ children, network }: {
   }), [
     available,
     busy,
+    dismissLoss,
     enabled,
     error,
     permission,
@@ -270,16 +294,17 @@ function errorMessage(error: unknown): string {
 
 /**
  * Confirma que preferências ativas guardadas ainda correspondem a uma permissão e
- * a uma subscrição reais. Devolve as preferências desativadas e o motivo quando não
- * correspondem, ou `null` quando está tudo coerente.
+ * a uma subscrição reais. Quando não correspondem, desativa-as e devolve o motivo; devolve
+ * `null` quando está tudo coerente. Se o servidor não responder, falha antes de guardar: as
+ * preferências continuam ativas e o próximo carregamento volta a tentar.
  */
 async function reconcileEnabledPreferences(
   storedPreferences: StoredWebPushPreferences,
   canUseNetworkPush: boolean,
-): Promise<PreferencesReconciliation | null> {
+): Promise<WebPushLossReason | null> {
   if (currentWebPushPermission() !== "granted") {
-    const disabledPreferences = await disableStoredPreferences(storedPreferences);
-    return { preferences: disabledPreferences, reason: REVOKED_PERMISSION_MESSAGE };
+    await disableStoredPreferences(storedPreferences);
+    return recordWebPushLoss(storedPreferences, "revoked-permission");
   }
   if (!canUseNetworkPush || Notification.permission !== "granted") {
     return null;
@@ -295,10 +320,17 @@ async function reconcileEnabledPreferences(
   }
 
   clearWebPushSyncRecord(localStorage);
-  const disabledPreferences = { ...storedPreferences, enabled: false };
   await deleteWebPushSubscription(storedPreferences.installationId);
-  saveWebPushPreferences(localStorage, disabledPreferences);
-  return { preferences: disabledPreferences, reason: MISSING_SUBSCRIPTION_MESSAGE };
+  return recordWebPushLoss(storedPreferences, "missing-subscription");
+}
+
+function recordWebPushLoss(preferences: StoredWebPushPreferences, lossReason: WebPushLossReason) {
+  try {
+    saveWebPushPreferences(localStorage, { ...preferences, enabled: false, lossReason });
+  } catch {
+    // O aviso aparece na mesma; sem o registo, o próximo carregamento volta a detetar a perda.
+  }
+  return lossReason;
 }
 
 /** Desativa as notificações no browser quando possível e, em alternativa, apenas no servidor. */
@@ -307,15 +339,10 @@ async function disableStoredPreferences(
 ): Promise<StoredWebPushPreferences> {
   clearWebPushSyncRecord(localStorage);
   const registration = await readyServiceWorkerIfAvailable();
-  let disabledPreferences: StoredWebPushPreferences;
-  if (registration) {
-    disabledPreferences = await disableWebPush(preferences, registration);
-  } else {
-    await deleteWebPushSubscription(preferences.installationId);
-    disabledPreferences = { ...preferences, enabled: false };
-  }
-  saveWebPushPreferences(localStorage, disabledPreferences);
-  return disabledPreferences;
+  if (registration) return disableWebPush(preferences, registration);
+
+  await deleteWebPushSubscription(preferences.installationId);
+  return { ...preferences, enabled: false };
 }
 
 async function readyServiceWorkerIfAvailable(): Promise<ServiceWorkerRegistration | null> {
