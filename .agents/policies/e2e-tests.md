@@ -32,7 +32,7 @@ Ponto de partida para encontrar os testes afetados; os caminhos são relativos a
 | Animações | `casos-raros/` (menos movimento) e a fluidez |
 | Diálogos, separadores, foco ou teclado | `acessibilidade/keyboard.logic.spec.ts` e os testes de interação da rota |
 | Resposta ou endpoint de `/api/*` | `fixtures/data/`, `fixtures/api-mocks.ts`, `fixtures/mock-data.test.ts` e os `*.logic.spec.ts` que usam esses dados |
-| Atualização automática ou intervalos de tempo | `network/live-refresh.logic.spec.ts` |
+| Atualização automática, intervalos de tempo ou pedidos de tempos partilhados entre páginas | `network/live-refresh.logic.spec.ts` |
 | Horários, estimativas ou partidas | `network/departures.logic.spec.ts`, `estacoes/`, `viagem/`, `mapa/` e `casos-raros/` (fim do serviço) |
 | Configuração ou dados das redes (`apps/web/src/app/lib/metro/`) | Lisboa e Porto em todas as rotas que usam esses dados |
 | Favoritos, preferências ou chaves do armazenamento | `fixtures/storage.ts`, `network/favorites.*.spec.ts` e `definicoes/` |
