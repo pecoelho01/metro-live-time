@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { mockInterruptedLines } from "../fixtures/api-mocks";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
@@ -19,6 +19,23 @@ async function waitForFavoriteTimes(page: Page) {
 async function waitForStationData(page: Page) {
   await expect(page.locator("article.direction.live").first()).toBeVisible();
   await expect(page.locator(".station-accessibility-overview")).toContainText("1 de 2 elevadores operacionais");
+}
+
+/** Altura do cartão e posição e tamanho de cada coluna de tempo, em relação ao cartão. */
+function departureCardShape(card: Locator) {
+  return card.evaluate((element) => {
+    const cardBounds = element.getBoundingClientRect();
+    const timeColumns = Array.from(element.querySelectorAll(".train-time"), (column) => {
+      const bounds = column.getBoundingClientRect();
+      return {
+        left: Math.round(bounds.left - cardBounds.left),
+        top: Math.round(bounds.top - cardBounds.top),
+        width: Math.round(bounds.width),
+        height: Math.round(bounds.height),
+      };
+    });
+    return { height: Math.round(cardBounds.height), timeColumns };
+  });
 }
 
 test.describe("início da rede (aspeto)", () => {
@@ -88,6 +105,32 @@ test.describe("início da rede (aspeto)", () => {
     await waitForStableRender(page);
 
     await expectNoHorizontalScroll(page);
+  });
+
+  test("o esqueleto das partidas tem a forma dos cartões finais", async ({ page }) => {
+    let releaseWaitingTimes = () => {};
+    const waitingTimesReleased = new Promise<void>((resolve) => { releaseWaitingTimes = resolve; });
+    await page.route("**/api/waiting/*", async (route) => {
+      await waitingTimesReleased;
+      await route.fallback();
+    });
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    const skeletonCard = page.locator(".departure-card-skeleton").first();
+    await expect(skeletonCard).toBeVisible();
+    await waitForStableRender(page);
+    const headerBlocks = skeletonCard.locator(".direction-header .skeleton-block");
+    await expect(headerBlocks).toHaveCount(2);
+    for (const headerBlock of await headerBlocks.all()) {
+      await expect(headerBlock).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    }
+    const skeletonShape = await departureCardShape(skeletonCard);
+
+    releaseWaitingTimes();
+    await waitForStationData(page);
+    await waitForStableRender(page);
+
+    expect(skeletonShape).toEqual(await departureCardShape(page.locator("article.direction.live").first()));
   });
 
   test("alvos do início com o tamanho mínimo", async ({ page, isMobile }) => {

@@ -258,12 +258,11 @@
 
 .skeleton-block--label {
   height: 14px;
-  width: min(160px, 54%);
+  width: min(80px, 100%);
 }
 
 .skeleton-block--time {
   height: 24px;
-  justify-self: end;
   width: 54px;
 }
 
@@ -440,7 +439,7 @@
     font-size: 13px;
   }
 
-  #homeView .direction-header > span,
+  #homeView .direction-header > .source-badge,
   #homeView .direction[class*="line-"] .direction-header .source-badge {
     background: transparent;
     border: 0;

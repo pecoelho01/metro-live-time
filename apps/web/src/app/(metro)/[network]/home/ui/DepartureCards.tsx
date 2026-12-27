@@ -65,12 +65,14 @@ function DepartureCardsSkeleton({ cardCount }: { cardCount: number }) {
             <span className="skeleton-block skeleton-block--direction" />
             <span className="skeleton-block skeleton-block--badge" />
           </div>
-          {Array.from({ length: 3 }, (_, rowIndex) => (
-            <div className="train-row" key={rowIndex}>
-              <span className="skeleton-block skeleton-block--label" />
-              <span className="skeleton-block skeleton-block--time" />
-            </div>
-          ))}
+          <div className="train-times">
+            {trainLabels.map((label) => (
+              <div className="train-time" key={label}>
+                <span className="skeleton-block skeleton-block--label" />
+                <span className="skeleton-block skeleton-block--time" />
+              </div>
+            ))}
+          </div>
         </article>
       ))}
     </div>
