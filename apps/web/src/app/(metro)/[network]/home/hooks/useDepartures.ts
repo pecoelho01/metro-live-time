@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createDepartureGroups, type DepartureGroup } from "@/app/(metro)/[network]/lib/departures";
+import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
+
+const DEPARTURES_REFRESH_INTERVAL_MS = 10_000;
 
 interface DeparturesState {
   groups: DepartureGroup[];
@@ -17,6 +20,7 @@ export function useDepartures(station: Station | null, network: NetworkConfig): 
   const [loading, setLoading] = useState(Boolean(station));
   const [estimatedFallback, setEstimatedFallback] = useState(network.dataMode === "estimated");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const lastRequestAt = useRef(0);
 
   const refresh = useCallback(async () => {
     if (!station) {
@@ -24,6 +28,7 @@ export function useDepartures(station: Station | null, network: NetworkConfig): 
       return;
     }
 
+    lastRequestAt.current = Date.now();
     setLoading(true);
     if (network.dataMode === "estimated") {
       setGroups(createDepartureGroups([], station, network));
@@ -59,10 +64,11 @@ export function useDepartures(station: Station | null, network: NetworkConfig): 
     void refresh();
     if (!station) return;
 
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 10_000);
-    return () => window.clearInterval(timer);
+    return startVisiblePolling({
+      refresh,
+      intervalMs: DEPARTURES_REFRESH_INTERVAL_MS,
+      getLastRequestAt: () => lastRequestAt.current,
+    });
   }, [refresh, station]);
 
   return { groups, loading, estimatedFallback, updatedAt, refresh };
