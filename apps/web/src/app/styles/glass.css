@@ -299,6 +299,8 @@
   .follow-train-button,
   .line-notification-button,
   .settings-danger button,
+  .push-loss-notice__primary,
+  .push-loss-notice__secondary,
   .refresh {
     border-radius: 999px;
   }
@@ -306,6 +308,7 @@
   .refresh-button,
   .nearest-button,
   #homeView .nearest-button,
+  .push-loss-notice__primary,
   .journey-submit {
     background: var(--glass-active-bg);
     border-color: var(--glass-active-border);
@@ -320,6 +323,7 @@
   .icon-button,
   .network-switch,
   .station-favorite-toggle,
+  .push-loss-notice__secondary,
   .favorite-toggle {
     background: var(--content-bg);
     border-color: var(--content-border);

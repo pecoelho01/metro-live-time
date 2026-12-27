@@ -351,6 +351,66 @@
   margin: 0 0 12px;
   padding: 10px 11px;
 }
+
+/* Aviso de que as notificações deixaram de funcionar, no topo das páginas da rede. */
+.push-loss-notice {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 16px;
+  font-weight: 400;
+  gap: 12px 20px;
+  justify-content: space-between;
+  margin: 0;
+  padding: 14px 16px;
+}
+
+/* Fora do fluxo, para a região vazia não acrescentar um espaço à grelha da página. */
+.push-loss-notice--idle {
+  position: absolute;
+}
+
+.push-loss-notice p {
+  margin: 0;
+}
+
+.push-loss-notice .push-loss-notice__title {
+  font-weight: 800;
+}
+
+.push-loss-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.push-loss-notice__primary,
+.push-loss-notice__secondary {
+  align-items: center;
+  border: 1px solid;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 800;
+  justify-content: center;
+  min-height: 44px;
+  /* Com 14 px, os dois botões cabem na mesma linha em 320 px. */
+  padding: 0 14px;
+  text-decoration: none;
+}
+
+.push-loss-notice__primary {
+  color: var(--on-active);
+}
+
+.push-loss-notice__secondary {
+  color: var(--ink);
+}
+
+.push-loss-notice__actions [aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.65;
+}
 }
 
 @layer responsive {
