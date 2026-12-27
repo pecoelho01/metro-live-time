@@ -41,6 +41,7 @@ const WAITING_BY_STATION_CODE: Record<string, unknown> = {
   ALL: NETWORK_WAITING_RESPONSE,
 };
 export const EMPTY_WAITING_RESPONSE = { resposta: [], codigo: "200" };
+export const WEB_NOTIFICATIONS_RESPONSE = { ok: true };
 export const PLACES_NOT_CONFIGURED_RESPONSE = { error: "places_not_configured" };
 // Desvio pequeno para a saída ficar a poucos metros do centro da estação.
 const STATION_EXIT_OFFSET_DEGREES = 0.0004;
@@ -52,6 +53,7 @@ const API_ROUTES = {
   stationExits: "**/api/station-exits?*",
   placesAutocomplete: "**/api/places/autocomplete",
   placesDetails: "**/api/places/details",
+  webNotifications: "**/api/web/notifications",
 };
 export type ApiEndpoint = keyof typeof API_ROUTES;
 
@@ -82,6 +84,7 @@ export async function mockMetroApi(page: Page, onUnmockedRequest: (request: Requ
   await page.route(API_ROUTES.stationExits, respondWithStationExit);
   await page.route(API_ROUTES.placesAutocomplete, (route) => route.fulfill({ json: placesAutocomplete }));
   await page.route(API_ROUTES.placesDetails, (route) => route.fulfill({ json: placesDetails }));
+  await page.route(API_ROUTES.webNotifications, (route) => route.fulfill({ json: WEB_NOTIFICATIONS_RESPONSE }));
 }
 
 export async function mockInterruptedLines(page: Page, interruptedLines: LisbonLineName[]) {

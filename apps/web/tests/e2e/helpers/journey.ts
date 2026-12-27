@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
 
+/** Motivo para ignorar os testes do planeador enquanto `/viagem` mostra o ecrã de manutenção. */
+export const PLANNER_MAINTENANCE_REASON = "o planeador de viagem está em manutenção";
+
 interface PlannedJourney {
   /** Caminho do planeador da rede, por exemplo `/porto/viagem`. */
   plannerPath?: string;

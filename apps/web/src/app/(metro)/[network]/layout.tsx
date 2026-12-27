@@ -6,6 +6,7 @@ import { MainNavigation } from "@/app/(metro)/[network]/ui/MainNavigation";
 import { NetworkSwitchLink } from "@/app/(metro)/[network]/ui/NetworkSwitchLink";
 import { NetworkStatusProvider } from "@/app/(metro)/[network]/ui/NetworkStatusProvider";
 import { SettingsLink } from "@/app/(metro)/[network]/ui/SettingsLink";
+import { WebPushLossNotice } from "@/app/(metro)/[network]/ui/WebPushLossNotice";
 import { WebPushProvider } from "@/app/(metro)/[network]/ui/WebPushProvider";
 import { getNetworkBySlug, getNetworks } from "@/app/lib/metro/config";
 
@@ -49,6 +50,7 @@ export default async function MetroLayout({ children, params }: {
             </div>
           </header>
           <MainNavigation network={network} />
+          <WebPushLossNotice network={network} />
           {children}
         </main>
       </WebPushProvider>

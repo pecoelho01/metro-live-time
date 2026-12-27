@@ -49,6 +49,10 @@ O axe não consegue medir o contraste do texto sobre vidro ou gradientes: para i
 
 Uma violação conhecida entra em `KNOWN_VIOLATIONS`, com a regra e o elemento; o resto do ecrã continua a ser verificado.
 
+## Notificações Web Push
+
+Os browsers dos testes não têm serviço Push. `helpers/web-push.ts` simula a permissão, o service worker e a subscrição, que se mantém entre carregamentos, e fornece uma chave VAPID de teste ao código do cliente. Essa chave só é usada quando o build não define `NEXT_PUBLIC_WEB_PUSH_VAPID_PUBLIC_KEY`, como no CI. Com a variável vazia no `.env.local` (como em `.env.example`), o valor vazio fica no build e os testes de reativação falham: retirar a linha ou dar-lhe uma chave válida antes do `pnpm build`.
+
 ## Falhas automáticas
 
 Além das asserções, um teste falha quando:
@@ -121,6 +125,10 @@ Também se corre à mão em GitHub → Actions → **Testes e2e (noturno)** → 
 Um teste é marcado com `test.fail` quando a interface tem um problema conhecido, e fica nesta lista com o issue. Quando for corrigido, o teste passa e o Playwright falha para lembrar de remover o `test.fail`:
 
 De momento não há falhas conhecidas.
+
+### Planeador em manutenção
+
+Enquanto `/viagem` mostra o ecrã de manutenção, os testes que precisam do planeador são ignorados com `PLANNER_MAINTENANCE_REASON` (`helpers/journey.ts`). Ao repor o planeador, reverter a alteração que o pôs em manutenção: remove os `test.skip` e repõe o ecrã "viagem com transbordo" em `acessibilidade/axe.logic.spec.ts`.
 
 ## Dados de teste
 

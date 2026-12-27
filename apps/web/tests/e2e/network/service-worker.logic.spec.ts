@@ -36,6 +36,9 @@ test.describe("service worker", () => {
         rscResponses.push({ url: response.url(), fromServiceWorker: response.fromServiceWorker() });
       }
     });
+    // Ao recarregar, o prefetch do menu volta a ser pedido, agora com o service worker já a controlar a página.
+    await page.reload();
+    await expect.poll(() => rscResponses.length, "respostas RSC observadas").toBeGreaterThan(0);
 
     for (const label of ["Viagem", "Linhas", "Mapa"]) {
       await mainMenu(page).getByRole("link", { name: label, exact: true }).click();
@@ -43,7 +46,6 @@ test.describe("service worker", () => {
         .toHaveAttribute("aria-current", "page");
     }
 
-    expect(rscResponses.length).toBeGreaterThan(0);
     expect(rscResponses.filter((response) => response.fromServiceWorker)).toEqual([]);
 
     const urls = await cachedUrls(page);

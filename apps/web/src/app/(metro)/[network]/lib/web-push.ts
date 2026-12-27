@@ -2,18 +2,25 @@ import type { NetworkConfig, NetworkSlug } from "@/app/lib/metro/types";
 import { isRecord } from "@/app/lib/records";
 
 export const WEB_PUSH_STORAGE_KEY = "metrolivetime.web-push.preferences.v1";
+export const WEB_PUSH_SYNC_STORAGE_KEY = "metrolivetime.web-push.sync.v1";
 
 const WEB_PUSH_API_PATH = "/api/web/notifications";
 const INSTALLATION_ID_PATTERN = /^web-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SERVICE_WORKER_READY_TIMEOUT_MS = 10_000;
+const SYNC_VALIDITY_MS = 6 * 60 * 60 * 1000;
 
 export type WebPushPermission = NotificationPermission | "unsupported";
+
+/** Motivo por que as notificações deixaram de funcionar sem a pessoa as desativar na aplicação. */
+export type WebPushLossReason = "missing-subscription" | "revoked-permission";
 
 export interface StoredWebPushPreferences {
   installationId: string;
   enabled: boolean;
   network: NetworkSlug;
   lines: string[];
+  /** Existe enquanto a pessoa não responder ao aviso: reativar ou dispensar. */
+  lossReason?: WebPushLossReason;
 }
 
 export interface WebPushSupport {
@@ -25,6 +32,11 @@ export interface SerializedPushSubscription {
   endpoint: string;
   expirationTime: number | null;
   keys: { auth: string; p256dh: string };
+}
+
+interface WebPushSyncRecord {
+  hash: string;
+  syncedAt: number;
 }
 
 interface WebPushBrowserScope {
@@ -110,12 +122,21 @@ export function loadWebPushPreferences(
     throw new Error("As preferências de notificações guardadas têm linhas inválidas.");
   }
 
-  return {
+  const preferences: StoredWebPushPreferences = {
     installationId: parsedPreferences.installationId,
     enabled: parsedPreferences.enabled,
     network: parsedPreferences.network,
     lines: [...new Set(parsedPreferences.lines)],
   };
+  // Um motivo desconhecido só perde o aviso; não invalida as restantes preferências.
+  const hasPendingLoss = !preferences.enabled && isWebPushLossReason(parsedPreferences.lossReason);
+  return hasPendingLoss ? { ...preferences, lossReason: parsedPreferences.lossReason } : preferences;
+}
+
+export function withoutWebPushLoss(preferences: StoredWebPushPreferences): StoredWebPushPreferences {
+  const acknowledgedPreferences = { ...preferences };
+  delete acknowledgedPreferences.lossReason;
+  return acknowledgedPreferences;
 }
 
 export function saveWebPushPreferences(
@@ -226,6 +247,50 @@ export async function synchronizeWebPushPreferences(
   await requireSuccessfulNotificationResponse(response);
 }
 
+/** Sincroniza com o servidor e regista o que foi enviado, para o próximo carregamento não o repetir. */
+export async function synchronizeAndRecordWebPush(
+  storage: Pick<Storage, "setItem" | "removeItem">,
+  preferences: StoredWebPushPreferences,
+  subscription: PushSubscription,
+): Promise<void> {
+  // Um pedido falhado pode ter chegado ao servidor, por isso o registo anterior deixa de ser fiável.
+  clearWebPushSyncRecord(storage);
+  await synchronizeWebPushPreferences(preferences, subscription);
+
+  const hash = await hashWebPushState(preferences, subscription);
+  if (!hash) return;
+
+  const syncRecord: WebPushSyncRecord = { hash, syncedAt: Date.now() };
+  try {
+    storage.setItem(WEB_PUSH_SYNC_STORAGE_KEY, JSON.stringify(syncRecord));
+  } catch {
+    // Sem registo, o próximo carregamento volta a sincronizar; as notificações continuam a funcionar.
+  }
+}
+
+/** Indica se estas preferências e esta subscrição já foram sincronizadas nas últimas 6 horas. */
+export async function isWebPushRecentlySynchronized(
+  storage: Pick<Storage, "getItem">,
+  preferences: StoredWebPushPreferences,
+  subscription: PushSubscription,
+): Promise<boolean> {
+  const syncRecord = loadWebPushSyncRecord(storage);
+  if (!syncRecord) return false;
+
+  const elapsedMilliseconds = Date.now() - syncRecord.syncedAt;
+  if (elapsedMilliseconds < 0 || elapsedMilliseconds >= SYNC_VALIDITY_MS) return false;
+
+  return syncRecord.hash === await hashWebPushState(preferences, subscription);
+}
+
+export function clearWebPushSyncRecord(storage: Pick<Storage, "removeItem">): void {
+  try {
+    storage.removeItem(WEB_PUSH_SYNC_STORAGE_KEY);
+  } catch {
+    // O registo só evita pedidos repetidos: não o conseguir apagar não pode impedir a operação.
+  }
+}
+
 export async function deleteWebPushSubscription(
   installationId: string,
   { fetchRequest = fetch }: WebPushRequestDependencies = {},
@@ -271,6 +336,37 @@ export function permissionLabel(permission: WebPushPermission): string {
       return "Ainda não pedida";
     case "unsupported":
       return "Não suportada";
+  }
+}
+
+function loadWebPushSyncRecord(storage: Pick<Storage, "getItem">): WebPushSyncRecord | null {
+  try {
+    const syncRecord: unknown = JSON.parse(storage.getItem(WEB_PUSH_SYNC_STORAGE_KEY) ?? "null");
+    return isWebPushSyncRecord(syncRecord) ? syncRecord : null;
+  } catch {
+    // Um registo ilegível equivale a não haver registo: as preferências voltam a ser sincronizadas.
+    return null;
+  }
+}
+
+/** Resume o estado enviado ao servidor, para o endpoint nunca ficar legível no armazenamento. */
+async function hashWebPushState(
+  preferences: StoredWebPushPreferences,
+  subscription: PushSubscription,
+): Promise<string | null> {
+  const synchronizedState = JSON.stringify([
+    preferences.installationId,
+    preferences.enabled,
+    preferences.network,
+    [...preferences.lines].sort((firstLine, secondLine) => firstLine.localeCompare(secondLine)),
+    serializePushSubscription(subscription),
+  ]);
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(synchronizedState));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    // Sem hash não há registo, e cada carregamento sincroniza como se fosse o primeiro.
+    return null;
   }
 }
 
@@ -328,6 +424,12 @@ async function requireSuccessfulNotificationResponse(response: Response): Promis
   throw new Error(message);
 }
 
+function isWebPushSyncRecord(syncRecord: unknown): syncRecord is WebPushSyncRecord {
+  return isRecord(syncRecord)
+    && typeof syncRecord.hash === "string"
+    && typeof syncRecord.syncedAt === "number";
+}
+
 function isStoredWebPushPreferences(preferences: unknown): preferences is StoredWebPushPreferences {
   if (!isRecord(preferences)) {
     return false;
@@ -340,6 +442,10 @@ function isStoredWebPushPreferences(preferences: unknown): preferences is Stored
     && hasKnownNetwork
     && Array.isArray(preferences.lines)
     && preferences.lines.every((line) => typeof line === "string");
+}
+
+function isWebPushLossReason(lossReason: unknown): lossReason is WebPushLossReason {
+  return lossReason === "missing-subscription" || lossReason === "revoked-permission";
 }
 
 function isIosLike(navigatorValue: Navigator): boolean {
