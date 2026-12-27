@@ -1,7 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
-import { planJourneyToOceanario } from "../helpers/journey";
 import { mapTrains } from "../helpers/map";
 import { waitForStableRender } from "../helpers/visual";
 
@@ -69,13 +68,6 @@ const APP_SCREENS: Screen[] = [
     open: async (page) => {
       await page.goto("/lisboa/mapa");
       await expect(mapTrains(page).first()).toBeVisible();
-    },
-  },
-  {
-    name: "viagem com transbordo",
-    open: async (page) => {
-      await planJourneyToOceanario(page);
-      await expect(page.locator(".journey-leg")).toHaveCount(2);
     },
   },
   {

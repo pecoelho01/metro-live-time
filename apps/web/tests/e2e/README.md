@@ -122,6 +122,10 @@ Um teste é marcado com `test.fail` quando a interface tem um problema conhecido
 
 De momento não há falhas conhecidas.
 
+### Planeador em manutenção
+
+Enquanto `/viagem` mostra o ecrã de manutenção, os testes que precisam do planeador são ignorados com `PLANNER_MAINTENANCE_REASON` (`helpers/journey.ts`). Ao repor o planeador, reverter a alteração que o pôs em manutenção: remove os `test.skip` e repõe o ecrã "viagem com transbordo" em `acessibilidade/axe.logic.spec.ts`.
+
 ## Dados de teste
 
 As respostas fixas estão em `fixtures/data/` e os pedidos externos (Google Maps, mosaicos do OpenStreetMap) são bloqueados. As imagens externas (mosaicos do mapa) recebem um PNG transparente e os restantes pedidos externos são cancelados, por isso o iframe da localização e o fundo do mapa aparecem vazios nas capturas.

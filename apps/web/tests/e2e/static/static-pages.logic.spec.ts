@@ -1,7 +1,9 @@
 import { expect, test } from "../fixtures/test";
+import { PLANNER_MAINTENANCE_REASON } from "../helpers/journey";
 
 test.describe("páginas estáticas (dados)", () => {
   test("as páginas legais abrem a partir do planeador de viagem", async ({ page }) => {
+    test.skip(true, PLANNER_MAINTENANCE_REASON);
     await page.goto("/lisboa/viagem");
 
     await page.getByRole("link", { name: "Privacidade" }).click();
