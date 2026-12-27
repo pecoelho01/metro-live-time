@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
-import { lisbonStatusWithInterruptions, mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
+import {
+  lisbonStatusWithInterruptions,
+  mockApiFailure,
+  mockInterruptedLines,
+  NETWORK_WAITING_RESPONSE,
+} from "../fixtures/api-mocks";
 import marquesDePombalWaiting from "../fixtures/data/lisboa/waiting-marques-de-pombal.json";
+import saldanhaWaiting from "../fixtures/data/lisboa/waiting-saldanha.json";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import { PLANNER_MAINTENANCE_REASON, planJourneyToOceanario } from "../helpers/journey";
@@ -389,5 +395,107 @@ test.describe("escolha de uma estação na página inicial", () => {
     // Provar que um pedido não acontece exige esperar pela rede parada.
     await page.waitForLoadState("networkidle");
     expect(onlyWaitingPaths(liveRequests)).toEqual([MARQUES_DE_POMBAL_WAITING_PATH]);
+  });
+});
+
+test.describe("vários tempos num só pedido", () => {
+  const NETWORK_WAITING_PATH = "/api/waiting/ALL";
+  const NETWORK_WAITING_ROUTE = "**/api/waiting/ALL";
+  const SALDANHA_WAITING_PATH = "/api/waiting/SA";
+  const SALDANHA_WAIT = "5m 04s";
+  const DELAYED_SALDANHA_WAIT = "7m 04s";
+  // Comboio da Vermelha para o Aeroporto (destino 60), o segundo troço da viagem até ao Oceanário.
+  const SALDANHA_RED_LINE_RECORD = {
+    ...saldanhaWaiting.resposta[0],
+    cais: "SAC1",
+    comboio: "1C",
+    tempoChegada1: "200",
+    comboio2: "2C",
+    tempoChegada2: "500",
+    comboio3: "3C",
+    tempoChegada3: "800",
+    destino: "60",
+  };
+  // A viagem arredonda para minutos inteiros.
+  const YELLOW_LINE_JOURNEY_WAITS = ["1 m", "6 m", "11 m"];
+  const RED_LINE_JOURNEY_WAITS = ["3 m", "8 m", "13 m"];
+
+  function favoriteRow(page: Page, stationName: string) {
+    return page.locator(".favorite-station-row")
+      .filter({ has: page.getByRole("button", { name: stationName, exact: true }) });
+  }
+
+  async function openTwoFavorites(page: Page) {
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP", "SA"])]));
+    await page.goto("/lisboa");
+  }
+
+  async function expectOwnTimes(page: Page) {
+    await expect(favoriteRow(page, "Marquês de Pombal")).toContainText(INITIAL_WAIT);
+    await expect(favoriteRow(page, "Marquês de Pombal")).not.toContainText(SALDANHA_WAIT);
+    await expect(favoriteRow(page, "Saldanha")).toContainText(SALDANHA_WAIT);
+    await expect(favoriteRow(page, "Saldanha")).not.toContainText(INITIAL_WAIT);
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+  });
+
+  test("dois favoritos fazem um pedido por ciclo e cada um mostra os seus tempos", async ({ page }) => {
+    const liveRequests = trackLiveRequests(page);
+    await openTwoFavorites(page);
+    await expectOwnTimes(page);
+    expect(onlyWaitingPaths(liveRequests)).toEqual([NETWORK_WAITING_PATH]);
+
+    const delayedPlatforms = NETWORK_WAITING_RESPONSE.resposta.map((platform) => ({
+      ...platform,
+      tempoChegada1: delayedArrival(platform.tempoChegada1),
+    }));
+    await page.route(NETWORK_WAITING_ROUTE, (route) => route.fulfill({ json: { resposta: delayedPlatforms } }));
+    await page.clock.runFor(WAITING_REFRESH_MS);
+
+    await expect(favoriteRow(page, "Marquês de Pombal")).toContainText(DELAYED_WAIT);
+    await expect(favoriteRow(page, "Saldanha")).toContainText(DELAYED_SALDANHA_WAIT);
+    expect(onlyWaitingPaths(liveRequests)).toEqual([NETWORK_WAITING_PATH, NETWORK_WAITING_PATH]);
+  });
+
+  test("se o pedido da rede falhar, cada favorito pede os seus tempos", async ({ page }) => {
+    await page.route(NETWORK_WAITING_ROUTE, (route) => route.fulfill({ status: 503, json: { error: "indisponível" } }));
+    const liveRequests = trackLiveRequests(page);
+
+    await openTwoFavorites(page);
+
+    await expectOwnTimes(page);
+    expect(onlyWaitingPaths(liveRequests).sort())
+      .toEqual([NETWORK_WAITING_PATH, MARQUES_DE_POMBAL_WAITING_PATH, SALDANHA_WAITING_PATH]);
+  });
+
+  test("um favorito que falta na resposta mostra a estimativa sem afetar o outro", async ({ page }) => {
+    await page.route(NETWORK_WAITING_ROUTE, (route) => route.fulfill({ json: marquesDePombalWaiting }));
+    const liveRequests = trackLiveRequests(page);
+
+    await openTwoFavorites(page);
+
+    await expect(favoriteRow(page, "Marquês de Pombal")).toContainText(INITIAL_WAIT);
+    await expect(favoriteRow(page, "Saldanha")).toContainText("Estimado");
+    expect(onlyWaitingPaths(liveRequests)).toEqual([NETWORK_WAITING_PATH]);
+  });
+
+  test("uma viagem com transbordo faz um pedido por ciclo e usa a estação de cada troço", async ({ page }) => {
+    test.skip(true, PLANNER_MAINTENANCE_REASON);
+    const journeyPlatforms = [...NETWORK_WAITING_RESPONSE.resposta, SALDANHA_RED_LINE_RECORD];
+    await page.route(NETWORK_WAITING_ROUTE, (route) => route.fulfill({ json: { resposta: journeyPlatforms } }));
+    const liveRequests = trackLiveRequests(page);
+
+    await planJourneyToOceanario(page);
+
+    const upcomingTrains = page.locator(".journey-upcoming-trains.live");
+    await expect(upcomingTrains).toHaveCount(2);
+    await expect(upcomingTrains.first().locator("strong")).toHaveText(YELLOW_LINE_JOURNEY_WAITS);
+    await expect(upcomingTrains.last().locator("strong")).toHaveText(RED_LINE_JOURNEY_WAITS);
+    expect(onlyWaitingPaths(liveRequests)).toEqual([NETWORK_WAITING_PATH]);
+
+    await page.clock.runFor(WAITING_REFRESH_MS);
+    await expect.poll(() => onlyWaitingPaths(liveRequests)).toEqual([NETWORK_WAITING_PATH, NETWORK_WAITING_PATH]);
   });
 });

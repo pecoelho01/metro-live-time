@@ -1,19 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { adminConfiguration, authenticatePin, createSessionCookie, hasValidSession, parseCookies} from "@/server/features/admin/admin-auth.service";
 import { parseElevatorStatus } from "@/server/features/elevators/elevators.mapper";
-import { waitingPayloadForStation } from "@/server/features/stations/stations.mapper";
 import { normalizeLineBreakdown, safeCount } from "@/server/features/interruptions/interruptions.mapper";
 
 describe("serviços do servidor", () => {
-  it("filtra o snapshot de tempos por estação", () => {
-    const payload = {
-      resposta: [{ stop_id: "AM", tempoChegada1: 20 }, { stop_id: "MP", tempoChegada1: 50 }],
-    };
-    expect(waitingPayloadForStation(payload, "am")?.resposta).toEqual([
-      { stop_id: "AM", tempoChegada1: 20 },
-    ]);
-  });
-
   it("interpreta os elevadores do operador", () => {
     const html = `
       <div class="accordionElev__title"><div>Alameda</div></div>

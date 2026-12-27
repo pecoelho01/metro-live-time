@@ -6,9 +6,10 @@ import {
   directionSide,
   type Departure,
 } from "@/app/(metro)/[network]/lib/departures";
+import { requestWaitingTimes } from "@/app/(metro)/[network]/lib/waiting-requests";
 import type { JourneySegment } from "@/app/(metro)/[network]/viagem/lib/journey-planner";
 import type { JourneyResult } from "@/app/(metro)/[network]/viagem/lib/types";
-import type { NetworkConfig } from "@/app/lib/metro/types";
+import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 const LIVE_REFRESH_INTERVAL_MS = 10_000;
 const MAXIMUM_LIVE_WAITS_PER_SEGMENT = 3;
@@ -32,14 +33,12 @@ export function useSegmentLiveWaits(
       return;
     }
 
-    let isCancelled = false;
+    const controller = new AbortController();
 
     async function refreshLiveTimes() {
-      const waits = await Promise.all(
-        result.segments.map((segment) => getLiveWaits(segment, network)),
-      );
+      const waits = await loadSegmentWaits(result.segments, network, controller.signal);
 
-      if (!isCancelled) {
+      if (!controller.signal.aborted) {
         setLiveWaits(Object.fromEntries(waits.map((values, index) => [index, values])));
       }
     }
@@ -52,7 +51,7 @@ export function useSegmentLiveWaits(
     const timer = window.setInterval(refreshVisibleLiveTimes, LIVE_REFRESH_INTERVAL_MS);
 
     return () => {
-      isCancelled = true;
+      controller.abort();
       window.clearInterval(timer);
     };
   }, [network, result]);
@@ -60,19 +59,29 @@ export function useSegmentLiveWaits(
   return liveWaits;
 }
 
-async function getLiveWaits(segment: JourneySegment, network: NetworkConfig): Promise<number[]> {
-  const startStation = network.stations.find((station) => station.code === segment.codes[0]);
-  if (!startStation) {
-    return [];
-  }
+function loadSegmentWaits(segments: JourneySegment[], network: NetworkConfig, signal: AbortSignal) {
+  const startStations = segments.map((segment) => findStartStation(segment, network));
+  const stationCodes = startStations.flatMap((station) => (station ? [station.code] : []));
+  const loadStationPayload = requestWaitingTimes(stationCodes, signal);
 
+  return Promise.all(segments.map((segment, index) => {
+    const startStation = startStations[index];
+    return startStation ? getLiveWaits(segment, startStation, loadStationPayload(startStation.code), network) : [];
+  }));
+}
+
+function findStartStation(segment: JourneySegment, network: NetworkConfig) {
+  return network.stations.find((station) => station.code === segment.codes[0]);
+}
+
+async function getLiveWaits(
+  segment: JourneySegment,
+  startStation: Station,
+  payloadRequest: Promise<unknown>,
+  network: NetworkConfig,
+): Promise<number[]> {
   try {
-    const response = await fetch(`/api/waiting/${startStation.code}`, { cache: "no-store" });
-    const payload: unknown = await response.json();
-    if (!response.ok) {
-      return [];
-    }
-
+    const payload = await payloadRequest;
     const startStationCode = startStation.code;
     const targetSide = directionSide(segment.line, startStationCode, segment.codes.at(-1) ?? "", network);
 
