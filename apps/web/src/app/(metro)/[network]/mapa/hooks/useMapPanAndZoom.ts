@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
   mapZoomFromPinch,
   mapZoomFromWheel,
@@ -188,12 +188,7 @@ export function useMapPanAndZoom({ mapSize, initialFocusPoint }: MapPanAndZoomOp
     frameNetwork(mapCenter(mapSize));
   }
 
-  function handleWheel(event: React.WheelEvent<HTMLDivElement>) {
-    const scroller = scrollerRef.current;
-    if (!scroller) {
-      return;
-    }
-
+  const handleWheel = useEffectEvent((scroller: HTMLDivElement, event: WheelEvent) => {
     event.preventDefault();
 
     const shouldZoom = shouldZoomMapWithWheel({
@@ -202,14 +197,26 @@ export function useMapPanAndZoom({ mapSize, initialFocusPoint }: MapPanAndZoomOp
       deltaX: event.deltaX,
       deltaY: event.deltaY,
       metaKey: event.metaKey,
-      wheelDelta: legacyWheelDelta(event.nativeEvent),
+      wheelDelta: legacyWheelDelta(event),
     });
     if (shouldZoom) {
       zoomAround(mapZoomFromWheel(zoomRef.current, event.deltaY), pointInViewport(scroller, event));
     } else {
       scrollWithWheel(scroller, event);
     }
-  }
+  });
+
+  // O React regista onWheel como passivo e ignora o preventDefault: o browser deslocava também o mapa ou a página.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) {
+      return;
+    }
+
+    const wheelListener = (event: WheelEvent) => handleWheel(scroller, event);
+    scroller.addEventListener("wheel", wheelListener, { passive: false });
+    return () => scroller.removeEventListener("wheel", wheelListener);
+  }, []);
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget) {
@@ -257,7 +264,6 @@ export function useMapPanAndZoom({ mapSize, initialFocusPoint }: MapPanAndZoomOp
     scrollerHandlers: {
       ...pointers.handlers,
       onKeyDown: handleKeyDown,
-      onWheel: handleWheel,
     },
   };
 }
@@ -442,7 +448,7 @@ function pinchAnchor(scroller: HTMLDivElement, pointers: Map<number, ViewportPoi
 }
 
 /** Com Shift, a roda vertical desloca o mapa na horizontal. */
-function scrollWithWheel(scroller: HTMLDivElement, event: React.WheelEvent<HTMLDivElement>) {
+function scrollWithWheel(scroller: HTMLDivElement, event: WheelEvent) {
   scroller.scrollBy({
     left: event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX,
     top: event.shiftKey ? 0 : event.deltaY,

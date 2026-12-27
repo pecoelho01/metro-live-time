@@ -31,3 +31,32 @@ export async function openTrainDetailsWithKeyboard(page: Page) {
   await page.getByRole("button", { name: FIRST_YELLOW_TRAIN_NAME }).first().focus();
   await page.keyboard.press("Enter");
 }
+
+/**
+ * No Chromium, o Playwright envia sempre um `wheelDelta` de ±120, próprio da roda de um rato, que o mapa trata como zoom.
+ * Um trackpad envia cerca de três vezes a deslocação. Os eventos continuam a ser reais e a deslocar a página.
+ */
+export async function emulateTrackpadWheelDelta(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(WheelEvent.prototype, "wheelDelta", {
+      get(this: WheelEvent) {
+        return this.deltaY * -3;
+      },
+    });
+  });
+}
+
+/** Regista, para cada evento da roda, se a aplicação impediu a deslocação do browser. */
+export async function recordWheelPrevention(page: Page) {
+  const preventedEvents = await page.evaluateHandle(() => {
+    const recordedEvents: boolean[] = [];
+    window.addEventListener("wheel", (event) => recordedEvents.push(event.defaultPrevented), { passive: true });
+    return recordedEvents;
+  });
+  return () => preventedEvents.jsonValue();
+}
+
+export function mapScrollPosition(page: Page) {
+  return page.locator(".network-map__scroller")
+    .evaluate((scroller) => ({ left: scroller.scrollLeft, top: scroller.scrollTop }));
+}
