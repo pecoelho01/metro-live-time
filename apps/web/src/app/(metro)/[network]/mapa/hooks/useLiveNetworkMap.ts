@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
 import { liveTrainsFromPayload, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
-import type { NetworkConfig } from "@/app/lib/metro/types";
+import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 const LIVE_REFRESH_INTERVAL_MS = 10_000;
 // Atualiza o relógio várias vezes por segundo para animar a posição estimada dos comboios.
@@ -21,6 +21,9 @@ export function useLiveNetworkMap(
   const [error, setError] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [selectedTrain, setSelectedTrain] = useState<LiveTrain | null>(null);
+  const [selectedStation, setSelectedStation] = useState<Station | null>(null);
+  // O comboio do endereço só é selecionado até o utilizador fazer a primeira escolha no mapa.
+  const shouldFollowTrainRef = useRef(false);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -40,6 +43,7 @@ export function useLiveNetworkMap(
 
     let isCancelled = false;
     let lastRequestAt = 0;
+    shouldFollowTrainRef.current = true;
 
     async function refresh() {
       lastRequestAt = Date.now();
@@ -65,7 +69,8 @@ export function useLiveNetworkMap(
         setUpdatedAt(new Date(fetchedAt));
 
         const followedTrain = findFollowedTrain(nextTrains, followedTrainId);
-        if (followedTrain) {
+        if (followedTrain && shouldFollowTrainRef.current) {
+          setSelectedStation(null);
           setSelectedTrain(followedTrain);
           setLineFilter(followedTrain.line);
         }
@@ -93,16 +98,42 @@ export function useLiveNetworkMap(
     };
   }, [followedTrainId, network, preferredStationCode, supportsLiveMap]);
 
+  function selectLine(line: string) {
+    shouldFollowTrainRef.current = false;
+    setLineFilter(line);
+  }
+
+  function selectTrain(train: LiveTrain) {
+    shouldFollowTrainRef.current = false;
+    setSelectedStation(null);
+    setSelectedTrain(train);
+  }
+
+  function selectStation(station: Station) {
+    shouldFollowTrainRef.current = false;
+    setSelectedTrain(null);
+    setSelectedStation(station);
+  }
+
+  function clearSelection() {
+    shouldFollowTrainRef.current = false;
+    setSelectedTrain(null);
+    setSelectedStation(null);
+  }
+
   return {
     lineFilter,
-    setLineFilter,
+    selectLine,
     trains,
     loading,
     error,
     updatedAt,
     now,
     selectedTrain,
-    setSelectedTrain,
+    selectedStation,
+    selectTrain,
+    selectStation,
+    clearSelection,
   };
 }
 
