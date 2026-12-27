@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { mockInterruptedLines } from "../fixtures/api-mocks";
+import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import { openWithLostNotifications } from "../helpers/web-push";
 import { mapTrains } from "../helpers/map";
@@ -71,6 +71,14 @@ const APP_SCREENS: Screen[] = [
     open: async (page) => {
       await page.goto("/lisboa/linhas");
       await expect(page.locator("article.status-card").first()).toContainText("Operacional");
+    },
+  },
+  {
+    name: "estado das linhas sem histórico de interrupções",
+    open: async (page) => {
+      await mockApiFailure(page, "interruptions");
+      await page.goto("/lisboa/linhas");
+      await expect(page.getByText("Histórico indisponível").first()).toBeVisible();
     },
   },
   {

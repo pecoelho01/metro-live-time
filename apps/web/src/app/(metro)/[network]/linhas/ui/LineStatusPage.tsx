@@ -11,7 +11,6 @@ import {
   type LineStatus,
 } from "@/app/(metro)/[network]/lib/status-utils";
 import {
-  emptyInterruptionMetrics,
   useInterruptionSummary,
   type InterruptionMetrics,
 } from "@/app/(metro)/[network]/linhas/hooks/useInterruptionSummary";
@@ -76,7 +75,7 @@ export function LineStatusPage({ network }: { network: NetworkConfig }) {
                 key={lineStatus.line}
                 lineStatus={lineStatus}
                 network={network}
-                metrics={summary?.lines[lineStatus.line] ?? emptyInterruptionMetrics}
+                metrics={summary?.lines[lineStatus.line] ?? null}
                 loading={loading && lines.length === 0}
                 metricsLoading={summaryLoading}
                 expanded={expandedLines.has(lineStatus.line)}
@@ -119,7 +118,7 @@ function LiveLineCard({
 }: {
   lineStatus: LineStatus;
   network: NetworkConfig;
-  metrics: InterruptionMetrics;
+  metrics: InterruptionMetrics | null;
   loading: boolean;
   metricsLoading: boolean;
   expanded: boolean;
@@ -174,22 +173,30 @@ function LiveLineCard({
 }
 
 function InterruptionHistory({ metrics, loading }: {
-  metrics: InterruptionMetrics;
+  metrics: InterruptionMetrics | null;
   loading: boolean;
 }) {
+  if (!loading && !metrics) {
+    return (
+      <div className="status-history">
+        <p>Histórico indisponível</p>
+      </div>
+    );
+  }
+
   return (
     <div className="status-history">
       <InterruptionMetric
         label="24 h"
-        value={loading ? null : metrics.last24Hours}
+        value={metrics?.last24Hours ?? null}
       />
       <InterruptionMetric
         label="7 dias"
-        value={loading ? null : metrics.last7Days}
+        value={metrics?.last7Days ?? null}
       />
       <InterruptionMetric
         label="30 dias"
-        value={loading ? null : metrics.last30Days}
+        value={metrics?.last30Days ?? null}
       />
     </div>
   );
