@@ -23,4 +23,18 @@ describe("planeador de viagens", () => {
     expect(segments.map((segment) => segment.line)).toEqual(["Vermelha", "Verde"]);
     expect(segments[0].codes.at(-1)).toBe(segments[1].codes[0]);
   });
+
+  it.each([
+    { from: "PA", to: "MP", line: "Azul", direction: "SP" },
+    { from: "MP", to: "PA", line: "Azul", direction: "RB" },
+    { from: "OL", to: "BV", line: "Vermelha", direction: "AP" },
+    { from: "BV", to: "OL", line: "Vermelha", direction: "SS" },
+  ])("de $from para $to indica a direção $direction", ({ from, to, line, direction }) => {
+    const origin = network.stations.find((station) => station.code === from)!;
+    const destination = network.stations.find((station) => station.code === to)!;
+    const segments = findJourneyPath(origin, destination, network)!;
+
+    expect(segments).toEqual([{ line, codes: [from, to] }]);
+    expect(journeyDirection(segments[0], network)?.code).toBe(direction);
+  });
 });
