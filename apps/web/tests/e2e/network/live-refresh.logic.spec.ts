@@ -196,3 +196,67 @@ test.describe("atualização automática", () => {
     });
   }
 });
+
+test.describe("regresso à aplicação", () => {
+  const LONG_ABSENCE_MS = 15_000;
+  const SHORT_ABSENCE_MS = 4_000;
+  // `pauseAt` só aceita um instante futuro.
+  const PAUSE_MARGIN_MS = 1_000;
+  const LIVE_PAGES = [
+    { name: "a estação", path: MARQUES_DE_POMBAL_PATH, waitingPath: MARQUES_DE_POMBAL_WAITING_PATH },
+    { name: "o mapa", path: "/lisboa/mapa", waitingPath: "/api/waiting/ALL" },
+  ];
+
+  /**
+   * Para o relógio depois do primeiro pedido (a hidratação precisa dos temporizadores). A partir daí só avança com
+   * `runFor`, por isso um pedido feito sem o avançar não pode vir do intervalo.
+   */
+  async function openAndPauseClock(page: Page, path: string, waitingPath: string) {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    const firstResponse = page.waitForResponse((response) => new URL(response.url()).pathname === waitingPath);
+    await page.goto(path);
+    await firstResponse;
+    const currentTime = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(currentTime + PAUSE_MARGIN_MS);
+  }
+
+  for (const { name, path, waitingPath } of LIVE_PAGES) {
+    test(`${name} pede logo os tempos depois de uma ausência longa`, async ({ page }) => {
+      await openAndPauseClock(page, path, waitingPath);
+      await setTabHidden(page, true);
+      const liveRequests = trackLiveRequests(page);
+      await page.clock.runFor(LONG_ABSENCE_MS);
+      expect(onlyWaitingPaths(liveRequests)).toEqual([]);
+
+      await setTabHidden(page, false);
+
+      await expect.poll(() => onlyWaitingPaths(liveRequests)).toEqual([waitingPath]);
+    });
+
+    test(`${name} não faz um pedido extra depois de uma ausência curta`, async ({ page }) => {
+      await openAndPauseClock(page, path, waitingPath);
+      await setTabHidden(page, true);
+      const liveRequests = trackLiveRequests(page);
+      await page.clock.runFor(SHORT_ABSENCE_MS);
+
+      await setTabHidden(page, false);
+      // Provar que um pedido não acontece exige esperar pela rede parada.
+      await page.waitForLoadState("networkidle");
+
+      expect(onlyWaitingPaths(liveRequests)).toEqual([]);
+    });
+  }
+
+  test("a estação mostra os novos tempos sem esperar pelo intervalo", async ({ page }) => {
+    await openAndPauseClock(page, MARQUES_DE_POMBAL_PATH, MARQUES_DE_POMBAL_WAITING_PATH);
+    const firstWait = odivelasDirection(page).locator(".time").first();
+    await expect(firstWait).toHaveText(INITIAL_WAIT);
+    await setTabHidden(page, true);
+    await page.clock.runFor(LONG_ABSENCE_MS);
+    await delayTrains(page);
+
+    await setTabHidden(page, false);
+
+    await expect(firstWait).toHaveText(DELAYED_WAIT);
+  });
+});
