@@ -4,6 +4,7 @@ import marquesDePombalWaiting from "../fixtures/data/lisboa/waiting-marques-de-p
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import { planJourneyToOceanario } from "../helpers/journey";
+import { holdRouteResponses } from "../helpers/navigation";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const MARQUES_DE_POMBAL_WAITING_PATH = "/api/waiting/MP";
@@ -258,5 +259,66 @@ test.describe("regresso à aplicação", () => {
     await setTabHidden(page, false);
 
     await expect(firstWait).toHaveText(DELAYED_WAIT);
+  });
+});
+
+test.describe("escolha de uma estação na página inicial", () => {
+  const VISIBLE_TIME = "article.direction .time";
+
+  async function chooseMarquesDePombal(page: Page) {
+    await page.getByLabel("Escolher estação").selectOption({ label: "Marquês de Pombal" });
+  }
+
+  /** Conta as vezes em que os tempos já visíveis saem do ecrã, incluindo as que duram um só render. */
+  async function countTimesDisappearing(page: Page) {
+    await page.evaluate((selector) => {
+      let wereVisible = document.querySelector(selector) !== null;
+      document.body.dataset.timesDisappeared = "0";
+      new MutationObserver(() => {
+        const areVisible = document.querySelector(selector) !== null;
+        if (wereVisible && !areVisible) {
+          document.body.dataset.timesDisappeared = String(Number(document.body.dataset.timesDisappeared) + 1);
+        }
+        wereVisible = areVisible;
+      }).observe(document.body, { childList: true, subtree: true });
+    }, VISIBLE_TIME);
+  }
+
+  test("faz um só pedido e os tempos já mostrados não desaparecem ao abrir a página da estação", async ({ page }) => {
+    const releaseStationPage = await holdRouteResponses(page, MARQUES_DE_POMBAL_PATH, { letRouteTreeThrough: false });
+    await page.goto("/lisboa");
+    const liveRequests = trackLiveRequests(page);
+    await chooseMarquesDePombal(page);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    await countTimesDisappearing(page);
+
+    releaseStationPage();
+    await expect(page).toHaveURL(MARQUES_DE_POMBAL_PATH);
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
+
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    await expect(page.locator("body")).toHaveAttribute("data-times-disappeared", "0");
+    expect(onlyWaitingPaths(liveRequests)).toEqual([MARQUES_DE_POMBAL_WAITING_PATH]);
+  });
+
+  test("a página da estação aproveita o pedido ainda em curso", async ({ page }) => {
+    let respond = () => {};
+    const responseReleased = new Promise<void>((resolve) => { respond = resolve; });
+    await page.route("**/api/waiting/*", async (route) => {
+      await responseReleased;
+      await route.fulfill({ json: marquesDePombalWaiting });
+    });
+    await page.goto("/lisboa");
+    const liveRequests = trackLiveRequests(page);
+
+    await chooseMarquesDePombal(page);
+    await expect(page).toHaveURL(MARQUES_DE_POMBAL_PATH);
+    respond();
+
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
+    expect(onlyWaitingPaths(liveRequests)).toEqual([MARQUES_DE_POMBAL_WAITING_PATH]);
   });
 });
