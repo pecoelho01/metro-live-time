@@ -288,11 +288,12 @@ describe("service worker", () => {
     expect(waitUntil).not.toHaveBeenCalled();
   });
 
-  it("foca e navega uma janela existente ao clicar", async () => {
-    const focus = vi.fn().mockResolvedValue(undefined);
-    const navigate = vi.fn().mockResolvedValue(undefined);
-    const { notificationClickHandler, openWindow } = loadServiceWorker({
-      windowClients: [{ url: "https://metro-live-time.test/lisboa", focus, navigate }],
+  it("navega o separador controlado e foca a página nova ao clicar", async () => {
+    const focusPreviousPage = vi.fn();
+    const focusTargetPage = vi.fn().mockResolvedValue(undefined);
+    const navigate = vi.fn().mockResolvedValue({ focus: focusTargetPage });
+    const { notificationClickHandler, matchAllClients, openWindow } = loadServiceWorker({
+      windowClients: [{ focus: focusPreviousPage, navigate }],
     });
     const close = vi.fn();
     const lifetimePromises: Array<Promise<unknown>> = [];
@@ -304,9 +305,34 @@ describe("service worker", () => {
     await lifetimePromises[0];
 
     expect(close).toHaveBeenCalledOnce();
+    expect(matchAllClients).toHaveBeenCalledExactlyOnceWith({ type: "window" });
     expect(navigate).toHaveBeenCalledWith("https://metro-live-time.test/lisboa/linhas");
-    expect(focus).toHaveBeenCalledOnce();
+    expect(focusTargetPage).toHaveBeenCalledOnce();
+    expect(focusPreviousPage).not.toHaveBeenCalled();
     expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: "é rejeitado",
+      navigate: async () => {
+        throw new TypeError("This service worker is not the client's active service worker.");
+      },
+    },
+    { name: "não devolve a página nova", navigate: async () => null },
+  ])("abre a página noutra janela, sem focar a antiga, quando navigate() $name", async ({ navigate }) => {
+    const focus = vi.fn();
+    const { notificationClickHandler, openWindow } = loadServiceWorker({ windowClients: [{ focus, navigate }] });
+    const lifetimePromises: Array<Promise<unknown>> = [];
+
+    notificationClickHandler({
+      notification: { close: vi.fn(), data: { url: "/lisboa/linhas" } },
+      waitUntil: (work) => lifetimePromises.push(work),
+    });
+    await lifetimePromises[0];
+
+    expect(openWindow).toHaveBeenCalledExactlyOnceWith("https://metro-live-time.test/lisboa/linhas");
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it("abre uma janela quando não existe nenhuma", async () => {
@@ -350,9 +376,8 @@ function loadServiceWorker({
   networkError?: Error;
   networkResponse?: ServiceWorkerResponse;
   windowClients?: Array<{
-    url: string;
     focus: () => Promise<unknown>;
-    navigate?: (url: string) => Promise<unknown>;
+    navigate: (url: string) => Promise<unknown>;
   }>;
 }) {
   let installHandler: LifecycleHandler | undefined;
@@ -363,6 +388,7 @@ function loadServiceWorker({
   const cachePut = vi.fn(() => cacheWrite ?? Promise.resolve());
   const showNotification = vi.fn().mockResolvedValue(undefined);
   const openWindow = vi.fn().mockResolvedValue(undefined);
+  const matchAllClients = vi.fn().mockResolvedValue(windowClients);
   const cacheAdd = vi.fn(async () => undefined);
   const cache = { add: cacheAdd, put: cachePut };
   const cacheDelete = vi.fn(async () => true);
@@ -399,7 +425,7 @@ function loadServiceWorker({
           notificationClickHandler = handler as NotificationClickHandler;
         }
       },
-      clients: { claim: vi.fn(), matchAll: vi.fn().mockResolvedValue(windowClients), openWindow },
+      clients: { claim: vi.fn(), matchAll: matchAllClients, openWindow },
       location: { origin: ORIGIN },
       registration: { showNotification },
       skipWaiting: vi.fn(),
@@ -425,6 +451,7 @@ function loadServiceWorker({
     pushHandler,
     notificationClickHandler,
     cachePut,
+    matchAllClients,
     openWindow,
     showNotification,
   };
