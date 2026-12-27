@@ -4,7 +4,7 @@ import type { Route } from "next";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { liveTrainPosition, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import {
   createMapProjection,
@@ -33,7 +33,6 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
   const followedTrainId = searchParams.get("comboio") || "";
   const preferredStationCode = searchParams.get("estacao") || "";
   const liveMap = useLiveNetworkMap(network, followedTrainId, preferredStationCode);
-  const [selectedStation, setSelectedStation] = useState<Station | null>(null);
   const detailsOriginRef = useRef<Element | null>(null);
   const projection = useMemo(() => createMapProjection(network), [network]);
   const initialFocusPoint = projection.points[preferredStationCode] ?? null;
@@ -58,19 +57,16 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
 
   function selectTrain(train: LiveTrain) {
     detailsOriginRef.current = document.activeElement;
-    setSelectedStation(null);
-    liveMap.setSelectedTrain(train);
+    liveMap.selectTrain(train);
   }
 
   function selectStation(station: Station) {
     detailsOriginRef.current = document.activeElement;
-    liveMap.setSelectedTrain(null);
-    setSelectedStation(station);
+    liveMap.selectStation(station);
   }
 
   function closeDetails() {
-    liveMap.setSelectedTrain(null);
-    setSelectedStation(null);
+    liveMap.clearSelection();
 
     const origin = detailsOriginRef.current;
     if (origin instanceof SVGElement) {
@@ -104,7 +100,7 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
           <LineFilters
             network={network}
             selectedLine={liveMap.lineFilter}
-            onSelectLine={liveMap.setLineFilter}
+            onSelectLine={liveMap.selectLine}
           />
           <NetworkMapDiagram
             network={network}
@@ -113,7 +109,7 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
             visibleStations={visibleStations}
             visibleTrains={visibleTrains}
             selectedTrain={liveMap.selectedTrain}
-            selectedStationCode={selectedStation?.code ?? null}
+            selectedStationCode={liveMap.selectedStation?.code ?? null}
             initialFocusPoint={initialFocusPoint}
             now={liveMap.now}
             onSelectTrain={selectTrain}
@@ -138,9 +134,9 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
               onClose={closeDetails}
             />
           ) : null}
-          {selectedStation ? (
+          {liveMap.selectedStation ? (
             <StationDetails
-              station={selectedStation}
+              station={liveMap.selectedStation}
               network={network}
               onClose={closeDetails}
             />

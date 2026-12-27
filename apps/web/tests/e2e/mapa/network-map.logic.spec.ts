@@ -1,6 +1,9 @@
 import { mockApiFailure } from "../fixtures/api-mocks";
-import { expect, test } from "../fixtures/test";
-import { trainDetails } from "../helpers/map";
+import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
+import { stationDetails, stationHitArea, trainDetails } from "../helpers/map";
+
+const FOLLOWED_TRAIN_PATH = "/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C1A&estacao=MP";
+const ONE_MINUTE_MS = 60_000;
 
 test.describe("mapa da rede (dados)", () => {
   test("resume os comboios e os elevadores da rede", async ({ page }) => {
@@ -22,11 +25,31 @@ test.describe("mapa da rede (dados)", () => {
   });
 
   test("segue o comboio indicado no endereço e filtra a sua linha", async ({ page }) => {
-    await page.goto("/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C1A&estacao=MP");
+    await page.goto(FOLLOWED_TRAIN_PATH);
 
     await expect(trainDetails(page)).toContainText("Odivelas");
     await expect(page.locator(".network-map__filters").getByRole("button", { name: "Amarela" }))
       .toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("não reabre o comboio seguido nem repõe o filtro depois de o utilizador o fechar", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await page.goto(FOLLOWED_TRAIN_PATH);
+    await expect(trainDetails(page)).toBeVisible();
+
+    await page.getByRole("button", { name: "Fechar detalhes" }).click();
+    const allLinesFilter = page.locator(".network-map__filters").getByRole("button", { name: "Todos" });
+    await allLinesFilter.click();
+    await stationHitArea(page, "Alameda").click();
+    await expect(stationDetails(page, "Alameda")).toBeVisible();
+
+    const dashboard = page.getByRole("region", { name: "Resumo operacional" });
+    await page.clock.runFor(ONE_MINUTE_MS);
+    await expect(dashboard).toContainText("Atualizado às 12:01");
+
+    await expect(trainDetails(page)).toBeHidden();
+    await expect(stationDetails(page, "Alameda")).toBeVisible();
+    await expect(allLinesFilter).toHaveAttribute("aria-pressed", "true");
   });
 
   test("avisa quando os comboios em tempo real não estão disponíveis", async ({ page }) => {
