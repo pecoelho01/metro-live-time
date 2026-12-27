@@ -4,7 +4,7 @@ import {
   isLineOperational,
   type LineStatus,
 } from "@/app/(metro)/[network]/lib/status-utils";
-import type { NetworkConfig } from "@/app/lib/metro/types";
+import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 export function getLineDisruptions(
   network: NetworkConfig,
@@ -15,6 +15,10 @@ export function getLineDisruptions(
   }
 
   return lineStatuses.filter(({ value }) => !isLineOperational(value));
+}
+
+export function getStationDisruptions(station: Station, disruptions: LineStatus[]): LineStatus[] {
+  return disruptions.filter(({ line }) => station.lines.includes(line));
 }
 
 export function getLineDisruptionDescription(value: unknown): string {

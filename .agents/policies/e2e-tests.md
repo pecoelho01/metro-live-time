@@ -36,6 +36,7 @@ Ponto de partida para encontrar os testes afetados; os caminhos são relativos a
 | Horários, estimativas ou partidas | `network/departures.logic.spec.ts`, `estacoes/`, `viagem/`, `mapa/` e `casos-raros/` (fim do serviço) |
 | Configuração ou dados das redes (`apps/web/src/app/lib/metro/`) | Lisboa e Porto em todas as rotas que usam esses dados |
 | Favoritos, preferências ou chaves do armazenamento | `fixtures/storage.ts`, `network/favorites.*.spec.ts` e `definicoes/` |
+| Notificações Web Push (ativação, perda da subscrição ou da permissão) | `helpers/web-push.ts`, `network/push-loss-notice.*.spec.ts`, `definicoes/` e os alertas em `linhas/` |
 | Service worker ou cache no browser | `network/service-worker.logic.spec.ts` e `casos-raros/` (sem rede) |
 | Imagem de partilha (`og.jpg`) ou o seu redirecionamento | `static/share-image.logic.spec.ts` |
 | Outros redirecionamentos em `next.config.ts` ou manifest | Ainda não têm testes e2e: acrescentar um para o comportamento alterado |

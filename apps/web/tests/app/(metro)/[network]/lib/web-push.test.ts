@@ -171,6 +171,18 @@ describe("persistência e sincronização Web Push", () => {
       .toThrow("linhas inválidas");
   });
 
+  it("lê o motivo da perda e ignora um motivo desconhecido sem perder as preferências", () => {
+    const disabledPreferences = { ...preferences, enabled: false };
+    const loadWithLossReason = (lossReason: unknown, enabled = false) => loadWebPushPreferences({
+      getItem: () => JSON.stringify({ ...preferences, enabled, lossReason }),
+    }, network);
+
+    expect(loadWithLossReason("revoked-permission"))
+      .toEqual({ ...disabledPreferences, lossReason: "revoked-permission" });
+    expect(loadWithLossReason("outro")).toEqual(disabledPreferences);
+    expect(loadWithLossReason("revoked-permission", true)).toEqual(preferences);
+  });
+
   it("reporta erros explícitos de leitura, escrita e remoção", () => {
     expect(() => loadWebPushPreferences({ getItem: () => { throw new Error("blocked"); } }, network))
       .toThrow("ler as preferências");

@@ -3,7 +3,7 @@ import { lisbonStatusWithInterruptions, mockApiFailure, mockInterruptedLines } f
 import marquesDePombalWaiting from "../fixtures/data/lisboa/waiting-marques-de-pombal.json";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
-import { planJourneyToOceanario } from "../helpers/journey";
+import { PLANNER_MAINTENANCE_REASON, planJourneyToOceanario } from "../helpers/journey";
 import { holdRouteResponses, menuLink } from "../helpers/navigation";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
@@ -119,6 +119,7 @@ test.describe("atualização automática", () => {
   });
 
   test("a viagem deixa de mostrar tempo real quando a atualização falha", async ({ page }) => {
+    test.skip(true, PLANNER_MAINTENANCE_REASON);
     await planJourneyToOceanario(page);
     const upcomingTrains = page.locator(".journey-upcoming-trains").first();
     await expect(upcomingTrains).toContainText("Tempo real");
@@ -138,6 +139,21 @@ test.describe("atualização automática", () => {
     await page.clock.runFor(STATUS_REFRESH_MS);
 
     await expect(greenLine).toContainText("Circulação interrompida");
+  });
+
+  test("a estação aberta mostra e retira o aviso de perturbação", async ({ page }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    const disruptionWarning = page.locator(".results .line-disruption-warning");
+    await expect(disruptionWarning).toHaveCount(0);
+
+    await mockInterruptedLines(page, ["amarela"]);
+    await page.clock.runFor(STATUS_REFRESH_MS);
+    await expect(disruptionWarning).toContainText("Linha Amarela");
+
+    await mockInterruptedLines(page, []);
+    await page.clock.runFor(STATUS_REFRESH_MS);
+    await expect(disruptionWarning).toHaveCount(0);
   });
 
   test("não faz pedidos com o separador escondido e retoma quando volta a ficar visível", async ({ page }) => {
@@ -220,6 +236,8 @@ test.describe("estado das linhas só onde é mostrado", () => {
 
   for (const path of ["/lisboa/mapa", "/lisboa/viagem", "/lisboa/sobre", "/lisboa/definicoes"]) {
     test(`não pede o estado das linhas numa página que não o mostra (${path})`, async ({ page }) => {
+      // Durante a manutenção, a página da viagem leva ao início, que mostra o estado.
+      test.skip(path === "/lisboa/viagem", PLANNER_MAINTENANCE_REASON);
       const liveRequests = trackLiveRequests(page);
       await page.goto(path);
 

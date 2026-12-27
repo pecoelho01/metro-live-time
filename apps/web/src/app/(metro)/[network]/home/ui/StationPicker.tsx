@@ -150,7 +150,7 @@ export function StationPicker({
   );
 }
 
-function LineDisruptionWarning({ network, disruptions }: {
+export function LineDisruptionWarning({ network, disruptions }: {
   network: NetworkConfig;
   disruptions: LineStatus[];
 }) {

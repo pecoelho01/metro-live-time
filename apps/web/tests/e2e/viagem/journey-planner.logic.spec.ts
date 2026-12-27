@@ -1,12 +1,14 @@
 import { mockDistantPlace, mockPlacesNotConfigured } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
-import { destinationOptions, planJourney, planJourneyToOceanario } from "../helpers/journey";
+import { destinationOptions, planJourney, planJourneyToOceanario, PLANNER_MAINTENANCE_REASON } from "../helpers/journey";
 
 const CACILHAS_COORDINATES = "38.6877,-9.1485";
 const CABO_DA_ROCA_COORDINATES = "38.7804,-9.4989";
 const MARQUES_DE_POMBAL_COORDINATES = "38.7246,-9.15";
 
 test.describe("planeador de viagem (dados)", () => {
+  test.skip(true, PLANNER_MAINTENANCE_REASON);
+
   test("calcula o transbordo e a saída recomendada", async ({ page }) => {
     await planJourneyToOceanario(page);
 

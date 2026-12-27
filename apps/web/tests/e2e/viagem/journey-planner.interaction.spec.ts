@@ -1,8 +1,10 @@
 import { expect, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
-import { destinationOptions } from "../helpers/journey";
+import { destinationOptions, PLANNER_MAINTENANCE_REASON } from "../helpers/journey";
 
 test.describe("planeador de viagem", () => {
+  test.skip(true, PLANNER_MAINTENANCE_REASON);
+
   test("planeia uma viagem até uma estação escolhida nas sugestões", { tag: "@todos-dispositivos" }, async ({ page }) => {
     await page.goto("/lisboa/viagem");
 
