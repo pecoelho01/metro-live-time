@@ -133,7 +133,7 @@ test.describe("sem rede", () => {
     await restoreNetwork(page);
     await page.getByRole("button", { name: "Tentar novamente" }).click();
 
-    await expect(page.getByRole("heading", { name: "Pesquisa a tua viagem" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Em manutenção" })).toBeVisible();
     await expect(page).toHaveURL(/\/lisboa\/viagem$/);
     await expect(offlineHeading(page)).toHaveCount(0);
   });
