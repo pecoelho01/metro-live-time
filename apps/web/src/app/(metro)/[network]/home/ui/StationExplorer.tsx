@@ -172,6 +172,7 @@ export function StationExplorer({ network, initialStation = null }: {
         network={network}
         station={selectedStation}
         departures={departures}
+        lineDisruptions={lineDisruptions}
         isFavorite={selectedStation
           ? favorites.isFavorite(selectedStation)
           : false}

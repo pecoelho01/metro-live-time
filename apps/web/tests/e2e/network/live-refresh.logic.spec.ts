@@ -139,6 +139,21 @@ test.describe("atualização automática", () => {
     await expect(greenLine).toContainText("Circulação interrompida");
   });
 
+  test("a estação aberta mostra e retira o aviso de perturbação", async ({ page }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    const disruptionWarning = page.locator(".results .line-disruption-warning");
+    await expect(disruptionWarning).toHaveCount(0);
+
+    await mockInterruptedLines(page, ["amarela"]);
+    await page.clock.runFor(STATUS_REFRESH_MS);
+    await expect(disruptionWarning).toContainText("Linha Amarela");
+
+    await mockInterruptedLines(page, []);
+    await page.clock.runFor(STATUS_REFRESH_MS);
+    await expect(disruptionWarning).toHaveCount(0);
+  });
+
   test("não faz pedidos com o separador escondido e retoma quando volta a ficar visível", async ({ page }) => {
     await page.goto(MARQUES_DE_POMBAL_PATH);
     await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
