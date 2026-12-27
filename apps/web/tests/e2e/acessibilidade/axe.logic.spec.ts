@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
+import { mockApiFailure, mockInterruptedLines, mockNearbyTrains } from "../fixtures/api-mocks";
+import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import { openWithLostNotifications } from "../helpers/web-push";
 import { mapTrains } from "../helpers/map";
@@ -43,6 +44,15 @@ const APP_SCREENS: Screen[] = [
   ...["/", "/lisboa", "/porto", "/porto/estacoes/trindade", "/porto/linhas", "/porto/mapa", "/porto/viagem"].map(route),
   ...["/lisboa/sobre", "/lisboa/definicoes", "/privacidade", "/termos", "/lisboa/nao-existe"].map(route),
   { name: "estação com tempos reais", open: openStation },
+  {
+    name: "favoritos com tempos próximos",
+    open: async (page) => {
+      await mockNearbyTrains(page);
+      await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+      await page.goto("/lisboa");
+      await expect(page.getByLabel("Tempos em tempo real")).toContainText("4m 00s");
+    },
+  },
   {
     name: "estação com aviso de perturbação",
     open: async (page) => {

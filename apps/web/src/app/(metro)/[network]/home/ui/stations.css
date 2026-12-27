@@ -568,12 +568,18 @@
   white-space: nowrap;
 }
 
+/* O sublinhado distingue os tempos próximos também sem cor e não ocupa largura. */
 .favorite-direction-time strong.soon {
-  color: var(--warn);
+  color: var(--notice-ink);
+  text-decoration: underline dotted 2px;
+  text-underline-offset: 2px;
 }
 
+/* A 11 px é preciso 4.5:1: --live-ink sozinho fica em 4,16:1 sobre o fundo com a cor da linha no tema claro. */
 .favorite-direction-time strong.now {
-  color: var(--ok);
+  color: color-mix(in srgb, var(--live-ink) 80%, var(--ink));
+  text-decoration: underline solid 2px;
+  text-underline-offset: 2px;
 }
 
 .favorite-times.estimated .favorite-times__values > .favorite-direction-time {
@@ -612,6 +618,10 @@
   min-width: 0;
   padding: 7px 9px;
   width: 100%;
+}
+
+.favorite-group-form input::placeholder {
+  color: var(--muted);
 }
 
 .favorite-group-form button {

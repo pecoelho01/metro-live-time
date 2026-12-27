@@ -6,6 +6,7 @@
 
 import { chromium } from "playwright";
 import { HELP, parseCheckContrastOptions } from "./check-contrast-options.mjs";
+import { FAVORITES_SCENARIOS, scenarioProblems } from "./contrast-favorites.mjs";
 import { decodePng, measureTextRun } from "./contrast.mjs";
 
 const THEME_LABELS = { light: "claro", dark: "escuro" };
@@ -132,6 +133,7 @@ async function checkPage(page, url, viewport) {
   const counted = measured.filter((result) => !result.disabled);
   return {
     count: measured.length,
+    places: new Set(measured.map((result) => result.where)),
     minimum: counted.reduce((lowest, result) => Math.min(lowest, result.ratio), Infinity),
     failures: measured.filter((result) => !result.passes).sort((a, b) => a.ratio - b.ratio),
   };
@@ -144,12 +146,15 @@ function formatRatio(ratio) {
 function reportPage({ path, viewport, theme, report }) {
   const label = `${path} · ${viewport.width}×${viewport.height} · ${THEME_LABELS[theme]}`;
   const summary = `${report.count} textos, mínimo ${formatRatio(report.minimum)}`;
-  if (report.failures.length === 0) {
+  if (report.failures.length === 0 && report.problems.length === 0) {
     console.log(`✓ ${label} — ${summary}`);
     return;
   }
 
   console.log(`✗ ${label} — ${summary}, ${report.failures.length} abaixo do mínimo:`);
+  for (const problem of report.problems) {
+    console.log(`    Medição incompleta: ${problem}.`);
+  }
   for (const failure of report.failures) {
     console.log(`    ${formatRatio(failure.ratio)} < ${failure.required}  ${failure.where}  "${failure.text}"`);
   }
@@ -173,22 +178,59 @@ async function launchBrowser() {
   }
 }
 
-async function checkThemeAndViewport({ browser, options, theme, viewport }) {
+function fulfillScenarioRequest(route, scenario) {
+  const isWaitingRequest = new URL(route.request().url()).pathname.startsWith("/api/waiting/");
+  if (isWaitingRequest && scenario.waitingPayload) return route.fulfill({ json: scenario.waitingPayload });
+  return route.fulfill({ status: 503, json: { error: "Indisponível na medição de contraste." } });
+}
+
+async function prepareScenario({ context, page, scenario }) {
+  await context.addInitScript(
+    ({ storageKey, favorites }) => localStorage.setItem(storageKey, JSON.stringify(favorites)),
+    scenario,
+  );
+  await context.route("**/api/**", (route) => fulfillScenarioRequest(route, scenario));
+  await page.clock.setFixedTime(new Date(scenario.instant));
+}
+
+async function openPage({ browser, theme, viewport, scenario }) {
   // Os service workers ficam bloqueados para não servirem CSS antigo em cache.
   const context = await browser.newContext({ viewport, serviceWorkers: "block", colorScheme: theme });
   await context.addInitScript((savedTheme) => localStorage.setItem("metro-theme", savedTheme), theme);
   const page = await context.newPage();
-  let failureCount = 0;
+  if (scenario) await prepareScenario({ context, page, scenario });
+  return { context, page };
+}
+
+// Devolve o número de problemas: textos abaixo do mínimo e favoritos por medir.
+async function checkAndReportPage({ page, options, path, theme, viewport }) {
+  const report = await checkPage(page, new URL(path, options.baseUrl).href, viewport);
+  const scenario = FAVORITES_SCENARIOS[path];
+  const estimatedStationCount = await page.locator(".favorite-times.estimated").count();
+  const problems = scenario ? scenarioProblems(scenario, { measuredPlaces: report.places, estimatedStationCount }) : [];
+  reportPage({ path, viewport, theme, report: { ...report, problems } });
+  return report.failures.length + problems.length;
+}
+
+async function checkThemeAndViewport({ browser, options, theme, viewport }) {
+  const shared = await openPage({ browser, theme, viewport });
+  let problemCount = 0;
   try {
     for (const path of options.pages) {
-      const report = await checkPage(page, new URL(path, options.baseUrl).href, viewport);
-      reportPage({ path, viewport, theme, report });
-      failureCount += report.failures.length;
+      const scenario = FAVORITES_SCENARIOS[path];
+      // Um cenário tem um contexto próprio, para os favoritos não passarem para as outras páginas.
+      const isolated = scenario ? await openPage({ browser, theme, viewport, scenario }) : null;
+      try {
+        const { page } = isolated ?? shared;
+        problemCount += await checkAndReportPage({ page, options, path, theme, viewport });
+      } finally {
+        await isolated?.context.close();
+      }
     }
   } finally {
-    await context.close();
+    await shared.context.close();
   }
-  return failureCount;
+  return problemCount;
 }
 
 async function main() {
@@ -201,19 +243,19 @@ async function main() {
   await assertServerIsRunning(options.baseUrl);
   const browser = await launchBrowser();
 
-  let failureCount = 0;
+  let problemCount = 0;
   try {
     for (const theme of options.themes) {
       for (const viewport of options.viewports) {
-        failureCount += await checkThemeAndViewport({ browser, options, theme, viewport });
+        problemCount += await checkThemeAndViewport({ browser, options, theme, viewport });
       }
     }
   } finally {
     await browser.close();
   }
 
-  if (failureCount > 0) {
-    console.log(`\n${failureCount} texto(s) abaixo do contraste mínimo.`);
+  if (problemCount > 0) {
+    console.log(`\n${problemCount} problema(s): texto abaixo do contraste mínimo ou medição incompleta.`);
     process.exit(1);
   }
   console.log("\nTodo o texto medido cumpre o contraste mínimo.");
