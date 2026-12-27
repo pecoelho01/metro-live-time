@@ -12,7 +12,7 @@ const lisbon = getNetworkById("lisbon");
 const porto = getNetworkById("porto");
 // Marquês de Pombal → Saldanha pela Amarela (Odivelas, 43) e Saldanha → Oriente pela Vermelha (Aeroporto, 60).
 const YELLOW_SEGMENT = { line: "Amarela", codes: ["MP", "PI", "SA"] };
-const RED_SEGMENT = { line: "Vermelha", codes: ["SA", "AM", "BV", "OL", "CH", "OS", "CR", "OR"] };
+const RED_SEGMENT = { line: "Vermelha", codes: ["SA", "AM", "OL", "BV", "CH", "OS", "CR", "OR"] };
 const MARQUES_RECORD = { stop_id: "MP", comboio: "1A", tempoChegada1: 89, destino: "43" };
 const SALDANHA_YELLOW_RECORD = { stop_id: "SA", comboio: "1A", tempoChegada1: 304, destino: "43" };
 const SALDANHA_RED_RECORD = { stop_id: "SA", comboio: "1C", tempoChegada1: 200, destino: "60" };
