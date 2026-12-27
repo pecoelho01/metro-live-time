@@ -27,7 +27,7 @@ test.describe("aviso de notificações desativadas (aspeto)", () => {
     });
   }
 
-  test("não tapa o cabeçalho, o menu nem os controlos do mapa", async ({ page, isMobile }) => {
+  test("não tapa o cabeçalho, o menu nem os controlos do mapa", async ({ page }) => {
     await openWithLostNotifications(page, "/lisboa/mapa", { permission: "granted" });
     const zoomControls = page.getByRole("group", { name: "Zoom do mapa" });
     await expect(zoomControls).toBeVisible();
@@ -37,6 +37,8 @@ test.describe("aviso de notificações desativadas (aspeto)", () => {
     await expectNoOverlap(pushLossNotice(page), page.getByRole("navigation", { name: "Menu principal" }));
     await expectNoOverlap(pushLossNotice(page), zoomControls);
     await expectNoOverlap(pushLossNotice(page), page.locator(".network-map__filters"));
-    if (isMobile) await expectNoOverlap(pushLossNotice(page), page.locator(".mobile-app-header"));
+    // Em ecrãs largos, como o iPad, o cabeçalho faz parte do menu principal e este fica escondido.
+    const mobileHeader = page.locator(".mobile-app-header");
+    if (await mobileHeader.isVisible()) await expectNoOverlap(pushLossNotice(page), mobileHeader);
   });
 });
