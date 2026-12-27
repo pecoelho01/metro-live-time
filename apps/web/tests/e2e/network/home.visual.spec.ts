@@ -81,6 +81,15 @@ test.describe("início da rede (aspeto)", () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test("estação com aviso de perturbação cabe no ecrã sem scroll horizontal", async ({ page }) => {
+    await mockInterruptedLines(page, ["amarela"]);
+    await page.goto("/lisboa/estacoes/cidade-universitaria");
+    await expect(page.locator(".results .line-disruption-warning")).toBeVisible();
+    await waitForStableRender(page);
+
+    await expectNoHorizontalScroll(page);
+  });
+
   test("alvos do início com o tamanho mínimo", async ({ page, isMobile }) => {
     await seedLocalStorage(page, FAVORITE_GROUPS);
     await page.goto("/lisboa");

@@ -3,9 +3,16 @@ import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import marquesDePombalWaiting from "../fixtures/data/lisboa/waiting-marques-de-pombal.json";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
-import { planJourneyToOceanario } from "../helpers/journey";
+import { PLANNER_MAINTENANCE_REASON, planJourneyToOceanario } from "../helpers/journey";
+import { holdRouteResponses } from "../helpers/navigation";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
+const MARQUES_DE_POMBAL_WAITING_PATH = "/api/waiting/MP";
+const FAVORITE_STATION_CODES = ["AM", "RA", "CS"];
+const SCREENS = [
+  { name: "mobile", viewport: { width: 390, height: 844 } },
+  { name: "desktop", viewport: { width: 1280, height: 800 } },
+];
 const WAITING_REFRESH_MS = 10_000;
 const STATUS_REFRESH_MS = 30_000;
 const ONE_MINUTE_MS = 60_000;
@@ -44,6 +51,10 @@ function trackLiveRequests(page: Page) {
     if (pathname === "/api/status" || pathname.startsWith("/api/waiting/")) livePaths.push(pathname);
   });
   return livePaths;
+}
+
+function onlyWaitingPaths(livePaths: string[]) {
+  return livePaths.filter((path) => path.startsWith("/api/waiting/"));
 }
 
 /** O Playwright não consegue esconder um separador, por isso altera-se o valor que a aplicação lê. */
@@ -108,6 +119,7 @@ test.describe("atualização automática", () => {
   });
 
   test("a viagem deixa de mostrar tempo real quando a atualização falha", async ({ page }) => {
+    test.skip(true, PLANNER_MAINTENANCE_REASON);
     await planJourneyToOceanario(page);
     const upcomingTrains = page.locator(".journey-upcoming-trains").first();
     await expect(upcomingTrains).toContainText("Tempo real");
@@ -129,6 +141,21 @@ test.describe("atualização automática", () => {
     await expect(greenLine).toContainText("Circulação interrompida");
   });
 
+  test("a estação aberta mostra e retira o aviso de perturbação", async ({ page }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    const disruptionWarning = page.locator(".results .line-disruption-warning");
+    await expect(disruptionWarning).toHaveCount(0);
+
+    await mockInterruptedLines(page, ["amarela"]);
+    await page.clock.runFor(STATUS_REFRESH_MS);
+    await expect(disruptionWarning).toContainText("Linha Amarela");
+
+    await mockInterruptedLines(page, []);
+    await page.clock.runFor(STATUS_REFRESH_MS);
+    await expect(disruptionWarning).toHaveCount(0);
+  });
+
   test("não faz pedidos com o separador escondido e retoma quando volta a ficar visível", async ({ page }) => {
     await page.goto(MARQUES_DE_POMBAL_PATH);
     await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
@@ -143,6 +170,36 @@ test.describe("atualização automática", () => {
     await expect.poll(() => liveRequests).toEqual(expect.arrayContaining(["/api/waiting/MP", "/api/status"]));
   });
 
+  for (const { name, viewport } of SCREENS) {
+    test(`a página da estação só pede os tempos dessa estação (${name})`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(FAVORITE_STATION_CODES)]));
+      const liveRequests = trackLiveRequests(page);
+      await page.goto(MARQUES_DE_POMBAL_PATH);
+      await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+
+      await page.clock.runFor(WAITING_REFRESH_MS);
+      // Provar que um pedido não acontece exige esperar pela rede parada.
+      await page.waitForLoadState("networkidle");
+
+      const waitingRequests = onlyWaitingPaths(liveRequests);
+      expect(new Set(waitingRequests)).toEqual(new Set([MARQUES_DE_POMBAL_WAITING_PATH]));
+      expect(waitingRequests.length).toBeGreaterThan(1);
+    });
+  }
+
+  test("voltar à página inicial pede logo os tempos dos favoritos", async ({ page }) => {
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+    await page.goto("/lisboa");
+    await page.locator(".favorites-card").getByRole("button", { name: "Marquês de Pombal", exact: true }).click();
+    await expect(page).toHaveURL(MARQUES_DE_POMBAL_PATH);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+
+    await page.goBack();
+
+    await expect(page.getByLabel("Tempos em tempo real")).toContainText(INITIAL_WAIT);
+  });
+
   for (const path of ["/porto/estacoes/trindade", "/porto/linhas", "/porto/mapa"]) {
     test(`o Porto continua sem pedir tempo real com o passar do tempo (${path})`, async ({ page }) => {
       const liveRequests = trackLiveRequests(page);
@@ -155,4 +212,129 @@ test.describe("atualização automática", () => {
       expect(liveRequests).toEqual([]);
     });
   }
+});
+
+test.describe("regresso à aplicação", () => {
+  const LONG_ABSENCE_MS = 15_000;
+  const SHORT_ABSENCE_MS = 4_000;
+  // `pauseAt` só aceita um instante futuro.
+  const PAUSE_MARGIN_MS = 1_000;
+  const LIVE_PAGES = [
+    { name: "a estação", path: MARQUES_DE_POMBAL_PATH, waitingPath: MARQUES_DE_POMBAL_WAITING_PATH },
+    { name: "o mapa", path: "/lisboa/mapa", waitingPath: "/api/waiting/ALL" },
+  ];
+
+  /**
+   * Para o relógio depois do primeiro pedido (a hidratação precisa dos temporizadores). A partir daí só avança com
+   * `runFor`, por isso um pedido feito sem o avançar não pode vir do intervalo.
+   */
+  async function openAndPauseClock(page: Page, path: string, waitingPath: string) {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    const firstResponse = page.waitForResponse((response) => new URL(response.url()).pathname === waitingPath);
+    await page.goto(path);
+    await firstResponse;
+    const currentTime = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(currentTime + PAUSE_MARGIN_MS);
+  }
+
+  for (const { name, path, waitingPath } of LIVE_PAGES) {
+    test(`${name} pede logo os tempos depois de uma ausência longa`, async ({ page }) => {
+      await openAndPauseClock(page, path, waitingPath);
+      await setTabHidden(page, true);
+      const liveRequests = trackLiveRequests(page);
+      await page.clock.runFor(LONG_ABSENCE_MS);
+      expect(onlyWaitingPaths(liveRequests)).toEqual([]);
+
+      await setTabHidden(page, false);
+
+      await expect.poll(() => onlyWaitingPaths(liveRequests)).toEqual([waitingPath]);
+    });
+
+    test(`${name} não faz um pedido extra depois de uma ausência curta`, async ({ page }) => {
+      await openAndPauseClock(page, path, waitingPath);
+      await setTabHidden(page, true);
+      const liveRequests = trackLiveRequests(page);
+      await page.clock.runFor(SHORT_ABSENCE_MS);
+
+      await setTabHidden(page, false);
+      // Provar que um pedido não acontece exige esperar pela rede parada.
+      await page.waitForLoadState("networkidle");
+
+      expect(onlyWaitingPaths(liveRequests)).toEqual([]);
+    });
+  }
+
+  test("a estação mostra os novos tempos sem esperar pelo intervalo", async ({ page }) => {
+    await openAndPauseClock(page, MARQUES_DE_POMBAL_PATH, MARQUES_DE_POMBAL_WAITING_PATH);
+    const firstWait = odivelasDirection(page).locator(".time").first();
+    await expect(firstWait).toHaveText(INITIAL_WAIT);
+    await setTabHidden(page, true);
+    await page.clock.runFor(LONG_ABSENCE_MS);
+    await delayTrains(page);
+
+    await setTabHidden(page, false);
+
+    await expect(firstWait).toHaveText(DELAYED_WAIT);
+  });
+});
+
+test.describe("escolha de uma estação na página inicial", () => {
+  const VISIBLE_TIME = "article.direction .time";
+
+  async function chooseMarquesDePombal(page: Page) {
+    await page.getByLabel("Escolher estação").selectOption({ label: "Marquês de Pombal" });
+  }
+
+  /** Conta as vezes em que os tempos já visíveis saem do ecrã, incluindo as que duram um só render. */
+  async function countTimesDisappearing(page: Page) {
+    await page.evaluate((selector) => {
+      let wereVisible = document.querySelector(selector) !== null;
+      document.body.dataset.timesDisappeared = "0";
+      new MutationObserver(() => {
+        const areVisible = document.querySelector(selector) !== null;
+        if (wereVisible && !areVisible) {
+          document.body.dataset.timesDisappeared = String(Number(document.body.dataset.timesDisappeared) + 1);
+        }
+        wereVisible = areVisible;
+      }).observe(document.body, { childList: true, subtree: true });
+    }, VISIBLE_TIME);
+  }
+
+  test("faz um só pedido e os tempos já mostrados não desaparecem ao abrir a página da estação", async ({ page }) => {
+    const releaseStationPage = await holdRouteResponses(page, MARQUES_DE_POMBAL_PATH, { letRouteTreeThrough: false });
+    await page.goto("/lisboa");
+    const liveRequests = trackLiveRequests(page);
+    await chooseMarquesDePombal(page);
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    await countTimesDisappearing(page);
+
+    releaseStationPage();
+    await expect(page).toHaveURL(MARQUES_DE_POMBAL_PATH);
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
+
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    await expect(page.locator("body")).toHaveAttribute("data-times-disappeared", "0");
+    expect(onlyWaitingPaths(liveRequests)).toEqual([MARQUES_DE_POMBAL_WAITING_PATH]);
+  });
+
+  test("a página da estação aproveita o pedido ainda em curso", async ({ page }) => {
+    let respond = () => {};
+    const responseReleased = new Promise<void>((resolve) => { respond = resolve; });
+    await page.route("**/api/waiting/*", async (route) => {
+      await responseReleased;
+      await route.fulfill({ json: marquesDePombalWaiting });
+    });
+    await page.goto("/lisboa");
+    const liveRequests = trackLiveRequests(page);
+
+    await chooseMarquesDePombal(page);
+    await expect(page).toHaveURL(MARQUES_DE_POMBAL_PATH);
+    respond();
+
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    // Provar que um pedido não acontece exige esperar pela rede parada.
+    await page.waitForLoadState("networkidle");
+    expect(onlyWaitingPaths(liveRequests)).toEqual([MARQUES_DE_POMBAL_WAITING_PATH]);
+  });
 });

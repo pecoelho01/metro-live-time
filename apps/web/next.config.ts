@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
       { source: "/:network(lisboa|porto)/lines", destination: "/:network/linhas", permanent: true },
       { source: "/:network(lisboa|porto)/map", destination: "/:network/mapa", permanent: true },
       { source: "/:network(lisboa|porto)/about", destination: "/:network/sobre", permanent: true },
+      // Links já partilhados guardam o endereço da imagem antiga.
+      { source: "/og.png", destination: "/og.jpg", permanent: true },
     ];
   },
 };

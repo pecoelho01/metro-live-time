@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
 import { liveTrainsFromPayload, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
@@ -38,8 +39,10 @@ export function useLiveNetworkMap(
     }
 
     let isCancelled = false;
+    let lastRequestAt = 0;
 
     async function refresh() {
+      lastRequestAt = Date.now();
       try {
         const payload = await fetchNetworkWaitingTimes();
         if (isCancelled) {
@@ -77,16 +80,16 @@ export function useLiveNetworkMap(
       }
     }
 
-    function refreshWhenVisible() {
-      if (!document.hidden) void refresh();
-    }
-
     void refresh();
-    const timer = window.setInterval(refreshWhenVisible, LIVE_REFRESH_INTERVAL_MS);
+    const stopPolling = startVisiblePolling({
+      refresh,
+      intervalMs: LIVE_REFRESH_INTERVAL_MS,
+      getLastRequestAt: () => lastRequestAt,
+    });
 
     return () => {
       isCancelled = true;
-      window.clearInterval(timer);
+      stopPolling();
     };
   }, [followedTrainId, network, preferredStationCode, supportsLiveMap]);
 

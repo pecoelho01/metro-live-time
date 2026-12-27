@@ -72,6 +72,11 @@
   padding: 14px;
 }
 
+/* Na estação, o espaço à volta do aviso é dado pelo gap do painel. */
+.results .line-disruption-warning {
+  margin-top: 0;
+}
+
 .line-disruption-warning__heading {
   align-items: center;
   display: flex;

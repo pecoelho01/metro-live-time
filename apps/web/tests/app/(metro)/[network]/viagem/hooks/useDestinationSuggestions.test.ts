@@ -95,10 +95,56 @@ describe("cancelamento da pesquisa de destinos", () => {
       expect(result.current.status).toBe(expectedStatus);
     },
   );
+
+  it("não repete o pedido nem perde as sugestões ao acrescentar um espaço no fim", async () => {
+    searchPlacePredictionsMock.mockResolvedValue([remoteSuggestion]);
+
+    const { result, rerender } = renderDestinationSuggestions("Rossio");
+    await finishDebounce();
+    const suggestionsBeforeSpace = result.current.suggestions;
+    expect(suggestionsBeforeSpace).toContainEqual(remoteSuggestion);
+
+    rerender({ input: "Rossio " });
+    expect(result.current.status).toBe("results");
+    expect(result.current.suggestions).toEqual(suggestionsBeforeSpace);
+
+    await finishDebounce();
+    expect(searchPlacePredictionsMock).toHaveBeenCalledTimes(1);
+    expect(result.current.suggestions).toEqual(suggestionsBeforeSpace);
+  });
+
+  it("volta a pesquisar quando o texto continua depois do espaço", async () => {
+    searchPlacePredictionsMock.mockResolvedValue([remoteSuggestion]);
+
+    const { rerender } = renderDestinationSuggestions("Rossio");
+    await finishDebounce();
+    rerender({ input: "Rossio " });
+    rerender({ input: "Rossio s" });
+    await finishDebounce();
+
+    expect(searchPlacePredictionsMock.mock.calls.map(([query]) => query)).toEqual(["Rossio", "Rossio s"]);
+  });
+
+  it("mantém a pesquisa quando o espaço é escrito antes do fim do debounce", async () => {
+    searchPlacePredictionsMock.mockResolvedValue([remoteSuggestion]);
+
+    const { result, rerender } = renderDestinationSuggestions("Rossio");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    rerender({ input: "Rossio " });
+    await finishDebounce();
+
+    expect(searchPlacePredictionsMock.mock.calls.map(([query]) => query)).toEqual(["Rossio"]);
+    expect(result.current.status).toBe("results");
+    expect(result.current.suggestions).toContainEqual(remoteSuggestion);
+  });
 });
 
-function renderDestinationSuggestions(query: string) {
-  return renderHook(() => (useDestinationSuggestions(query, null, network, sessionToken)));
+function renderDestinationSuggestions(initialInput: string) {
+  return renderHook(({ input }) => (useDestinationSuggestions(input, null, network, sessionToken)), {
+    initialProps: { input: initialInput },
+  });
 }
 
 async function finishDebounce() {

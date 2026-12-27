@@ -13,7 +13,7 @@ import {
 } from "../helpers/navigation";
 
 const NAVIGATION_TARGETS = [
-  { label: "Viagem", path: "/lisboa/viagem", heading: "Pesquisa a tua viagem" },
+  { label: "Viagem", path: "/lisboa/viagem", heading: "Em manutenção" },
   { label: "Linhas", path: "/lisboa/linhas", heading: "Linhas" },
   { label: "Mapa", path: "/lisboa/mapa", heading: "Mapa em tempo real" },
   { label: "Sobre", path: "/lisboa/sobre", heading: "Criador do site" },

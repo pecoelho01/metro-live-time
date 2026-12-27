@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { JourneyPlanner } from "@/app/(metro)/[network]/viagem/ui/JourneyPlanner";
+import { JourneyMaintenance } from "@/app/(metro)/[network]/viagem/ui/JourneyMaintenance";
 import { getNetworkBySlug } from "@/app/lib/metro/config";
-import "@/app/(metro)/[network]/viagem/page.css";
 
 export const metadata: Metadata = { title: "Viagem" };
 
@@ -10,5 +9,6 @@ export default async function JourneyPage({ params }: { params: Promise<{ networ
   const { network: networkSlug } = await params;
   const network = getNetworkBySlug(networkSlug);
   if (!network) notFound();
-  return <JourneyPlanner network={network} />;
+  // O planeador (JourneyPlanner) está em manutenção; o código mantém-se para ser reposto aqui.
+  return <JourneyMaintenance networkSlug={network.slug} />;
 }

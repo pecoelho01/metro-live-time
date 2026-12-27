@@ -55,7 +55,7 @@ describe("Route Handler de saídas das estações", () => {
     expect(fetchCatalogStationPageMock).not.toHaveBeenCalled();
   });
 
-  it("devolve as saídas do catálogo sem cache", async () => {
+  it("devolve as saídas do catálogo com cache público longo", async () => {
     fetchCatalogStationPageMock.mockResolvedValue({ status: 200, ok: true, text: catalogHtml });
 
     const response = await GET(exitsRequest(
@@ -63,7 +63,9 @@ describe("Route Handler de saídas das estações", () => {
     ));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Cache-Control")).toBe(
+      "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+    );
     await expect(response.json()).resolves.toEqual([expect.objectContaining({
       label: "Saída Norte",
       latitude: 38.7001,
@@ -110,6 +112,24 @@ describe("Route Handler de saídas das estações", () => {
 
     expect(fetchCatalogStationPageMock).toHaveBeenCalledTimes(1);
     await expect(secondResponse.json()).resolves.toEqual(await firstResponse.json());
+  });
+
+  it("não guarda em cache uma lista vazia e volta a consultar as fontes", async () => {
+    fetchCatalogStationPageMock.mockRejectedValueOnce(new Error("rede indisponível"));
+    fetchCatalogStationPageMock.mockResolvedValueOnce({ status: 200, ok: true, text: catalogHtml });
+    fetchSubwayEntrancesMock.mockResolvedValue({ elements: [] });
+    const parameters = { name: "Alameda", code: "am", lat: "38.5555", lon: "-9.5555" };
+
+    const emptyResponse = await GET(exitsRequest(parameters));
+    const recoveredResponse = await GET(exitsRequest(parameters));
+
+    expect(emptyResponse.status).toBe(200);
+    expect(emptyResponse.headers.get("Cache-Control")).toBe("no-store");
+    await expect(emptyResponse.json()).resolves.toEqual([]);
+    expect(fetchCatalogStationPageMock).toHaveBeenCalledTimes(2);
+    await expect(recoveredResponse.json()).resolves.toEqual([
+      expect.objectContaining({ label: "Saída Norte", source: "station-signage" }),
+    ]);
   });
 
   it("propaga o erro do OpenStreetMap sem cache quando o catálogo não tem saídas", async () => {

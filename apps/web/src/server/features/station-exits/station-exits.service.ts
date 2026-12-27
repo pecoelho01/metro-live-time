@@ -55,7 +55,8 @@ export async function getStationExits(
   const exits = catalogExits.length > 0
     ? catalogExits
     : await getOpenStreetMapExits(stationName, lat, lon);
-  storeValue(stationExitCache, cacheKey, exits);
+  // Uma lista vazia pode vir de uma falha temporária do catálogo; guardá-la esconderia as saídas durante dias.
+  if (exits.length > 0) storeValue(stationExitCache, cacheKey, exits);
   return exits;
 }
 

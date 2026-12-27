@@ -26,13 +26,13 @@ export const metadata: Metadata = {
     description,
     type: "website",
     locale: "pt_PT",
-    images: [{ url: "/og.png", width: 1734, height: 907, alt: "MetroLiveTime" }],
+    images: [{ url: "/og.jpg", width: 1734, height: 907, alt: "MetroLiveTime" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "MetroLiveTime",
     description,
-    images: ["/og.png"],
+    images: ["/og.jpg"],
   },
 };
 
