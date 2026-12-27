@@ -12,14 +12,16 @@ import {
 import {
   browserWebPushSupport,
   clearWebPushPreferences,
+  clearWebPushSyncRecord,
   createWebPushInstallationId,
   currentWebPushPermission,
   deleteWebPushSubscription,
   disableWebPush,
+  isWebPushRecentlySynchronized,
   loadWebPushPreferences,
   requestWebPushSubscription,
   saveWebPushPreferences,
-  synchronizeWebPushPreferences,
+  synchronizeAndRecordWebPush,
   unsubscribeWebPush,
   waitForReadyServiceWorker,
   withoutWebPushLoss,
@@ -137,7 +139,7 @@ export function WebPushProvider({ children, network }: {
         vapidPublicKey: VAPID_PUBLIC_KEY,
       });
       const enabledPreferences = { ...withoutWebPushLoss(pendingPreferences), enabled: true };
-      await synchronizeWebPushPreferences(enabledPreferences, subscription);
+      await synchronizeAndRecordWebPush(localStorage, enabledPreferences, subscription);
       saveWebPushPreferences(localStorage, enabledPreferences);
 
       setPreferences(enabledPreferences);
@@ -195,7 +197,7 @@ export function WebPushProvider({ children, network }: {
         ? preferences.lines.filter((selectedLine) => selectedLine !== line)
         : [...preferences.lines, line];
       const nextPreferences = { ...preferences, lines };
-      await synchronizeWebPushPreferences(nextPreferences, subscription);
+      await synchronizeAndRecordWebPush(localStorage, nextPreferences, subscription);
       saveWebPushPreferences(localStorage, nextPreferences);
       setPreferences(nextPreferences);
     } catch (lineError) {
@@ -209,6 +211,7 @@ export function WebPushProvider({ children, network }: {
     setBusy(true);
     setError("");
     try {
+      clearWebPushSyncRecord(localStorage);
       const registration = await readyServiceWorkerIfAvailable();
       if (preferences) await deleteWebPushSubscription(preferences.installationId);
       if (registration) await unsubscribeWebPush(registration);
@@ -310,10 +313,13 @@ async function reconcileEnabledPreferences(
   const registration = await waitForReadyServiceWorker(navigator.serviceWorker);
   const subscription = await registration.pushManager.getSubscription();
   if (subscription) {
-    await synchronizeWebPushPreferences(storedPreferences, subscription);
+    if (!await isWebPushRecentlySynchronized(localStorage, storedPreferences, subscription)) {
+      await synchronizeAndRecordWebPush(localStorage, storedPreferences, subscription);
+    }
     return null;
   }
 
+  clearWebPushSyncRecord(localStorage);
   await deleteWebPushSubscription(storedPreferences.installationId);
   return recordWebPushLoss(storedPreferences, "missing-subscription");
 }
@@ -331,6 +337,7 @@ function recordWebPushLoss(preferences: StoredWebPushPreferences, lossReason: We
 async function disableStoredPreferences(
   preferences: StoredWebPushPreferences,
 ): Promise<StoredWebPushPreferences> {
+  clearWebPushSyncRecord(localStorage);
   const registration = await readyServiceWorkerIfAvailable();
   if (registration) return disableWebPush(preferences, registration);
 
