@@ -7,7 +7,7 @@ export const WEB_PUSH_SYNC_STORAGE_KEY = "metrolivetime.web-push.sync.v1";
 const WEB_PUSH_API_PATH = "/api/web/notifications";
 const INSTALLATION_ID_PATTERN = /^web-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SERVICE_WORKER_READY_TIMEOUT_MS = 10_000;
-const SYNC_VALIDITY_MS = 24 * 60 * 60 * 1000;
+const SYNC_VALIDITY_MS = 6 * 60 * 60 * 1000;
 
 export type WebPushPermission = NotificationPermission | "unsupported";
 
@@ -254,7 +254,7 @@ export async function synchronizeAndRecordWebPush(
   }
 }
 
-/** Indica se estas preferências e esta subscrição já foram sincronizadas nas últimas 24 horas. */
+/** Indica se estas preferências e esta subscrição já foram sincronizadas nas últimas 6 horas. */
 export async function isWebPushRecentlySynchronized(
   storage: Pick<Storage, "getItem">,
   preferences: StoredWebPushPreferences,

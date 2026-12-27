@@ -184,7 +184,7 @@ da Google/FCM, Mozilla, Apple e Microsoft/WNS; outros serviços exigem uma
 alteração explícita da allowlist e dos respetivos testes.
 
 Com as notificações ativas, o browser só volta a sincronizar ao carregar a página
-quando as linhas ou a subscrição mudam, ou passadas 24 horas. Para forçar uma
+quando as linhas ou a subscrição mudam, ou passadas 6 horas. Para forçar uma
 sincronização, apaga a chave `metrolivetime.web-push.sync.v1` do `localStorage`
 e recarrega a página.
 

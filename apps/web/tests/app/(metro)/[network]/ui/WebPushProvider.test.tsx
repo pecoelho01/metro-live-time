@@ -25,7 +25,7 @@ if (!network) throw new Error("A configuração de Lisboa não existe.");
 const lisbonNetwork = network;
 
 const NOW = new Date("2026-12-01T12:00:00Z").getTime();
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const SYNC_VALIDITY_MS = 6 * 60 * 60 * 1000;
 const ENDPOINT = "https://push.example/subscription";
 
 const preferences: StoredWebPushPreferences = {
@@ -90,13 +90,13 @@ describe("sincronização das notificações Web Push", () => {
     expect(storedSyncRecord()).toEqual({ hash: expect.stringMatching(/^[0-9a-f]{64}$/), syncedAt: NOW });
   });
 
-  it("volta a sincronizar ao fim de 24 horas, e não antes", async () => {
+  it("volta a sincronizar ao fim de 6 horas, e não antes", async () => {
     await loadPage();
-    vi.mocked(Date.now).mockReturnValue(NOW + ONE_DAY_MS - 1);
+    vi.mocked(Date.now).mockReturnValue(NOW + SYNC_VALIDITY_MS - 1);
     await loadPage();
     expect(sentMethods()).toEqual(["POST"]);
 
-    vi.mocked(Date.now).mockReturnValue(NOW + ONE_DAY_MS);
+    vi.mocked(Date.now).mockReturnValue(NOW + SYNC_VALIDITY_MS);
     await loadPage();
     expect(sentMethods()).toEqual(["POST", "POST"]);
   });
