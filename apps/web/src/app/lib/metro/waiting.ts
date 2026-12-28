@@ -24,5 +24,5 @@ export function waitingPayloadForStation(
 }
 
 export function isWaitingPayload(value: unknown): value is WaitingPayload {
-  return isRecord(value) && Array.isArray(value.resposta);
+  return isRecord(value) && Array.isArray(value.resposta) && value.resposta.every(isRecord);
 }

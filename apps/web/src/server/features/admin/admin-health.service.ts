@@ -1,13 +1,13 @@
 import type { HealthCheck, HealthLineCheck, HealthStatus } from "@/app/admin/status/lib/types";
 import { getNetworkById } from "@/app/lib/metro/config";
+import { hasStatusText } from "@/app/lib/metro/line-status";
 import { destinationLineOptions, destinationLines } from "@/app/lib/metro/lisbon/data";
 import { normalizeText } from "@/app/lib/text";
 import { elevatorsService } from "@/server/features/elevators/elevators.service";
 import { lineStatusService } from "@/server/features/line-status/line-status.service";
-import { isWaitingPayload } from "@/app/lib/metro/waiting";
 import { stationsService } from "@/server/features/stations/stations.service";
 import { getInterruptionSummary } from "@/server/features/interruptions/interruptions.service";
-import { asRecord, createHttpError, readHttpError } from "@/server/http";
+import { asRecord, readHttpError } from "@/server/http";
 
 const LISBON_NETWORK = getNetworkById("lisbon");
 const REALTIME_MAX_AGE_MS = 5 * 60_000;
@@ -62,12 +62,11 @@ export async function getAdminHealth() {
 }
 
 async function checkLineStatus(): Promise<CheckResult> {
-  const statusPayload = asRecord(await lineStatusService.getStatus());
-  const statusByLine = asRecord(statusPayload?.resposta);
-  if (!statusByLine) throw createHttpError("Resposta inválida.", 502);
+  const { resposta: statusByLine } = await lineStatusService.getStatus();
 
   const lineChecks = LISBON_NETWORK.statusLines.map((name): HealthLineCheck => {
-    const lineStatusText = String(statusByLine[name.toLowerCase()] || "").trim();
+    const receivedStatus = statusByLine[name.toLowerCase()];
+    const lineStatusText = hasStatusText(receivedStatus) ? receivedStatus.trim() : "";
     return {
       name,
       received: Boolean(lineStatusText),
@@ -89,7 +88,6 @@ async function checkLineStatus(): Promise<CheckResult> {
 
 async function checkWaitingTimes(): Promise<CheckResult> {
   const waitingPayload = await stationsService.getDepartures("ALL");
-  if (!isWaitingPayload(waitingPayload)) throw createHttpError("Resposta inválida.", 502);
 
   const realtimeSummary = summarizeRealtimeStations(waitingPayload.resposta);
   const availableLines = realtimeSummary.lineChecks.filter(

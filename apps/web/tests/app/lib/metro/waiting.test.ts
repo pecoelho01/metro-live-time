@@ -22,5 +22,9 @@ describe("respostas de tempos de espera", () => {
     expect(isWaitingPayload(payload)).toBe(true);
     expect(isWaitingPayload({ resposta: "Serviço encerrado" })).toBe(false);
     expect(isWaitingPayload(null)).toBe(false);
+    expect(isWaitingPayload({ resposta: [null] })).toBe(false);
+    expect(isWaitingPayload({ resposta: ["AM"] })).toBe(false);
+    expect(isWaitingPayload({ resposta: [] })).toBe(true);
+    expect(isWaitingPayload({ resposta: [{ stop_id: "AP", tempoChegada1: "--" }] })).toBe(true);
   });
 });

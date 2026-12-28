@@ -1,7 +1,10 @@
+import { getNetworkById } from "@/app/lib/metro/config";
 import { stationsService } from "@/server/features/stations/stations.service";
 import { errorResponse, jsonResponse } from "@/server/http";
 
 export const runtime = "nodejs";
+
+const LISBON_STATION_CODES = new Set(getNetworkById("lisbon").stations.map((station) => station.code));
 
 interface StationRouteContext {
   params: Promise<{ station: string }>;
@@ -11,7 +14,7 @@ export async function GET(_request: Request, context: StationRouteContext): Prom
   const { station: requestedStation } = await context.params;
   const stationCode = requestedStation.toUpperCase();
 
-  if (stationCode !== "ALL" && !/^[A-Z]{2}$/.test(stationCode)) {
+  if (stationCode !== "ALL" && !LISBON_STATION_CODES.has(stationCode)) {
     return jsonResponse({ error: "invalid_station" }, { status: 400 });
   }
 

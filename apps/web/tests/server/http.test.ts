@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { requestJsonRecord, requestText } from "@/server/http";
+import { fetchJson, requestJsonRecord, requestText } from "@/server/http";
 
 let testServer: http.Server | null = null;
 
@@ -33,6 +33,33 @@ describe("pedidos HTTP externos", () => {
       { timeout: 50 },
     )).rejects.toMatchObject({ status: 504 });
   });
+
+  it.each([["HTML", "<html>Manutenção</html>"], ["um corpo vazio", ""]])(
+    "recusa uma resposta 200 com %s sem incluir o texto recebido",
+    async (_description, body) => {
+      const url = await serve(200, body);
+
+      const error = await fetchJson(url).catch((thrownError: unknown) => thrownError);
+
+      const message = "A fonte externa devolveu uma resposta inválida.";
+      // A igualdade exata prova que nem a mensagem nem o payload levam texto da resposta, mesmo vazia.
+      expect(error).toBeInstanceOf(Error);
+      expect(error).toHaveProperty("message", message);
+      expect(error).toHaveProperty("status", 502);
+      expect(error).toHaveProperty("payload", { error: "invalid_upstream_response", message });
+    },
+  );
+
+  it("devolve o JSON de uma resposta válida", async () => {
+    await expect(fetchJson(await serve(200, '{"resposta":[]}'))).resolves.toEqual({ resposta: [] });
+  });
+
+  it.each([["HTML", "<html>Erro</html>"], ["corpo vazio", ""]])(
+    "mantém o código e a mensagem de um erro HTTP com %s",
+    async (_description, body) => {
+      await expect(fetchJson(await serve(503, body))).rejects.toMatchObject({ status: 503, message: "HTTP 503" });
+    },
+  );
 
   it("impõe o limite em bodies chunked sem Content-Length", async () => {
     const request = chunkedRequest(["{\"message\":\"", "olá\"}"]);
@@ -79,6 +106,22 @@ describe("pedidos HTTP externos", () => {
     })).resolves.toEqual({ value: "€" });
   });
 });
+
+async function serve(status: number, body: string): Promise<string> {
+  testServer = http.createServer((_request, response) => {
+    response.writeHead(status);
+    response.end(body);
+  });
+  await new Promise<void>((resolve) => {
+    testServer?.listen(0, "127.0.0.1", resolve);
+  });
+  const address = testServer.address();
+  if (!address || typeof address === "string") {
+    throw new Error("O servidor de teste não abriu uma porta TCP.");
+  }
+
+  return `http://127.0.0.1:${address.port}`;
+}
 
 function chunkedRequest(chunks: string[], headers?: HeadersInit): Request {
   const encoder = new TextEncoder();
