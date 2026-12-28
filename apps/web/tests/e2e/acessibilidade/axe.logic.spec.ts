@@ -3,7 +3,11 @@ import type { Page } from "@playwright/test";
 import { mockApiFailure, mockInterruptedLines, mockNearbyTrains } from "../fixtures/api-mocks";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
-import { openWithLostNotifications } from "../helpers/web-push";
+import {
+  lineNotificationFailure,
+  openLinesWithActiveNotifications,
+  openWithLostNotifications,
+} from "../helpers/web-push";
 import { mapTrains } from "../helpers/map";
 import { waitForStableRender } from "../helpers/visual";
 
@@ -99,6 +103,15 @@ const APP_SCREENS: Screen[] = [
       await mockApiFailure(page, "status");
       await page.getByRole("button", { name: "Atualizar", exact: true }).click();
       await expect(page.getByText("Não foi possível atualizar. Este é o último estado conhecido.")).toBeVisible();
+    },
+  },
+  {
+    name: "estado das linhas com a falha dos alertas de uma linha",
+    open: async (page) => {
+      await openLinesWithActiveNotifications(page);
+      await mockApiFailure(page, "webNotifications");
+      await page.getByRole("button", { name: "Desativar alertas da Linha Azul" }).click();
+      await expect(lineNotificationFailure(page, "Azul")).toBeVisible();
     },
   },
   {

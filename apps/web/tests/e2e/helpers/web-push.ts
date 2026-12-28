@@ -17,10 +17,17 @@ export function pushLossNotice(page: Page) {
   return page.locator(".push-loss-notice");
 }
 
-/** Simula um browser com Web Push onde a subscrição já não existe; uma subscrição nova mantém-se entre carregamentos. */
-export async function simulateWebPush(page: Page, { permission }: { permission: NotificationPermission }) {
-  await page.addInitScript(({ initialPermission, vapidKey }) => {
+interface SimulatedWebPush {
+  permission: NotificationPermission;
+  /** Por omissão, a subscrição já não existe. */
+  isSubscribed?: boolean;
+}
+
+/** Simula um browser com Web Push; uma subscrição nova mantém-se entre carregamentos. */
+export async function simulateWebPush(page: Page, { permission, isSubscribed = false }: SimulatedWebPush) {
+  await page.addInitScript(({ initialPermission, startsSubscribed, vapidKey }) => {
     const subscribedKey = "e2e-push-subscribed";
+    if (startsSubscribed) sessionStorage.setItem(subscribedKey, "true");
 
     // No build do CI a chave não está definida e o código do cliente lê-a de `process.env`.
     Reflect.set(window, "process", { env: { NEXT_PUBLIC_WEB_PUSH_VAPID_PUBLIC_KEY: vapidKey } });
@@ -55,7 +62,22 @@ export async function simulateWebPush(page: Page, { permission }: { permission: 
       configurable: true,
       value: { permission: initialPermission, requestPermission: async () => initialPermission },
     });
-  }, { initialPermission: permission, vapidKey: TEST_VAPID_KEY });
+  }, { initialPermission: permission, startsSubscribed: isSubscribed, vapidKey: TEST_VAPID_KEY });
+}
+
+/** O aviso de que a alteração dos alertas de uma linha não ficou guardada. */
+export function lineNotificationFailure(page: Page, line: string) {
+  return page.getByRole("status").filter({
+    hasText: `Não foi possível guardar a alteração dos alertas da Linha ${line}.`,
+  });
+}
+
+/** Abre a página das linhas com notificações ativas e espera que os sinos fiquem disponíveis. */
+export async function openLinesWithActiveNotifications(page: Page) {
+  await simulateWebPush(page, { permission: "granted", isSubscribed: true });
+  await seedLocalStorage(page, { [WEB_PUSH_STORAGE_KEY]: JSON.stringify(ACTIVE_PREFERENCES) });
+  await page.goto("/lisboa/linhas");
+  await expect(page.getByRole("button", { name: "Desativar alertas da Linha Azul" })).toBeEnabled();
 }
 
 /** Abre a página com notificações ativas que o browser entretanto cancelou, e espera pelo aviso. */

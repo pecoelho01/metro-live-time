@@ -2,6 +2,7 @@
 
 import { webcrypto } from "node:crypto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   WEB_PUSH_STORAGE_KEY,
@@ -173,6 +174,34 @@ describe("sincronização das notificações Web Push", () => {
     await clickAndWait("Alternar Azul");
 
     expect(storage.getItem(WEB_PUSH_SYNC_STORAGE_KEY)).toBeNull();
+    expect(storage.getItem(WEB_PUSH_STORAGE_KEY)).toBe(JSON.stringify(preferences));
+  });
+
+  it("toggleLine devolve true quando a alteração fica guardada", async () => {
+    await loadPage();
+    fireEvent.click(screen.getByRole("button", { name: "Alternar Azul" }));
+
+    await expectToggleResult(true);
+    expect(storedLines()).toEqual(["Verde"]);
+  });
+
+  it("toggleLine devolve false quando a sincronização falha", async () => {
+    await loadPage();
+    fetchRequest.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    fireEvent.click(screen.getByRole("button", { name: "Alternar Azul" }));
+
+    await expectToggleResult(false);
+    expect(storedLines()).toEqual(preferences.lines);
+  });
+
+  it("toggleLine devolve false com as notificações desativadas, sem contactar o servidor", async () => {
+    storePreferences({ ...preferences, enabled: false });
+    await loadPage();
+    fireEvent.click(screen.getByRole("button", { name: "Alternar Azul" }));
+
+    await expectToggleResult(false);
+    expect(storedLines()).toEqual(preferences.lines);
+    expect(sentMethods()).toEqual([]);
   });
 
   it("ativar sincroniza mesmo com um registo recente e igual", async () => {
@@ -232,17 +261,27 @@ async function waitUntilIdle() {
   await waitFor(() => expect(screen.getByRole("group").getAttribute("aria-busy")).toBe("false"));
 }
 
+async function expectToggleResult(isSaved: boolean) {
+  await waitFor(() => expect(screen.getByTestId("toggle-result").textContent).toBe(String(isSaved)));
+}
+
 function WebPushControls() {
+  const [toggleResult, setToggleResult] = useState<boolean | null>(null);
   const { busy, error, removeSubscription, setEnabled, toggleLine } = useWebPush();
   return (
     <div role="group" aria-busy={busy}>
       <p role="status">{error}</p>
       <button onClick={() => setEnabled(true)}>Ativar</button>
       <button onClick={() => setEnabled(false)}>Desativar</button>
-      <button onClick={() => toggleLine("Azul")}>Alternar Azul</button>
+      <p data-testid="toggle-result">{toggleResult === null ? "" : String(toggleResult)}</p>
+      <button onClick={async () => setToggleResult(await toggleLine("Azul"))}>Alternar Azul</button>
       <button onClick={() => removeSubscription()}>Remover</button>
     </div>
   );
+}
+
+function storedLines() {
+  return JSON.parse(storage.getItem(WEB_PUSH_STORAGE_KEY) ?? "null")?.lines;
 }
 
 function storePreferences(storedPreferences: StoredWebPushPreferences) {

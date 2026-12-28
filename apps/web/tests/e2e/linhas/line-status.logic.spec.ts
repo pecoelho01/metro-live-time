@@ -2,6 +2,13 @@ import type { Page } from "@playwright/test";
 import { lisbonStatusWithInterruptions, mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import lisbonInterruptions from "../fixtures/data/lisboa/interruptions.json";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
+import {
+  ACTIVE_PREFERENCES,
+  lineNotificationFailure,
+  openLinesWithActiveNotifications,
+  pushLossNotice,
+  readWebPushPreferences,
+} from "../helpers/web-push";
 
 const STATUS_REFRESH_MS = 30_000;
 const STALE_STATUS_NOTICE = "Não foi possível atualizar. Este é o último estado conhecido.";
@@ -153,5 +160,47 @@ test.describe("estado das linhas (dados)", () => {
 
     await expect(page.locator("article.status-card--estimated").first()).toContainText("Estimado");
     expect(statusRequests).toEqual([]);
+  });
+});
+
+test.describe("alertas de uma linha (dados)", () => {
+  test("avisa quando a alteração falha e retira o aviso quando uma nova tentativa resulta", async ({ page }) => {
+    await openLinesWithActiveNotifications(page);
+    await expect(lineNotificationFailure(page, "Azul")).toHaveCount(0);
+    await page.route("**/api/web/notifications", (route) => route.fulfill({ status: 500 }), { times: 1 });
+    const azulBell = page.getByRole("button", { name: "Desativar alertas da Linha Azul" });
+
+    await azulBell.click();
+    await expect(lineNotificationFailure(page, "Azul")).toBeVisible();
+    await expect(azulBell).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".notice")).toHaveCount(1);
+    await expect(pushLossNotice(page)).toHaveCount(0);
+    expect(await readWebPushPreferences(page)).toEqual(ACTIVE_PREFERENCES);
+
+    await azulBell.click();
+    await expect(page.getByRole("button", { name: "Ativar alertas da Linha Azul", exact: true })).toBeEnabled();
+    await expect(lineNotificationFailure(page, "Azul")).toHaveCount(0);
+  });
+
+  test("sem rede, a falha aparece em português e só no cartão dessa linha", async ({ page }) => {
+    await openLinesWithActiveNotifications(page);
+    await page.route("**/api/web/notifications", (route) => route.abort("internetdisconnected"));
+
+    await page.getByRole("button", { name: "Ativar alertas da Linha Amarela", exact: true }).click();
+
+    await expect(lineCard(page, "Amarela").locator(".notice")).toHaveText(
+      "Não foi possível guardar a alteração dos alertas da Linha Amarela.",
+    );
+    await expect(page.locator(".notice")).toHaveCount(1);
+    await expect(page.getByText("Failed to fetch")).toHaveCount(0);
+  });
+
+  test("não mostra uma falha que aconteceu ao abrir a página", async ({ page }) => {
+    await mockApiFailure(page, "webNotifications");
+    const failedRequest = page.waitForResponse("**/api/web/notifications");
+    await openLinesWithActiveNotifications(page);
+    await failedRequest;
+
+    await expect(page.locator(".notice")).toHaveCount(0);
   });
 });

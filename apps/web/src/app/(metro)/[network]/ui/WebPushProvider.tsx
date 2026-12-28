@@ -45,7 +45,8 @@ interface WebPushContextValue {
   requiresHomeScreenInstallation: boolean;
   selectedLines: string[];
   setEnabled: (enabled: boolean) => Promise<void>;
-  toggleLine: (line: string) => Promise<void>;
+  /** Devolve `false` quando a alteração não ficou guardada. */
+  toggleLine: (line: string) => Promise<boolean>;
 }
 
 const WebPushContext = createContext<WebPushContextValue | null>(null);
@@ -181,7 +182,7 @@ export function WebPushProvider({ children, network }: {
   const toggleLine = useCallback(async (line: string) => {
     if (!enabled || !preferences || !network.statusLines.includes(line)) {
       setError("Ativa primeiro as notificações nas Definições.");
-      return;
+      return false;
     }
 
     setBusy(true);
@@ -200,8 +201,10 @@ export function WebPushProvider({ children, network }: {
       await synchronizeAndRecordWebPush(localStorage, nextPreferences, subscription);
       saveWebPushPreferences(localStorage, nextPreferences);
       setPreferences(nextPreferences);
+      return true;
     } catch (lineError) {
       setError(errorMessage(lineError));
+      return false;
     } finally {
       setBusy(false);
     }
