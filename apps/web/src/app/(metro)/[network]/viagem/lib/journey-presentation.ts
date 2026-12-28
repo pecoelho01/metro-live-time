@@ -1,3 +1,4 @@
+import { DEFAULT_HEADWAY_MINUTES, estimateWaitSeconds, hasServiceStarted } from "@/app/(metro)/[network]/lib/departures";
 import { journeyAccessGuides } from "@/app/(metro)/[network]/viagem/lib/data";
 import {
   journeyDirection,
@@ -23,6 +24,10 @@ export interface RenderedSegment {
   direction: Station | null;
   /** Esperas em tempo real, em segundos, contadas a partir da chegada ao cais do troço. */
   liveWaits: number[];
+  /** Tempos reais, se existirem, ou estimados a partir da chegada do passageiro à estação do troço. */
+  waits: number[];
+  /** Quando é falso, `departure` e `arrival` não têm significado e não podem ser apresentadas. */
+  hasTrain: boolean;
 }
 
 export function buildRenderedSegments(
@@ -44,9 +49,14 @@ export function buildRenderedSegments(
       return [];
     }
 
+    const direction = journeyDirection(segment, network);
     const secondsUntilPlatform = (currentTime.getTime() - journeyStart.getTime()) / 1_000;
     const liveWaits = waitsFromPlatformArrival(liveWaitsBySegment[index] ?? [], secondsUntilPlatform);
-    const waitSeconds = liveWaits[0] ?? estimatedInitialWait(segment, network);
+    const waits = liveWaits.length
+      ? liveWaits
+      : estimateWaitSeconds(segment.line, start, direction?.code ?? "", network, currentTime);
+    const hasTrain = liveWaits.length > 0 || isTrainExpected(waits, segment, network, currentTime);
+    const waitSeconds = waits[0] ?? 0;
     const departure = addSeconds(currentTime, waitSeconds);
     const travelSeconds = ((segment.codes.length - 1) * BETWEEN_STATIONS_SECONDS);
     const arrival = addSeconds(departure, travelSeconds);
@@ -59,8 +69,10 @@ export function buildRenderedSegments(
       arrival,
       start,
       end,
-      direction: journeyDirection(segment, network),
+      direction,
       liveWaits,
+      waits,
+      hasTrain,
     }];
   });
 }
@@ -118,12 +130,6 @@ export function transitMapsUrl(
   return googleMapsDirectionsUrl(originValue, destination, "transit");
 }
 
-export function createEstimatedWaits(segment: JourneySegment, network: NetworkConfig): number[] {
-  const headwayMinutes = network.lineHeadwayMinutes[segment.line] || 9;
-
-  return [0, 1, 2].map((offset) => Math.round(headwayMinutes * (30 + offset * 60)));
-}
-
 export function calculateDurationMinutes(start: Date, end: Date, walkingDistance: number): number {
   const metroMinutes = Math.ceil((end.getTime() - start.getTime()) / 60_000);
   const walkingMinutes = Math.ceil(walkingDistance / 80);
@@ -132,7 +138,7 @@ export function calculateDurationMinutes(start: Date, end: Date, walkingDistance
 }
 
 export function formatTime(date: Date): string {
-  return date.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
 }
 
 export function formatDistance(distance: number): string {
@@ -156,8 +162,13 @@ function waitsFromPlatformArrival(waitsFromNow: number[], secondsUntilPlatform: 
     .map((waitSeconds) => waitSeconds - secondsUntilPlatform);
 }
 
-function estimatedInitialWait(segment: JourneySegment, network: NetworkConfig): number {
-  return Math.round((network.lineHeadwayMinutes[segment.line] || 9) * 30);
+function isTrainExpected(waits: number[], segment: JourneySegment, network: NetworkConfig, now: Date): boolean {
+  if (waits.length === 0) return false;
+  // Depois da abertura, o primeiro comboio pode demorar a chegar às estações longe do terminal.
+  if (hasServiceStarted(now)) return true;
+
+  const headwayMinutes = network.lineHeadwayMinutes[segment.line] || DEFAULT_HEADWAY_MINUTES;
+  return waits[0] <= headwayMinutes * 60;
 }
 
 function googleMapsDirectionsUrl(

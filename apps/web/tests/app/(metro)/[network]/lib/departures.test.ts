@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createDepartureGroups,
+  estimateWaitSeconds,
   expectedDepartureGroupCount,
   formatWait,
+  isMetroClosed,
   liveMapTrainId,
   type Departure,
 } from "@/app/(metro)/[network]/lib/departures";
@@ -157,6 +159,46 @@ describe("partidas", () => {
 
       expect(summerGroups).toEqual(winterGroups);
     });
+  });
+});
+
+describe("esperas por horário", () => {
+  // Meio-dia, antes da abertura, perto do fecho e com o metro fechado.
+  const instants = ["12:00", "06:20", "00:55", "03:00"].map((time) => new Date(`2026-01-15T${time}:00Z`));
+
+  it.each(["lisbon", "porto"] as const)("coincidem com os tempos da página da estação (%s)", (networkId) => {
+    const network = getNetworkById(networkId);
+
+    for (const now of instants) {
+      for (const station of network.stations) {
+        const groups = createDepartureGroups([], station, network, now);
+
+        for (const line of station.lines) {
+          for (const terminal of network.lineTerminals[line]) {
+            const group = groups.find((candidate) => (
+              candidate.line === line && candidate.trains[0].destinationCode === terminal
+            ));
+            const stationPageWaits = group?.trains.map((train) => train.seconds) ?? [];
+
+            expect(estimateWaitSeconds(line, station, terminal, network, now)).toEqual(stationPageWaits);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("metro fechado numa estação", () => {
+  it.each([
+    ["lisbon", "Baixa-Chiado"],
+    ["porto", "Campanha"],
+  ] as const)("só fecha sem comboios de nenhuma linha ou antes da abertura (%s)", (networkId, stationName) => {
+    const network = getNetworkById(networkId);
+    const station = network.stations.find((item) => item.name === stationName)!;
+    const closed = ["01:00", "02:30", "03:00", "06:29", "06:30"]
+      .map((time) => isMetroClosed(station, network, new Date(`2026-01-15T${time}:00Z`)));
+
+    expect(closed).toEqual([false, true, true, true, false]);
   });
 });
 

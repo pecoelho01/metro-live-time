@@ -1,4 +1,4 @@
-import { mockDistantPlace, mockPlacesNotConfigured } from "../fixtures/api-mocks";
+import { EMPTY_WAITING_RESPONSE, mockDistantPlace, mockPlacesNotConfigured } from "../fixtures/api-mocks";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import { destinationOptions, planJourney, planJourneyToOceanario, PLANNER_MAINTENANCE_REASON } from "../helpers/journey";
@@ -7,6 +7,9 @@ const CACILHAS_COORDINATES = "38.6877,-9.1485";
 const CAIS_DO_SODRE_COORDINATES = "38.7056,-9.1442";
 const CABO_DA_ROCA_COORDINATES = "38.7804,-9.4989";
 const MARQUES_DE_POMBAL_COORDINATES = "38.7246,-9.15";
+// Janeiro em Lisboa (UTC+0): já sem comboios da linha Vermelha no transbordo, e com o metro fechado.
+const LAST_TRAINS_INSTANT = new Date("2026-01-15T00:55:00Z");
+const CLOSED_METRO_INSTANT = new Date("2026-01-15T03:00:00Z");
 
 test.describe("planeador de viagem (dados)", () => {
   test.skip(true, PLANNER_MAINTENANCE_REASON);
@@ -132,7 +135,52 @@ test.describe("planeador de viagem (dados)", () => {
     await expect(upcomingTrains).toContainText("Estimativa por horário/intervalo");
     expect(waitingRequests).toEqual([]);
   });
+
+  test("avisa que o metro de Lisboa está fechado, sem horas nem esperas", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
+    await page.clock.setFixedTime(CLOSED_METRO_INSTANT);
+
+    await planJourneyToOceanario(page);
+
+    await expectClosedMetro(page, "Marquês de Pombal");
+  });
+
+  test("avisa que o metro do Porto está fechado, sem horas nem esperas", async ({ page }) => {
+    await page.clock.setFixedTime(CLOSED_METRO_INSTANT);
+
+    await planJourney(page, {
+      plannerPath: "/porto/viagem",
+      origin: "Trindade",
+      destinationQuery: "Bolhao",
+      destinationOption: /Bolhao/,
+    });
+
+    await expectClosedMetro(page, "Trindade");
+  });
+
+  test("avisa que não há ligação quando falta o comboio do transbordo", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
+    await page.clock.setFixedTime(LAST_TRAINS_INSTANT);
+
+    await planJourneyToOceanario(page);
+
+    const notice = page.getByRole("status").filter({ hasText: "Já não há ligação pela linha Vermelha" });
+    await expect(notice)
+      .toContainText("Quando chegares a Saldanha, não há comboios da linha Vermelha, sentido Aeroporto.");
+    await expect(page.locator(".journey-summary__meta strong")).toHaveText("Sem comboios");
+    await expect(page.locator(".journey-upcoming-trains")).toHaveCount(0);
+    await expect(page.locator(".journey-leg")).toHaveCount(0);
+  });
 });
+
+async function expectClosedMetro(page: Page, stationName: string) {
+  const notice = page.getByRole("status").filter({ hasText: "O metro está fechado" });
+  await expect(notice).toContainText(/A esta hora não há comboios da linha .+, sentido /);
+  await expect(notice).toContainText(`em ${stationName}.`);
+  await expect(page.locator(".journey-summary__meta strong")).toHaveText("Metro fechado");
+  await expect(page.locator(".journey-upcoming-trains")).toHaveCount(0);
+  await expect(page.locator(".journey-leg")).toHaveCount(0);
+}
 
 async function expectFerryConnection(page: Page) {
   await expect(page.locator(".journey-transit-card")).toContainText("A partir de Cais do Sodré, segue para: terminal fluvial.");

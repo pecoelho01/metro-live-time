@@ -146,3 +146,83 @@ describe("destinos longe do metro sem ligação conhecida", () => {
     expect(directions.get("destination")).toBe(destination.coordinates.join(","));
   });
 });
+
+const lisbon = getNetworkById("lisbon");
+const porto = getNetworkById("porto");
+
+/** Janeiro em Lisboa (UTC+0). */
+function renderAt(time: string, network: NetworkConfig, originName: string, destinationName: string) {
+  vi.setSystemTime(new Date(`2026-01-15T${time}:00Z`));
+  return renderJourney(network, originName, stationDestination(network, destinationName));
+}
+
+function expectNoTimes(container: HTMLElement) {
+  expect(container.querySelector("time")).toBeNull();
+  expect(screen.queryByText("Próximos metros")).toBeNull();
+  expect(screen.queryByText(/tempos estimados/)).toBeNull();
+  expect(container.querySelector(".journey-summary__meta strong")?.textContent).not.toMatch(/\d/);
+}
+
+describe("aviso de falta de comboios", () => {
+  it.each([
+    ["Lisboa", lisbon, "Marquês de Pombal", "Oriente"],
+    ["Porto", porto, "Trindade", "Aeroporto"],
+  ])("diz que o metro está fechado (%s)", async (_name, network, origin, destination) => {
+    const { container } = await renderAt("03:00", network, origin, destination);
+
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("O metro está fechado");
+    expect(notice.textContent).toMatch(new RegExp(`A esta hora não há comboios da linha .+, sentido .+, em ${origin}\\.`));
+    expect(screen.getByText("Metro fechado")).toBeTruthy();
+    expect(screen.getByText("Acessos recomendados")).toBeTruthy();
+    expectNoTimes(container);
+  });
+
+  it.each([
+    ["Lisboa", lisbon, "Baixa-Chiado", "Aeroporto", "01:00", "Verde"],
+    ["Porto", porto, "Campanha", "24 de Agosto", "01:06", "A"],
+  ])("não diz que o metro está fechado quando há outros comboios (%s)", async (_name, network, origin, destination, time, line) => {
+    const { container } = await renderAt(time, network, origin, destination);
+
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain(`Já não há comboios da linha ${line} neste sentido`);
+    expect(notice.textContent).toMatch(new RegExp(`A esta hora, a linha ${line}, sentido .+, já não passa em ${origin}\\.`));
+    expect(notice.textContent).not.toContain("fechado");
+    expect(screen.getByText("Sem comboios")).toBeTruthy();
+    expectNoTimes(container);
+  });
+
+  it("avisa que não há ligação quando falta o comboio do transbordo", async () => {
+    const { container } = await renderAt("00:55", lisbon, "Marquês de Pombal", "Oriente");
+
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("Já não há ligação pela linha Vermelha");
+    expect(notice.textContent)
+      .toContain("Quando chegares a Saldanha, não há comboios da linha Vermelha, sentido Aeroporto.");
+    expect(screen.getByText("Sem comboios")).toBeTruthy();
+    expectNoTimes(container);
+  });
+
+  it.each([
+    ["Lisboa", lisbon, "Marquês de Pombal", "Oriente"],
+    ["Porto", porto, "Trindade", "Aeroporto"],
+  ])("mostra a viagem com horas ao meio-dia (%s)", async (_name, network, origin, destination) => {
+    const { container } = await renderAt("12:00", network, origin, destination);
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(container.querySelectorAll("time").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Próximos metros").length).toBeGreaterThan(0);
+    expect(screen.getByText(/tempos estimados/)).toBeTruthy();
+    expect(container.querySelector(".journey-summary__meta strong")?.textContent).toMatch(/^\d+ m$/);
+  });
+
+  it("mostra só o aviso quando a viagem continuava de barco", async () => {
+    vi.setSystemTime(new Date("2026-01-15T03:00:00Z"));
+    const { container } = await renderJourney(lisbon, "Marquês de Pombal", cacilhas);
+
+    expect(screen.getByRole("status").textContent).toContain("O metro está fechado");
+    expect(screen.queryByText("Continuar em transportes públicos")).toBeNull();
+    expect(screen.queryByText("Não inclui a ligação seguinte")).toBeNull();
+    expectNoTimes(container);
+  });
+});
