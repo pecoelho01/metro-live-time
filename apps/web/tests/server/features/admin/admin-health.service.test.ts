@@ -4,6 +4,8 @@ import {
   overallHealthStatus,
   summarizeRealtimeStations,
 } from "@/server/features/admin/admin-health.service";
+import { lineStatusService } from "@/server/features/line-status/line-status.service";
+import { createHttpError } from "@/server/http";
 
 vi.mock("@/server/features/elevators/elevators.service", () => ({
   elevatorsService: { getStatus: vi.fn().mockRejectedValue(new Error("indisponível")) },
@@ -162,5 +164,30 @@ describe("diagnóstico do histórico de interrupções", () => {
       statusCode: 503,
       detail: "A ligação ao histórico não está configurada.",
     });
+  });
+});
+
+describe("diagnóstico do estado das linhas", () => {
+  it("fica indisponível com 502 quando a resposta é inválida", async () => {
+    vi.mocked(lineStatusService.getStatus).mockRejectedValueOnce(createHttpError("Resposta inválida.", 502));
+
+    const health = await getAdminHealth();
+
+    expect(health.checks.find((check) => check.id === "line-status")).toMatchObject({
+      status: "unavailable",
+      statusCode: 502,
+    });
+  });
+
+  it("não conta como recebido um estado que não é texto", async () => {
+    vi.mocked(lineStatusService.getStatus).mockResolvedValueOnce({
+      resposta: { azul: " Ok", amarela: 1, verde: { estado: "Ok" }, vermelha: "  " },
+    });
+
+    const health = await getAdminHealth();
+
+    const lineStatusCheck = health.checks.find((check) => check.id === "line-status");
+    expect(lineStatusCheck?.detail).toBe("1 / 4 linhas com estado atualizado");
+    expect(lineStatusCheck?.lineChecks?.map((line) => line.received)).toEqual([true, false, false, false]);
   });
 });

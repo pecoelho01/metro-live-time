@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { StationsGateway } from "@/server/features/stations/stations.gateway";
 import { StationsService } from "@/server/features/stations/stations.service";
 
@@ -26,4 +26,51 @@ describe("serviço de partidas", () => {
       { stationCode: "AP", timeout: 4_000 },
     ]);
   });
+
+  it("pede só a estação quando a resposta de toda a rede é inválida", async () => {
+    const stationResponse = { resposta: [{ stop_id: "AP", tempoChegada1: 90 }] };
+    const { service } = createService({ resposta: "Serviço encerrado" }, stationResponse);
+
+    await expect(service.getDepartures("AP")).resolves.toEqual(stationResponse);
+  });
+
+  it("devolve um registo sem tempo, como fora do horário", async () => {
+    const response = { resposta: [{ stop_id: "AP", tempoChegada1: "--" }], codigo: "200" };
+    const { service } = createService(response, response);
+
+    await expect(service.getDepartures("AP")).resolves.toEqual(response);
+  });
+
+  it.each([{}, { resposta: "Serviço encerrado" }, { resposta: [null] }])(
+    "falha com 502 quando as duas respostas são %j",
+    async (response) => {
+      const { service } = createService(response, response);
+
+      await expect(service.getDepartures("AP")).rejects.toMatchObject({
+        status: 502,
+        payload: { error: "invalid_metro_response" },
+      });
+    },
+  );
+
+  it("não guarda em cache uma resposta inválida de toda a rede", async () => {
+    const fetchWaitingTimes = vi.fn<StationsGateway["fetchWaitingTimes"]>()
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ resposta: [] });
+    const service = new StationsService({ fetchWaitingTimes });
+
+    await expect(service.getDepartures("ALL")).rejects.toMatchObject({ status: 502 });
+    await expect(service.getDepartures("ALL")).resolves.toEqual({ resposta: [] });
+    await expect(service.getDepartures("ALL")).resolves.toEqual({ resposta: [] });
+    expect(fetchWaitingTimes).toHaveBeenCalledTimes(2);
+  });
 });
+
+function createService(networkResponse: unknown, stationResponse: unknown) {
+  const gateway: Pick<StationsGateway, "fetchWaitingTimes"> = {
+    async fetchWaitingTimes(stationCode) {
+      return stationCode === "ALL" ? networkResponse : stationResponse;
+    },
+  };
+  return { service: new StationsService(gateway) };
+}

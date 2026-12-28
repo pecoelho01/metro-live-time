@@ -7,13 +7,14 @@ import { useNetworkStatus } from "@/app/(metro)/[network]/ui/NetworkStatusProvid
 import {
   formatLineReason,
   formatLineStatus,
-  isLineOperational,
+  isLineDisrupted,
   type LineStatus,
 } from "@/app/(metro)/[network]/lib/status-utils";
 import {
   useInterruptionSummary,
   type InterruptionMetrics,
 } from "@/app/(metro)/[network]/linhas/hooks/useInterruptionSummary";
+import { hasStatusText } from "@/app/lib/metro/line-status";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
 export function LineStatusPage({ network }: { network: NetworkConfig }) {
@@ -27,7 +28,7 @@ export function LineStatusPage({ network }: { network: NetworkConfig }) {
   const [expandedLines, setExpandedLines] = useState(() => new Set(network.statusLines));
   const displayedLines = lines.length > 0
     ? lines
-    : network.statusLines.map((line) => ({ line, value: loading ? "" : "Indisponível" }));
+    : network.statusLines.map((line) => ({ line, value: "" }));
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -139,13 +140,15 @@ function LiveLineCard({
 }) {
   const { line, value } = lineStatus;
   const lineClass = network.lineClass[line] || "";
-  const disrupted = !isLineOperational(value);
+  const disrupted = isLineDisrupted(value);
+  const hasNoData = !loading && !hasStatusText(value);
   const reason = formatLineReason(value);
   const cardClasses = [
     "status-card",
     lineClass,
     disrupted ? "disrupted" : "",
     loading ? "loading" : "",
+    hasNoData ? "no-data" : "",
   ].filter(Boolean).join(" ");
 
   return (

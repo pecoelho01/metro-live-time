@@ -72,19 +72,27 @@ export async function fetchJson<T = unknown>(
   options: ExternalRequestOptions = {},
 ): Promise<T> {
   const response = await requestText(url, options);
-  let payload: unknown;
-  try {
-    payload = response.text ? JSON.parse(response.text) : null;
-  } catch {
-    payload = { raw: response.text };
-  }
+  const payload = parseJson(response.text);
 
   if (!response.ok) {
     const record = asRecord(payload);
     const message = String(record?.description || record?.message || `HTTP ${response.status}`);
     throw createHttpError(message, response.status, payload);
   }
+  if (payload === undefined) {
+    const message = "A fonte externa devolveu uma resposta inválida.";
+    throw createHttpError(message, 502, { error: "invalid_upstream_response", message });
+  }
   return payload as T;
+}
+
+/** Devolve `undefined`, que o JSON não representa, quando o texto está vazio ou não é JSON. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 export function createHttpError(message: string, status = 500, payload?: unknown): HttpError {

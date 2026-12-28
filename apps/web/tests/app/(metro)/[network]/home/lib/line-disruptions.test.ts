@@ -21,6 +21,10 @@ describe("perturbações apresentadas no seletor de estação", () => {
     ]);
   });
 
+  it("não apresenta uma linha sem estado como perturbação", () => {
+    expect(getLineDisruptions(getNetworkById("lisbon"), [{ line: "Azul", value: "" }])).toEqual([]);
+  });
+
   it("não apresenta estimativas do Porto como perturbações", () => {
     const disruptions = getLineDisruptions(getNetworkById("porto"), [
       { line: "A", value: "Estimado" },

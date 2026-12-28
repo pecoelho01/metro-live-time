@@ -1,4 +1,4 @@
-import { createHttpError, fetchJson } from "@/server/http";
+import { createHttpError, fetchJson, readHttpError } from "@/server/http";
 
 const METRO_API_BASE_URL =
   "https://api.metrolisboa.pt:8243/estadoServicoML/1.0.1";
@@ -7,8 +7,8 @@ const TOKEN_EXPIRY_MARGIN_MS = 30_000;
 const DEFAULT_TOKEN_LIFETIME_SECONDS = 3_600;
 
 interface MetroAccessToken {
-  access_token?: string;
-  expires_in?: number;
+  access_token?: unknown;
+  expires_in?: unknown;
 }
 
 interface CachedAccessToken {
@@ -18,6 +18,12 @@ interface CachedAccessToken {
 
 interface MetroApiRequestOptions {
   timeout?: number;
+}
+
+/** Erro comum às respostas do Metro que não têm o formato esperado; não inclui dados do fornecedor. */
+export function createInvalidMetroResponseError() {
+  const message = "A API do Metro devolveu uma resposta inválida.";
+  return createHttpError(message, 502, { error: "invalid_metro_response", message });
 }
 
 export class MetroApiClient {
@@ -73,7 +79,7 @@ async function requestAccessToken(
   encodedCredentials: string,
   timeout: number | undefined,
 ): Promise<CachedAccessToken> {
-  const token = await fetchJson<MetroAccessToken>(METRO_TOKEN_URL, {
+  const token = await fetchJson<MetroAccessToken | null>(METRO_TOKEN_URL, {
     method: "POST",
     headers: {
       accept: "application/json",
@@ -82,14 +88,25 @@ async function requestAccessToken(
     },
     body: "grant_type=client_credentials",
     timeout,
-  });
+  }).catch(throwTokenError);
 
-  if (!token.access_token) {
-    throw createHttpError("A API do Metro não devolveu access_token.", 502, token);
+  const accessToken = token?.access_token;
+  if (typeof accessToken !== "string" || accessToken.trim() === "") {
+    throw createInvalidMetroResponseError();
   }
 
-  const lifetimeSeconds = Number(token.expires_in || DEFAULT_TOKEN_LIFETIME_SECONDS);
-  return { value: token.access_token, expiresAt: Date.now() + lifetimeSeconds * 1_000 };
+  return { value: accessToken, expiresAt: Date.now() + tokenLifetimeSeconds(token?.expires_in) * 1_000 };
+}
+
+/** Uma duração ilegível deixaria o token em cache para sempre. */
+function tokenLifetimeSeconds(expiresIn: unknown): number {
+  const seconds = Number(expiresIn);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_TOKEN_LIFETIME_SECONDS;
+}
+
+/** Mantém o estado HTTP, mas descarta a mensagem e o payload, que vêm da resposta do token. */
+function throwTokenError(error: unknown): never {
+  throw createHttpError("Não foi possível autenticar na API do Metro.", readHttpError(error).status);
 }
 
 function remainingTimeout(deadline: number | null): number | undefined {

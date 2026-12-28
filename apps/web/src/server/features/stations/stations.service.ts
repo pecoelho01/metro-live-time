@@ -1,21 +1,22 @@
-import { waitingPayloadForStation } from "@/app/lib/metro/waiting";
+import { isWaitingPayload, waitingPayloadForStation, type WaitingPayload } from "@/app/lib/metro/waiting";
 import { stationsGateway, type StationsGateway } from "@/server/features/stations/stations.gateway";
+import { createInvalidMetroResponseError } from "@/server/shared/metro-api/metro-api.client";
 
 const WAITING_SNAPSHOT_CACHE_MS = 5_000;
 const WAITING_ATTEMPT_TIMEOUT_MS = 4_000;
 
 interface CachedWaitingSnapshot {
-  value: unknown;
+  value: WaitingPayload;
   expiresAt: number;
 }
 
 export class StationsService {
   private cachedSnapshot: CachedWaitingSnapshot | null = null;
-  private snapshotRequest: Promise<unknown> | null = null;
+  private snapshotRequest: Promise<WaitingPayload> | null = null;
 
   constructor(private readonly gateway: Pick<StationsGateway, "fetchWaitingTimes">) {}
 
-  async getDepartures(stationCode: string): Promise<unknown> {
+  async getDepartures(stationCode: string): Promise<WaitingPayload> {
     const normalizedStationCode = stationCode.toUpperCase();
 
     if (normalizedStationCode === "ALL") {
@@ -33,10 +34,11 @@ export class StationsService {
       // Mantém disponível a consulta isolada quando o snapshot global falha.
     }
 
-    return this.gateway.fetchWaitingTimes(normalizedStationCode, WAITING_ATTEMPT_TIMEOUT_MS);
+    const response = await this.gateway.fetchWaitingTimes(normalizedStationCode, WAITING_ATTEMPT_TIMEOUT_MS);
+    return requireWaitingPayload(response);
   }
 
-  private async getWaitingSnapshot(): Promise<unknown> {
+  private async getWaitingSnapshot(): Promise<WaitingPayload> {
     if (this.cachedSnapshot && Date.now() < this.cachedSnapshot.expiresAt) {
       return this.cachedSnapshot.value;
     }
@@ -47,7 +49,8 @@ export class StationsService {
 
     this.snapshotRequest = this.gateway
       .fetchWaitingTimes("ALL", WAITING_ATTEMPT_TIMEOUT_MS)
-      .then((snapshot) => {
+      .then((response) => {
+        const snapshot = requireWaitingPayload(response);
         this.cachedSnapshot = {
           value: snapshot,
           expiresAt: Date.now() + WAITING_SNAPSHOT_CACHE_MS,
@@ -61,6 +64,11 @@ export class StationsService {
 
     return this.snapshotRequest;
   }
+}
+
+function requireWaitingPayload(response: unknown): WaitingPayload {
+  if (!isWaitingPayload(response)) throw createInvalidMetroResponseError();
+  return response;
 }
 
 export const stationsService = new StationsService(stationsGateway);

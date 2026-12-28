@@ -162,6 +162,16 @@ describe("NetworkStatusProvider", () => {
     expect(greenLineStatus(result.current.lines)).toBe("Circulação interrompida");
   });
 
+  it("trata uma resposta 200 inválida como erro e mantém o último estado", async () => {
+    const { result } = await renderStatus(lisbon, "linhas");
+    fetchMock.mockImplementation(async () => Response.json({ resposta: "Serviço indisponível" }));
+
+    await advanceTime(STATUS_REFRESH_MS);
+
+    expect(result.current).toMatchObject({ error: true, loading: false });
+    expect(greenLineStatus(result.current.lines)).toBe("Ok");
+  });
+
   it("ignora a falha de um pedido antigo quando um mais recente já funcionou", async () => {
     const { result } = await renderStatus(lisbon, "linhas");
     let failOldRequest = () => {};

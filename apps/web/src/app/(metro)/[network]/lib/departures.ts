@@ -5,6 +5,7 @@ import {
   destinationNames,
 } from "@/app/lib/metro/lisbon/data";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
+import { isWaitingPayload } from "@/app/lib/metro/waiting";
 import { isRecord } from "@/app/lib/records";
 
 const SERVICE_START_MINUTES = 6 * 60 + 30;
@@ -59,31 +60,7 @@ export interface DepartureGroup {
 
 export function payloadRecords(payload: unknown): DataRecord[] {
   if (Array.isArray(payload)) return payload.filter(isRecord);
-  if (!isRecord(payload)) return [];
-
-  if (Array.isArray(payload.resposta)) return payload.resposta.filter(isRecord);
-  if (Array.isArray(payload.response)) return payload.response.filter(isRecord);
-  if (isRecord(payload.resposta)) return flattenRecords(payload.resposta);
-  return [payload];
-}
-
-function flattenRecords(value: unknown, inherited: DataRecord = {}): DataRecord[] {
-  if (Array.isArray(value)) {
-    return value.flatMap((nestedValue) => flattenRecords(nestedValue, inherited));
-  }
-  if (!isRecord(value)) return [];
-
-  const entries = Object.entries(value);
-  const hasNestedCollections = entries.some(
-    ([, nestedValue]) => Array.isArray(nestedValue) || isRecord(nestedValue),
-  );
-  if (!hasNestedCollections) return [{ ...inherited, ...value }];
-
-  return entries.flatMap(([key, nestedValue]) => {
-    const nextInherited = { ...inherited };
-    if (!nextInherited.destino && key.length > 2) nextInherited.destino = key;
-    return flattenRecords(nestedValue, nextInherited);
-  });
+  return isWaitingPayload(payload) ? payload.resposta : [];
 }
 
 function getField(record: DataRecord, names: string[]): unknown {
@@ -100,6 +77,8 @@ function parseMinutes(value: unknown): number | null {
 }
 
 function parseArrivalSeconds(value: unknown): number | null {
+  // Um texto vazio seria convertido em zero e apresentado como "Agora".
+  if (String(value).trim() === "") return null;
   const seconds = Number(value);
   return Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : null;
 }
@@ -218,13 +197,16 @@ function expandDeparture(
 
   // Formato antigo da API: um único comboio por registo, com o tempo em minutos.
   const waitingTime = getField(record, ["tempoespera", "tempo", "minutos", "minutes", "temporestante"]);
+  const minutes = parseMinutes(waitingTime);
+  if (minutes == null) return [];
+
   const arrivalTime = getField(record, ["hora", "horachegada", "previsao", "previsto", "arrival"]);
   return [{
     ...describeDestination(rawDestination, line, station, network),
     line,
     vehicleId: String(getField(record, ["comboio", "train", "vehicle", "vehicleid"]) ?? ""),
     seconds: null,
-    minutes: parseMinutes(waitingTime),
+    minutes,
     time: String(arrivalTime ?? "") || null,
     source: "live",
   }];
