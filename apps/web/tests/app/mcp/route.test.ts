@@ -102,6 +102,7 @@ describe("POST /mcp", () => {
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
     }
     expect(result.tools[0].annotations.openWorldHint).toBe(false);
+    expect(result.tools[1].description).toContain("Num transbordo, não apresentes comboios que partem antes");
   });
 
   it("executa uma tool e repete o resultado em texto", async () => {
