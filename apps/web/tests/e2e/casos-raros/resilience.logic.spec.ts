@@ -13,6 +13,7 @@ const AFTER_LAST_TRAINS = new Date("2026-01-15T02:30:00Z");
 const BEFORE_FIRST_TRAINS = new Date("2026-01-15T06:00:00Z");
 const PROVOKED_ERROR = "falha provocada pelo teste";
 const OFFLINE_HEADING = "Sem ligação à internet";
+const GENERIC_ERROR_HEADING = "Não foi possível abrir esta página";
 
 function sourceBadges(page: Page) {
   return page.locator("article.direction .source-badge");
@@ -152,6 +153,11 @@ test.describe("sem rede", () => {
 });
 
 test.describe("página de erro", () => {
+  async function openAndListScripts(page: Page, path: string) {
+    await page.goto(path);
+    return page.locator("script[src]").evaluateAll((scripts) => scripts.map((script) => (script as HTMLScriptElement).src));
+  }
+
   test("aparece quando a página falha e Tentar novamente recupera-a", async ({ page }) => {
     // O mapa formata a hora da última atualização enquanto desenha: um erro aí chega ao error.tsx.
     await page.addInitScript((message) => {
@@ -162,12 +168,32 @@ test.describe("página de erro", () => {
       });
     }, PROVOKED_ERROR);
     await page.goto("/lisboa/mapa");
-    await expect(page.getByRole("heading", { name: "Não foi possível abrir esta página" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: GENERIC_ERROR_HEADING })).toBeVisible();
 
     await page.evaluate(() => (window as unknown as { e2eStopFailing: () => void }).e2eStopFailing());
     await page.getByRole("button", { name: "Tentar novamente" }).click();
 
     await expect(page.getByRole("region", { name: "Resumo operacional" })).toContainText("Atualizado às 12:00");
+  });
+
+  test("com ligação, Tentar novamente volta a pedir um ficheiro JavaScript que falhou", async ({ page }) => {
+    const journeyScripts = await openAndListScripts(page, "/lisboa/viagem");
+    const aboutScripts = await openAndListScripts(page, "/lisboa/sobre");
+    const missingScripts = journeyScripts.filter((script) => !aboutScripts.includes(script));
+    expect(missingScripts).not.toEqual([]);
+    const isMissingScript = (url: URL) => missingScripts.includes(url.href);
+    // Ao contrário de `setOffline`, falhar só estes pedidos mantém `navigator.onLine` a `true`.
+    await page.route(isMissingScript, (route) => route.abort("connectionfailed"));
+    // Descarta os ficheiros da Viagem que o prefetch do menu já tenha carregado.
+    await page.reload();
+
+    await menuLink(page, "Viagem").click();
+    await expect(page.getByRole("heading", { name: GENERIC_ERROR_HEADING })).toBeVisible();
+    await page.unroute(isMissingScript);
+    await page.getByRole("button", { name: "Tentar novamente" }).click();
+
+    await expect(page.getByRole("heading", { name: "Em manutenção" })).toBeVisible();
+    await expect(page).toHaveURL(/\/lisboa\/viagem$/);
   });
 });
 
