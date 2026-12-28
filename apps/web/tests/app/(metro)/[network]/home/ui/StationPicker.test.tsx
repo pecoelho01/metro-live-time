@@ -154,6 +154,29 @@ describe("SaveStationMenu", () => {
     expect(onSave).toHaveBeenCalledWith(station, "faculty", "Amarela toward-end");
   });
 
+  it("desativa Guardar no grupo quando o grupo escolhido é eliminado noutro separador", () => {
+    const defaultGroup = { id: "my-favorites", name: "Os meus favoritos", stationCodes: [] };
+    const menuProps = {
+      station,
+      isFavorite: false,
+      onToggle: vi.fn(),
+      onSave: vi.fn(),
+      departureGroups,
+      idPrefix: "station-results",
+      onAddGroupAndSave: vi.fn(() => "new-group"),
+    };
+    const view = render(
+      <SaveStationMenu {...menuProps} groups={[defaultGroup, { id: "faculty", name: "Faculdade", stationCodes: [] }]} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Guardar estação" }));
+    fireEvent.change(screen.getByLabelText("Guardar num grupo"), { target: { value: "faculty" } });
+    expect(screen.getByRole("button", { name: "Guardar no grupo" })).toHaveProperty("disabled", false);
+
+    view.rerender(<SaveStationMenu {...menuProps} groups={[defaultGroup]} />);
+
+    expect(screen.getByRole("button", { name: "Guardar no grupo" })).toHaveProperty("disabled", true);
+  });
+
   it("fecha o pop-up sem guardar quando se carrega no X", () => {
     render(
       <SaveStationMenu

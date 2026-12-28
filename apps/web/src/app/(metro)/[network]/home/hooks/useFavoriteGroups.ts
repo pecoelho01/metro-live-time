@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 import {
   createFavoriteGroupsDocument,
   DEFAULT_FAVORITE_GROUP_ID,
   DEFAULT_FAVORITE_GROUP_NAME,
   migrateFavoriteGroups,
+  parseFavoriteGroups,
   type FavoriteGroup,
 } from "@/app/(metro)/[network]/home/lib/favorite-groups";
+
+type FavoriteGroupsChange = (groups: FavoriteGroup[]) => FavoriteGroup[];
 
 export function useFavoriteGroups(network: NetworkConfig) {
   const storageKey = `metro-favorite-groups-${network.id}`;
@@ -20,8 +23,11 @@ export function useFavoriteGroups(network: NetworkConfig) {
     stationDirections: {},
   }]);
   const [storageError, setStorageError] = useState(false);
+  // Alterações que o armazenamento recusou: ficam no ecrã e voltam a ser aplicadas na gravação seguinte.
+  const unsavedChanges = useRef<FavoriteGroupsChange[]>([]);
 
   useEffect(() => {
+    unsavedChanges.current = [];
     const favoritesDocument = migrateFavoriteGroups(
       readJson(storageKey),
       readJson(legacyStorageKey),
@@ -31,6 +37,19 @@ export function useFavoriteGroups(network: NetworkConfig) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setGroups(favoritesDocument.groups);
     setStorageError(!writeJson(storageKey, favoritesDocument));
+  }, [legacyStorageKey, network, storageKey]);
+
+  useEffect(() => {
+    /** Só lê: gravar aqui faria os separadores responderem um ao outro. Uma chave `null` significa que foi tudo apagado. */
+    function showGroupsFromOtherTab(event: StorageEvent) {
+      if (event.key !== null && event.key !== storageKey) return;
+
+      const storedGroups = readStoredGroups(storageKey, legacyStorageKey, network);
+      if (storedGroups) setGroups(applyChanges(storedGroups, unsavedChanges.current));
+    }
+
+    window.addEventListener("storage", showGroupsFromOtherTab);
+    return () => window.removeEventListener("storage", showGroupsFromOtherTab);
   }, [legacyStorageKey, network, storageKey]);
 
   const favoriteCodes = useMemo(
@@ -45,9 +64,16 @@ export function useFavoriteGroups(network: NetworkConfig) {
     [favoriteCodes, network.stations],
   );
 
-  function persist(nextGroups: FavoriteGroup[]) {
+  /** Parte do que está guardado agora, porque outro separador pode ter gravado sem o evento `storage` ter chegado. */
+  function updateGroups(change: FavoriteGroupsChange) {
+    const storedGroups = readStoredGroups(storageKey, legacyStorageKey, network);
+    const changes = [...unsavedChanges.current, change];
+    // Sem uma leitura válida, parte do ecrã, que já inclui as alterações por guardar.
+    const nextGroups = storedGroups ? applyChanges(storedGroups, changes) : change(groups);
+    const isSaved = writeJson(storageKey, createFavoriteGroupsDocument(nextGroups));
+    unsavedChanges.current = isSaved ? [] : changes;
     setGroups(nextGroups);
-    setStorageError(!writeJson(storageKey, createFavoriteGroupsDocument(nextGroups)));
+    setStorageError(!isSaved);
   }
 
   function addGroup(name: string, station?: Station): string | null {
@@ -66,34 +92,37 @@ export function useFavoriteGroups(network: NetworkConfig) {
     const trimmedName = name.trim();
     if (!trimmedName) return null;
     const id = createId();
-    persist([...groups, { id, name: trimmedName, stationCodes, stationDirections }]);
+    updateGroups((currentGroups) => [...currentGroups, { id, name: trimmedName, stationCodes, stationDirections }]);
     return id;
   }
 
   function renameGroup(groupId: string, name: string) {
     const trimmedName = name.trim();
     if (!trimmedName || groupId === DEFAULT_FAVORITE_GROUP_ID) return;
-    persist(groups.map((group) => group.id === groupId ? { ...group, name: trimmedName } : group));
+    updateGroups((currentGroups) => currentGroups.map((group) => (
+      group.id === groupId ? { ...group, name: trimmedName } : group
+    )));
   }
 
   function removeGroup(groupId: string) {
     if (groupId === DEFAULT_FAVORITE_GROUP_ID) return;
-    persist(groups.filter((group) => group.id !== groupId));
+    updateGroups((currentGroups) => currentGroups.filter((group) => group.id !== groupId));
   }
 
+  /** O ecrã decide se é para guardar ou remover, para repetir uma remoção feita noutro separador não a desfazer. */
   function toggleStation(groupId: string, station: Station, direction = "") {
-    persist(groups.map((group) => {
-      if (group.id !== groupId) return group;
-      return group.stationCodes.includes(station.code)
-        ? removeStationFromGroup(group, station.code)
-        : saveStationInGroup(group, station.code, direction);
-    }));
+    const isInGroup = groups.some((group) => group.id === groupId && group.stationCodes.includes(station.code));
+    if (!isInGroup) {
+      saveStation(station, groupId, direction);
+      return;
+    }
+    updateGroups((currentGroups) => currentGroups.map((group) => (
+      group.id === groupId ? removeStationFromGroup(group, station.code) : group
+    )));
   }
 
   function saveStation(station: Station, groupId: string, direction = "") {
-    persist(groups.map((group) => (
-      group.id === groupId ? saveStationInGroup(group, station.code, direction) : group
-    )));
+    updateGroups((currentGroups) => saveStationInGroups(currentGroups, groupId, station.code, direction));
   }
 
   function isFavorite(station: Station) {
@@ -102,7 +131,7 @@ export function useFavoriteGroups(network: NetworkConfig) {
 
   function toggleFavorite(station: Station) {
     if (isFavorite(station)) {
-      persist(groups.map((group) => removeStationFromGroup(group, station.code)));
+      updateGroups((currentGroups) => currentGroups.map((group) => removeStationFromGroup(group, station.code)));
       return;
     }
     saveStation(station, DEFAULT_FAVORITE_GROUP_ID);
@@ -122,6 +151,23 @@ export function useFavoriteGroups(network: NetworkConfig) {
     saveStation,
     toggleFavorite,
   };
+}
+
+function applyChanges(groups: FavoriteGroup[], changes: FavoriteGroupsChange[]): FavoriteGroup[] {
+  return changes.reduce((currentGroups, change) => change(currentGroups), groups);
+}
+
+/** Se o grupo foi eliminado noutro separador, continua eliminado e a estação fica no grupo por defeito. */
+function saveStationInGroups(
+  groups: FavoriteGroup[],
+  groupId: string,
+  stationCode: string,
+  direction: string,
+): FavoriteGroup[] {
+  const targetGroupId = groups.some((group) => group.id === groupId) ? groupId : DEFAULT_FAVORITE_GROUP_ID;
+  return groups.map((group) => (
+    group.id === targetGroupId ? saveStationInGroup(group, stationCode, direction) : group
+  ));
 }
 
 /** Acrescenta a estação se ainda não existir e atualiza sempre a direção guardada. */
@@ -144,6 +190,21 @@ function removeStationFromGroup(group: FavoriteGroup, stationCode: string): Favo
     stationCodes: group.stationCodes.filter((code) => code !== stationCode),
     stationDirections,
   };
+}
+
+/** Devolve `null` quando o armazenamento está bloqueado ou o que lá está não é um documento válido. */
+function readStoredGroups(
+  storageKey: string,
+  legacyStorageKey: string,
+  network: NetworkConfig,
+): FavoriteGroup[] | null {
+  try {
+    const storedText = localStorage.getItem(storageKey);
+    if (storedText === null) return migrateFavoriteGroups(null, readJson(legacyStorageKey), network).groups;
+    return parseFavoriteGroups(JSON.parse(storedText), network)?.groups ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function readJson(key: string): unknown {

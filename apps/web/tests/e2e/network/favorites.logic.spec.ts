@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { mockMetroApi } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import {
   blockFavoriteWrites,
@@ -26,6 +27,12 @@ async function saveInHomeGroupTowardsOdivelas(page: Page, { openButton, dialogTi
   await saveDialog.getByLabel("Guardar num grupo").selectOption({ label: "Casa" });
   await saveDialog.getByRole("button", { name: "Guardar no grupo" }).click();
   await expect(saveDialog).toBeHidden();
+}
+
+async function createGroup(page: Page, name: string) {
+  const groupForm = page.locator(".favorite-group-form");
+  await groupForm.getByLabel("Nome do novo grupo").fill(name);
+  await groupForm.getByRole("button", { name: "Criar grupo" }).click();
 }
 
 test.describe("favoritos (dados)", () => {
@@ -159,6 +166,35 @@ test.describe("favoritos (dados)", () => {
     // O grupo por defeito não tem as ações de editar e eliminar.
     await expect(page.getByRole("button", { name: "Eliminar" })).toBeHidden();
   });
+
+  for (const { networkId, path, stationCode } of [
+    { networkId: "lisbon", path: "/lisboa", stationCode: "MP" },
+    { networkId: "porto", path: "/porto", stationCode: "P5726" },
+  ] as const) {
+    test(`mantém os favoritos guardados em dois separadores (${path})`, async ({ page, context, unexpectedProblems }) => {
+      await seedLocalStorage(page, networkFavoriteGroups(networkId, [defaultFavoriteGroup([stationCode])]));
+      await page.goto(path);
+      const otherTab = await context.newPage();
+      await mockMetroApi(otherTab, (request) => {
+        unexpectedProblems.push(`Pedido sem mock: ${request.method()} ${new URL(request.url()).pathname}`);
+      });
+      await otherTab.goto(path);
+
+      // Com repetição, porque a nova página ainda pode estar a hidratar; só cria o grupo uma vez.
+      await expect(async () => {
+        const homeGroup = otherTab.locator(".favorite-group").getByText("Casa", { exact: true });
+        if (!await homeGroup.isVisible()) await createGroup(otherTab, "Casa");
+        await expect(homeGroup).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await expect(page.locator(".favorite-group").getByText("Casa", { exact: true })).toBeVisible();
+
+      await createGroup(page, "Trabalho");
+      await expect(otherTab.locator(".favorite-group").getByText("Trabalho", { exact: true })).toBeVisible();
+
+      await page.reload();
+      await expect(page.locator(".favorite-group__heading strong")).toHaveText(["Os meus favoritos", "Casa", "Trabalho"]);
+    });
+  }
 
   test("avisa quando o browser não deixa guardar os favoritos", async ({ page }) => {
     // Os favoritos são escritos antes de bloquear a escrita, por isso a leitura continua a funcionar.
