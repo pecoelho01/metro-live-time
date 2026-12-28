@@ -43,11 +43,8 @@ describe("resumo de interrupções", () => {
     );
   });
 
-  it.each([
-    ["resposta com sucesso", { text: "{" }],
-    ["resposta com erro HTTP", { status: 500, ok: false, text: "<html>" }],
-  ])("falha com 502 quando o JSON é inválido (%s)", async (_label, response) => {
-    const request = requestReturning(response);
+  it("falha com 502 quando uma resposta com sucesso não tem JSON válido", async () => {
+    const request = requestReturning({ text: "{" });
 
     const error = await captureError(
       getInterruptionSummary({ environment: configuredEnvironment, request }),
@@ -57,30 +54,23 @@ describe("resumo de interrupções", () => {
     expect(error.message).toBe("O Supabase devolveu uma resposta inválida.");
   });
 
-  it("propaga a mensagem e o estado quando o Supabase responde com erro", async () => {
-    const request = requestReturning({
-      status: 401,
-      ok: false,
-      text: JSON.stringify({ message: "Invalid API key" }),
+  it.each([
+    ["message", 401, JSON.stringify({ message: "Invalid API key" })],
+    ["error", 500, JSON.stringify({ error: "segredo do fornecedor" })],
+    ["HTML", 503, "<html>segredo</html>"],
+  ])("responde 502 sem expor um erro HTTP do Supabase (%s)", async (_label, status, text) => {
+    const request = requestReturning({ status, ok: false, text });
+
+    const error = await captureError(
+      getInterruptionSummary({ environment: configuredEnvironment, request }),
+    );
+
+    expect(error).toEqual({
+      status: 502,
+      upstreamStatus: status,
+      message: "O histórico de interrupções está temporariamente indisponível.",
+      payload: undefined,
     });
-
-    const error = await captureError(
-      getInterruptionSummary({ environment: configuredEnvironment, request }),
-    );
-
-    expect(error.status).toBe(401);
-    expect(error.message).toBe("Invalid API key");
-  });
-
-  it("usa uma mensagem genérica quando o erro não traz mensagem", async () => {
-    const request = requestReturning({ status: 500, ok: false, text: "{}" });
-
-    const error = await captureError(
-      getInterruptionSummary({ environment: configuredEnvironment, request }),
-    );
-
-    expect(error.status).toBe(500);
-    expect(error.message).toBe("Supabase indisponível: HTTP 500");
   });
 
   it.each([

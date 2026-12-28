@@ -55,11 +55,23 @@ describe("pedidos HTTP externos", () => {
   });
 
   it.each([["HTML", "<html>Erro</html>"], ["corpo vazio", ""]])(
-    "mantém o código e a mensagem de um erro HTTP com %s",
+    "transforma um erro HTTP com %s em 502 e guarda o estado do fornecedor",
     async (_description, body) => {
-      await expect(fetchJson(await serve(503, body))).rejects.toMatchObject({ status: 503, message: "HTTP 503" });
+      await expect(fetchJson(await serve(503, body)))
+        .rejects.toMatchObject({ status: 502, upstreamStatus: 503 });
     },
   );
+
+  it("não usa o corpo JSON de um erro HTTP do fornecedor", async () => {
+    const body = '{"description":"segredo","message":"segredo","error":"segredo"}';
+
+    const error = await fetchJson(await serve(401, body)).catch((thrownError: unknown) => thrownError);
+
+    expect(error).toHaveProperty("message", "A fonte externa respondeu com um erro.");
+    expect(error).toHaveProperty("status", 502);
+    expect(error).toHaveProperty("payload", undefined);
+    expect(error).toHaveProperty("upstreamStatus", 401);
+  });
 
   it("impõe o limite em bodies chunked sem Content-Length", async () => {
     const request = chunkedRequest(["{\"message\":\"", "olá\"}"]);

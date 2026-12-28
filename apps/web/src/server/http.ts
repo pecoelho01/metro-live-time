@@ -19,6 +19,8 @@ export interface TextResponse {
 export interface HttpError extends Error {
   status: number;
   payload?: unknown;
+  /** Status HTTP do fornecedor; só para uso no servidor. */
+  upstreamStatus?: number;
 }
 
 export function requestText(url: string | URL, options: ExternalRequestOptions = {}): Promise<TextResponse> {
@@ -72,13 +74,11 @@ export async function fetchJson<T = unknown>(
   options: ExternalRequestOptions = {},
 ): Promise<T> {
   const response = await requestText(url, options);
-  const payload = parseJson(response.text);
-
   if (!response.ok) {
-    const record = asRecord(payload);
-    const message = String(record?.description || record?.message || `HTTP ${response.status}`);
-    throw createHttpError(message, response.status, payload);
+    throw createHttpError("A fonte externa respondeu com um erro.", 502, undefined, response.status);
   }
+
+  const payload = parseJson(response.text);
   if (payload === undefined) {
     const message = "A fonte externa devolveu uma resposta inválida.";
     throw createHttpError(message, 502, { error: "invalid_upstream_response", message });
@@ -95,8 +95,13 @@ function parseJson(text: string): unknown {
   }
 }
 
-export function createHttpError(message: string, status = 500, payload?: unknown): HttpError {
-  return Object.assign(new Error(message), { status, payload });
+export function createHttpError(
+  message: string,
+  status = 500,
+  payload?: unknown,
+  upstreamStatus?: number,
+): HttpError {
+  return Object.assign(new Error(message), { status, payload, upstreamStatus });
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
@@ -176,13 +181,16 @@ export function requestStringField(record: Record<string, unknown>, field: strin
 }
 
 /**
- * Lê status, mensagem e payload de um erro capturado sem assumir o seu tipo.
+ * Lê os estados, a mensagem e o payload de um erro capturado sem assumir o seu tipo.
  * Qualquer valor pode ser lançado, incluindo `null` ou uma string.
  */
-export function readHttpError(error: unknown): Partial<Pick<HttpError, "status" | "message" | "payload">> {
+export function readHttpError(
+  error: unknown,
+): Partial<Pick<HttpError, "status" | "message" | "payload" | "upstreamStatus">> {
   const errorRecord = asRecord(error);
   return {
     status: Number(errorRecord?.status) || undefined,
+    upstreamStatus: Number(errorRecord?.upstreamStatus) || undefined,
     message: typeof errorRecord?.message === "string" ? errorRecord.message : undefined,
     payload: errorRecord?.payload,
   };

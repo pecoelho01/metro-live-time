@@ -177,7 +177,8 @@ describe("Google Places", () => {
       fetchJsonMock.mockRejectedValue(Object.assign(
         new Error("API key test-api-key is invalid"),
         {
-          status: upstreamStatus,
+          status: 502,
+          upstreamStatus,
           payload: {
             error: {
               code: upstreamStatus,

@@ -104,9 +104,10 @@ function tokenLifetimeSeconds(expiresIn: unknown): number {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_TOKEN_LIFETIME_SECONDS;
 }
 
-/** Mantém o estado HTTP, mas descarta a mensagem e o payload, que vêm da resposta do token. */
+/** Mantém os estados HTTP, o público e o do fornecedor, mas descarta a mensagem e o payload. */
 function throwTokenError(error: unknown): never {
-  throw createHttpError("Não foi possível autenticar na API do Metro.", readHttpError(error).status);
+  const { status, upstreamStatus } = readHttpError(error);
+  throw createHttpError("Não foi possível autenticar na API do Metro.", status, undefined, upstreamStatus);
 }
 
 function remainingTimeout(deadline: number | null): number | undefined {

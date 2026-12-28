@@ -2,6 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockHttpsTransport } from "../../../helpers/https-transport";
 
 const VALID_STATUS = { resposta: { azul: " Ok", tipo_msg_az: "0" }, codigo: "200" };
+const UPSTREAM_ERRORS = [
+  [503, { description: "segredo do fornecedor" }],
+  [401, { message: "segredo do fornecedor" }],
+  [500, { error: "segredo do fornecedor" }],
+] as const;
+const PUBLIC_UPSTREAM_ERROR = { error: "upstream_error", message: "A fonte externa respondeu com um erro." };
 
 let transport: ReturnType<typeof mockHttpsTransport>;
 
@@ -41,6 +47,16 @@ describe("Route Handler do estado das linhas", () => {
     expect(recoveredResponse.status).toBe(200);
     await expect(recoveredResponse.json()).resolves.toEqual(VALID_STATUS);
     expect(transport.request).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(UPSTREAM_ERRORS)("responde 502 a um %i do Metro sem expor a resposta", async (status, body) => {
+    transport.bodies.push({ status, body: JSON.stringify(body) });
+
+    const response = await requestStatus();
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual(PUBLIC_UPSTREAM_ERROR);
   });
 
   it("devolve a resposta válida tal como chega, com o cache público", async () => {
