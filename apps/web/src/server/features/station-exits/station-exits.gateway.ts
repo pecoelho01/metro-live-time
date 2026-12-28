@@ -1,4 +1,3 @@
-import type { OverpassResponse } from "@/server/features/station-exits/station-exits.types";
 import { fetchJson, requestText, type TextResponse } from "@/server/http";
 
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
@@ -10,12 +9,9 @@ export function fetchCatalogStationPage(stationCode: string): Promise<TextRespon
   });
 }
 
-export function fetchSubwayEntrances(
-  latitude: number,
-  longitude: number,
-): Promise<OverpassResponse> {
+export function fetchSubwayEntrances(latitude: number, longitude: number): Promise<unknown> {
   const query = `[out:json];node(around:500,${latitude},${longitude})[railway=subway_entrance];out body;`;
-  return fetchJson<OverpassResponse>(`${OVERPASS_URL}?data=${encodeURIComponent(query)}`, {
+  return fetchJson(`${OVERPASS_URL}?data=${encodeURIComponent(query)}`, {
     headers: { accept: "application/json", "user-agent": APP_USER_AGENT },
   });
 }

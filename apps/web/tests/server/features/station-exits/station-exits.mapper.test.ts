@@ -42,4 +42,19 @@ describe("mapeamento das saídas das estações", () => {
       expect.objectContaining({ id: 2, elevator: false, wheelchair: "", ref: "B" }),
     ]);
   });
+
+  it.each([
+    ["null", null],
+    ["um texto", "inválido"],
+    ["sem identificador", { lat: 38.7, lon: -9.1, tags: { name: "Alameda" } }],
+    ["sem coordenadas", { id: 1, tags: { name: "Alameda" } }],
+    ["com coordenadas a null", { id: 1, lat: null, lon: null, tags: { name: "Alameda" } }],
+    ["com tags inválidas", { id: 1, lat: 38.7, lon: -9.1, tags: null }],
+  ])("ignora um elemento inválido do OpenStreetMap (%s) e mantém os restantes", (_label, invalidElement) => {
+    const validElement = { id: 2, lat: 38.71, lon: -9.11, tags: { name: "Alameda" } };
+
+    const exits = mapOpenStreetMapExits({ elements: [invalidElement, validElement] }, "Alameda");
+
+    expect(exits).toEqual([expect.objectContaining({ id: 2 })]);
+  });
 });

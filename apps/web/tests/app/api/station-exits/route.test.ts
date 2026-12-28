@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/station-exits/route";
-import type { OverpassResponse } from "@/server/features/station-exits/station-exits.types";
 import {
   fetchCatalogStationPage,
   fetchSubwayEntrances,
@@ -20,7 +19,7 @@ const catalogHtml = `
     <li class="exit lift"><a href="https://maps.example/?query=38.7001,-9.1002">Saída Norte</a></li>
   </ul>
 `;
-const openStreetMapResponse: OverpassResponse = {
+const openStreetMapResponse = {
   elements: [
     { id: 7, lat: 38.7, lon: -9.1, tags: { name: "Alameda", ref: "A" } },
     { id: 8, lat: 38.8, lon: -9.2, tags: { name: "Outra estação" } },
@@ -142,5 +141,28 @@ describe("Route Handler de saídas das estações", () => {
 
     expect(response.status).toBe(502);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it.each([
+    ["null", "38.6001", null],
+    ["uma lista", "38.6002", []],
+    ["um objeto sem elements", "38.6003", {}],
+    ["elements que não é uma lista", "38.6004", { elements: {} }],
+  ])("responde 502 sem guardar em cache quando o OpenStreetMap devolve %s", async (_label, lat, payload) => {
+    fetchCatalogStationPageMock.mockRejectedValue(new Error("rede indisponível"));
+    fetchSubwayEntrancesMock.mockResolvedValueOnce(payload);
+    const parameters = { name: "Alameda", code: "am", lat, lon: "-9.6" };
+
+    const invalidResponse = await GET(exitsRequest(parameters));
+    const recoveredResponse = await GET(exitsRequest(parameters));
+
+    expect(invalidResponse.status).toBe(502);
+    expect(invalidResponse.headers.get("Cache-Control")).toBe("no-store");
+    await expect(invalidResponse.json()).resolves.toEqual({
+      error: "invalid_upstream_response",
+      message: "O OpenStreetMap devolveu uma resposta inválida.",
+    });
+    expect(recoveredResponse.status).toBe(200);
+    await expect(recoveredResponse.json()).resolves.toEqual([expect.objectContaining({ id: 7 })]);
   });
 });
