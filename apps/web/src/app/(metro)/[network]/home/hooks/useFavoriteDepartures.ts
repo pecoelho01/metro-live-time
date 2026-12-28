@@ -6,7 +6,9 @@ import { requestWaitingTimes } from "@/app/(metro)/[network]/lib/waiting-request
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 const FAVORITE_DEPARTURES_REFRESH_MS = 10_000;
-const FAVORITE_DEPARTURES_TIMEOUT_MS = 4_000;
+// O servidor pode demorar até 8 s (4 s pelos tempos de toda a rede e mais 4 s pelos da estação). O limite cobre essa
+// espera e fica abaixo do intervalo de atualização, para um ciclo não cancelar o anterior.
+const FAVORITE_DEPARTURES_TIMEOUT_MS = 9_000;
 
 export interface FavoriteDepartureState {
   groups: DepartureGroup[];

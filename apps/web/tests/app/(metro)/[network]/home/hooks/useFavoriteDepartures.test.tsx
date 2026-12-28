@@ -7,7 +7,9 @@ import { getNetworkById } from "@/app/lib/metro/config";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
 const REFRESH_MS = 10_000;
-const TIMEOUT_MS = 4_000;
+const TIMEOUT_MS = 9_000;
+// O máximo que o servidor demora: 4 s pelos tempos de toda a rede e mais 4 s pelos da estação.
+const SLOWEST_RESPONSE_MS = 8_000;
 const NOON_IN_LISBON = new Date("2026-01-15T12:00:00Z");
 const lisbon = getNetworkById("lisbon");
 const porto = getNetworkById("porto");
@@ -32,6 +34,14 @@ function stubFetch(respond: (url: string, signal: AbortSignal) => Response | Pro
 /** Pedido que nunca responde e só termina quando é cancelado, como o `fetch` real. */
 function pendingUntilAborted(signal: AbortSignal) {
   return new Promise<Response>((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason));
+  });
+}
+
+/** Resposta válida que chega ao fim de algum tempo, se o pedido não for cancelado antes. */
+function respondAfter(milliseconds: number, payload: unknown, signal: AbortSignal) {
+  return new Promise<Response>((resolve, reject) => {
+    setTimeout(() => resolve(Response.json(payload)), milliseconds);
     signal.addEventListener("abort", () => reject(signal.reason));
   });
 }
@@ -128,6 +138,50 @@ describe("tempos dos favoritos", () => {
     expect(result.current.MP).toMatchObject({ loading: false, estimatedFallback: true });
     expect(result.current.SA).toMatchObject({ loading: false, estimatedFallback: true });
     expect(requests.urls()).toEqual(["/api/waiting/ALL"]);
+  });
+
+  it("usa uma resposta válida que demora 5 segundos", async () => {
+    const requests = stubFetch((_url, signal) => respondAfter(5_000, NETWORK_PAYLOAD, signal));
+    const { result } = renderFavorites(["MP", "SA"]);
+
+    await advance(4_999);
+    expect(result.current.MP.loading).toBe(true);
+
+    await advance(1);
+    expect(liveSeconds(result, "MP")).toEqual([89]);
+    expect(liveSeconds(result, "SA")).toEqual([304]);
+    expect(requests.urls()).toEqual(["/api/waiting/ALL"]);
+  });
+
+  it("a atualização periódica não cancela pedidos lentos dentro do limite", async () => {
+    let answeredRequests = 0;
+    const requests = stubFetch(async (_url, signal) => {
+      const response = await respondAfter(SLOWEST_RESPONSE_MS, NETWORK_PAYLOAD, signal);
+      answeredRequests += 1;
+      return response;
+    });
+    const { result } = renderFavorites(["MP", "SA"]);
+
+    await advance(REFRESH_MS * 2 + SLOWEST_RESPONSE_MS);
+
+    expect(liveSeconds(result, "MP")).toEqual([89]);
+    expect(requests.urls()).toHaveLength(3);
+    expect(answeredRequests).toBe(3);
+  });
+
+  it("mantém os tempos reais anteriores só até ao limite do pedido seguinte", async () => {
+    let isResponding = true;
+    stubFetch((_url, signal) => (isResponding ? Response.json(NETWORK_PAYLOAD) : pendingUntilAborted(signal)));
+    const { result } = renderFavorites(["MP", "SA"]);
+    await advance(0);
+    isResponding = false;
+
+    await advance(REFRESH_MS + TIMEOUT_MS - 1);
+    expect(liveSeconds(result, "MP")).toEqual([89]);
+
+    await advance(1);
+    expect(liveSeconds(result, "MP")).toEqual([]);
+    expect(result.current.MP).toMatchObject({ loading: false, estimatedFallback: true });
   });
 
   it("não faz pedidos com o separador escondido", async () => {
