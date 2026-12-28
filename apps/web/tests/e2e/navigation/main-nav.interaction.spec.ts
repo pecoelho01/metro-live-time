@@ -143,6 +143,9 @@ test.describe("navegação principal", () => {
       });
 
       await page.goto(`/${network}`);
+      // O Next só faz o prefetch quando o IntersectionObserver vê os links, o que exige um frame desenhado. O WebKit
+      // sem janela pode ficar vários segundos sem desenhar (#167); a captura obriga-o a desenhar um frame.
+      await page.screenshot();
 
       for (const segment of PREFETCHED_SEGMENTS) {
         await expect.poll(() => prefetchedPaths.has(`/${network}/${segment}`), `prefetch de /${segment}`).toBe(true);
