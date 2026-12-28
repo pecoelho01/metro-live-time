@@ -33,14 +33,24 @@ export async function openTrainDetailsWithKeyboard(page: Page) {
 }
 
 /**
- * No Chromium, o Playwright envia sempre um `wheelDelta` de ±120, próprio da roda de um rato, que o mapa trata como zoom.
- * Um trackpad envia cerca de três vezes a deslocação. Os eventos continuam a ser reais e a deslocar a página.
+ * O `wheelDelta` do Playwright depende do motor: ±120 no Chromium, como a roda de um rato, e três vezes a deslocação
+ * no WebKit, como um trackpad. Estes helpers fixam-no. Os eventos continuam a ser reais e a deslocar a página.
  */
 export async function emulateTrackpadWheelDelta(page: Page) {
   await page.addInitScript(() => {
     Object.defineProperty(WheelEvent.prototype, "wheelDelta", {
       get(this: WheelEvent) {
         return this.deltaY * -3;
+      },
+    });
+  });
+}
+
+export async function emulateMouseWheelDelta(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(WheelEvent.prototype, "wheelDelta", {
+      get(this: WheelEvent) {
+        return Math.sign(this.deltaY) * -120;
       },
     });
   });

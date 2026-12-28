@@ -12,6 +12,13 @@ const ALL_LABELS_MINIMUM_ZOOM = 1.6;
 const MAXIMUM_WHEEL_ZOOM_CHANGE = 0.24;
 const WHEEL_ZOOM_SENSITIVITY = 0.002;
 const MOUSE_WHEEL_PIXEL_THRESHOLD = 80;
+const WHEEL_DELTA_PER_NOTCH = 120;
+// Num trackpad, o browser calcula o wheelDelta a partir dos píxeis, sempre na mesma proporção:
+// 3 no macOS e no Firefox, 1 no Chromium em Windows e Linux e 120/53 no ChromeOS.
+const TRACKPAD_WHEEL_DELTA_PER_PIXEL = [3, 1, 120 / 53];
+const MAC_WHEEL_STEP_PX = 4;
+const MINIMUM_MAC_WHEEL_ROUNDING_PX = 0.0001;
+const MAXIMUM_MAC_WHEEL_ROUNDING_PX = 0.001;
 
 interface WheelGesture {
   ctrlKey: boolean;
@@ -19,6 +26,7 @@ interface WheelGesture {
   deltaX: number;
   deltaY: number;
   metaKey: boolean;
+  shiftKey: boolean;
   wheelDelta?: number;
 }
 
@@ -117,15 +125,28 @@ export function mapZoomFromWheel(currentZoom: number, deltaY: number): number {
   return roundZoom(clampMapZoom(nextZoom));
 }
 
+/**
+ * Só a roda do rato (ou Ctrl/Cmd + roda, que é também como o browser envia a pinça) muda o zoom.
+ * O browser não indica o dispositivo: a distinção é uma aproximação, feita a partir dos valores do evento.
+ */
 export function shouldZoomMapWithWheel(gesture: WheelGesture): boolean {
-  if (gesture.ctrlKey || gesture.metaKey || gesture.deltaMode !== 0) {
+  if (gesture.ctrlKey || gesture.metaKey) {
     return true;
+  }
+  if (gesture.shiftKey || gesture.deltaY === 0) {
+    return false;
+  }
+  if (gesture.deltaMode !== 0 || isMacMouseWheel(gesture.deltaY)) {
+    return true;
+  }
+  if (isTrackpadWheel(gesture)) {
+    return false;
   }
 
   const isDiscreteLegacyWheel = (
     typeof gesture.wheelDelta === "number"
-    && Math.abs(gesture.wheelDelta) >= 120
-    && gesture.wheelDelta % 120 === 0
+    && Math.abs(gesture.wheelDelta) >= WHEEL_DELTA_PER_NOTCH
+    && gesture.wheelDelta % WHEEL_DELTA_PER_NOTCH === 0
   );
   const isLargeVerticalWheel = (
     Math.abs(gesture.deltaX) < 1
@@ -133,6 +154,27 @@ export function shouldZoomMapWithWheel(gesture: WheelGesture): boolean {
   );
 
   return isDiscreteLegacyWheel || isLargeVerticalWheel;
+}
+
+/** No macOS, a roda avança em múltiplos de 4 px com um resto de arredondamento (por exemplo, 4,0002 px). */
+function isMacMouseWheel(deltaY: number): boolean {
+  const roundingError = Math.abs(deltaY - Math.round(deltaY / MAC_WHEEL_STEP_PX) * MAC_WHEEL_STEP_PX);
+  return roundingError > MINIMUM_MAC_WHEEL_ROUNDING_PX && roundingError < MAXIMUM_MAC_WHEEL_ROUNDING_PX;
+}
+
+function isTrackpadWheel({ deltaY, wheelDelta }: WheelGesture): boolean {
+  if (wheelDelta === undefined) {
+    return false;
+  }
+
+  const pixels = Math.abs(deltaY);
+  const legacyDelta = Math.abs(wheelDelta);
+  // No Chromium em Linux, cada passo da roda do rato vale 120 nas duas propriedades.
+  if (legacyDelta === pixels && legacyDelta % WHEEL_DELTA_PER_NOTCH === 0) {
+    return false;
+  }
+  // O browser corta as casas decimais do wheelDelta, daí a margem de uma unidade.
+  return TRACKPAD_WHEEL_DELTA_PER_PIXEL.some((ratio) => Math.abs(legacyDelta - pixels * ratio) < 1);
 }
 
 export function scrollPositionAfterZoom({

@@ -18,6 +18,8 @@ import type { ProjectedPoint } from "@/app/(metro)/[network]/mapa/lib/map-projec
 const DRAG_THRESHOLD_PX = 4;
 const KEYBOARD_SCROLL_PX = 48;
 const KEYBOARD_FAST_SCROLL_PX = 120;
+/** O Firefox indica a deslocação da roda do rato em linhas, e não em píxeis. */
+const WHEEL_LINE_PX = 16;
 
 interface PointerDrag {
   pointerId: number;
@@ -197,6 +199,7 @@ export function useMapPanAndZoom({ mapSize, initialFocusPoint }: MapPanAndZoomOp
       deltaX: event.deltaX,
       deltaY: event.deltaY,
       metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
       wheelDelta: legacyWheelDelta(event),
     });
     if (shouldZoom) {
@@ -449,10 +452,21 @@ function pinchAnchor(scroller: HTMLDivElement, pointers: Map<number, ViewportPoi
 
 /** Com Shift, a roda vertical desloca o mapa na horizontal. */
 function scrollWithWheel(scroller: HTMLDivElement, event: WheelEvent) {
-  scroller.scrollBy({
-    left: event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX,
-    top: event.shiftKey ? 0 : event.deltaY,
-  });
+  const pixelsPerUnit = wheelUnitInPixels(scroller, event.deltaMode);
+  const horizontalDelta = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
+  const verticalDelta = event.shiftKey ? 0 : event.deltaY;
+  scroller.scrollBy({ left: horizontalDelta * pixelsPerUnit, top: verticalDelta * pixelsPerUnit });
+}
+
+function wheelUnitInPixels(scroller: HTMLDivElement, deltaMode: number): number {
+  switch (deltaMode) {
+    case WheelEvent.DOM_DELTA_LINE:
+      return WHEEL_LINE_PX;
+    case WheelEvent.DOM_DELTA_PAGE:
+      return scroller.clientWidth;
+    default:
+      return 1;
+  }
 }
 
 /** `wheelDelta` é uma propriedade antiga e não normalizada que só alguns browsers expõem. */

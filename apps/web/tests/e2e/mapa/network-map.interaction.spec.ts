@@ -3,6 +3,7 @@ import { expect, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 import {
   clickYellowTrain,
+  emulateMouseWheelDelta,
   emulateTrackpadWheelDelta,
   mapScrollPosition,
   mapTrains,
@@ -135,7 +136,44 @@ test.describe("roda do rato e trackpad no mapa", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
+  test("um deslize vertical rápido no trackpad desloca o mapa sem mudar o zoom", async ({ page }) => {
+    await emulateTrackpadWheelDelta(page);
+    await openZoomedMap(page);
+    await moveMouseOverMap(page);
+    const wheelPrevention = await recordWheelPrevention(page);
+    const initialWidth = (await mapBounds(page)).width;
+    const initialPosition = await mapScrollPosition(page);
+
+    await page.mouse.wheel(0, 85);
+    await page.mouse.wheel(0, -40);
+
+    await expect.poll(wheelPrevention).toEqual([true, true]);
+    const finalPosition = await mapScrollPosition(page);
+    expect(finalPosition.top - initialPosition.top).toBeCloseTo(45, 0);
+    expect((await mapBounds(page)).width).toBe(initialWidth);
+  });
+
+  test("Shift + roda desloca o mapa na horizontal", async ({ page }) => {
+    await emulateMouseWheelDelta(page);
+    await openZoomedMap(page);
+    await moveMouseOverMap(page);
+    const wheelPrevention = await recordWheelPrevention(page);
+    const initialWidth = (await mapBounds(page)).width;
+    const initialPosition = await mapScrollPosition(page);
+
+    await page.keyboard.down("Shift");
+    await page.mouse.wheel(0, 100);
+    await page.keyboard.up("Shift");
+
+    await expect.poll(wheelPrevention).toEqual([true]);
+    const finalPosition = await mapScrollPosition(page);
+    expect(finalPosition.left - initialPosition.left).toBeCloseTo(100, 0);
+    expect(finalPosition.top).toBe(initialPosition.top);
+    expect((await mapBounds(page)).width).toBe(initialWidth);
+  });
+
   test("o zoom com a roda mantém o ponto debaixo do cursor", async ({ page }) => {
+    await emulateMouseWheelDelta(page);
     await openZoomedMap(page);
     const cursor = await moveMouseOverMap(page);
     const wheelPrevention = await recordWheelPrevention(page);
