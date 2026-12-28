@@ -20,6 +20,7 @@ O MetroLiveTime serve duas redes com fontes de dados diferentes. Código comum t
 - Não existe fonte de tempos reais. Os tempos são estimados a partir dos dados estáticos de `apps/web/src/app/lib/metro/porto/data.ts`, como `lineHeadwayMinutes`.
 - Não fazer pedidos à API do Metro de Lisboa para o Porto nem apresentar estimativas como tempo real.
 - Funcionalidades que dependem de dados em tempo real, como notificações, ficam indisponíveis e a interface deve explicá-lo.
+- No servidor MCP (`/mcp`), os tempos do Porto são sempre estimados, sem pedidos aos serviços de Lisboa, e não há estado das linhas nem interrupções.
 
 ## Ao alterar código comum
 

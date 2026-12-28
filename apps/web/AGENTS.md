@@ -21,6 +21,7 @@ Em caso de conflito, prevalecem as instruções deste ficheiro para este âmbito
 | `src/app/(metro)/[network]/` | Páginas de cada rede (estações, linhas, mapa, viagem, definições) |
 | `src/app/lib/metro/` | Dados e lógica partilhada das redes; `config.ts` é a fonte das diferenças entre Lisboa e Porto |
 | `src/app/api/` | Route Handlers; tratam do HTTP e delegam a lógica nos services de `src/server/` |
+| `src/app/mcp/` | Route Handler do servidor MCP público; segue as regras de `src/app/api/AGENTS.md` |
 | `src/app/admin/` | Páginas administrativas |
 | `src/server/features/<feature>/` | `service` → `gateway`, com `mapper` e `types` quando necessário |
 | `src/server/shared/` | Clientes partilhados de fornecedores externos: `metro-api` e `supabase` |

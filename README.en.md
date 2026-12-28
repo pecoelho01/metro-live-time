@@ -40,6 +40,7 @@ arrives, with no account or sign-up. The interface is in Portuguese.
 | **Line status** | Current status and disruptions over the last 24 hours, 7 days and 30 days |
 | **Alerts** | Notifications for each line, even when the site is closed |
 | **Map** | Trains in service, a line filter and details for each train |
+| **AI assistants** | [MCP server](docs/mcp.md) to look up times, stations and line status |
 | **Appearance** | Light, dark or system theme, and glass opacity |
 
 ### Real-time map
@@ -126,6 +127,7 @@ Formats, restrictions and security: [Configuration and deployment](docs/configur
 | `/{network}/sobre` | About the project |
 | `/privacidade` and `/termos` | Legal information |
 | `/admin/status` | PIN-protected diagnostics |
+| `/mcp` | MCP server, `POST` only |
 
 ## Documentation
 
@@ -134,6 +136,7 @@ The detailed documentation is in Portuguese.
 | Document | Contents |
 | --- | --- |
 | [Configuration and deployment](docs/configuracao.md) | Variables, Web Push, Google Places, Supabase and Vercel |
+| [MCP server](docs/mcp.md) | Tools, connecting clients and limits |
 | [Development](docs/desenvolvimento.md) | Structure, conventions, PR checks and worktrees |
 | [E2E tests](apps/web/tests/e2e/README.md) | Organisation, devices, screenshots and CI |
 
