@@ -87,6 +87,40 @@ describe("tempos reais dos troços da viagem", () => {
     expect(requests.urls()).toEqual(["/api/waiting/MP"]);
   });
 
+  // Rato → Odivelas, Rato → Campo Grande e Odivelas → Rato, com serviços parciais na Amarela.
+  it.each([
+    { train: "que termina antes do destino", codes: ["RA", "MP", "OD"], destino: "45", waits: [] },
+    { train: "que termina no destino", codes: ["RA", "MP", "CG"], destino: "45", waits: [120] },
+    { train: "que passa pelo destino", codes: ["RA", "MP", "CG"], destino: "44", waits: [120] },
+    { train: "que segue até ao terminal", codes: ["RA", "MP", "OD"], destino: "43", waits: [120] },
+    { train: "que termina antes, no outro sentido", codes: ["OD", "SR", "RA"], destino: "45", waits: [] },
+    { train: "que passa pelo destino, no outro sentido", codes: ["OD", "SR", "CG"], destino: "46", waits: [120] },
+    { train: "do sentido contrário", codes: ["CG", "QC", "OD"], destino: "48", waits: [] },
+    { train: "com destino desconhecido", codes: ["RA", "MP", "OD"], destino: "99", waits: [] },
+    { train: "sem destino", codes: ["RA", "MP", "OD"], destino: undefined, waits: [] },
+  ])("comboio $train: tempos $waits", async ({ codes, destino, waits }) => {
+    const record = { stop_id: codes[0], linha: "Amarela", comboio: "1A", tempoChegada1: 120, destino };
+    stubFetch(() => Response.json({ resposta: [record] }));
+    const result = journey([{ line: "Amarela", codes }]);
+    const hook = renderHook(() => useSegmentLiveWaits(result, lisbon));
+
+    await advance(0);
+
+    expect(hook.result.current).toEqual({ 0: waits });
+  });
+
+  it("ignora o comboio parcial e mantém o seguinte, que chega ao destino", async () => {
+    const partialTrain = { stop_id: "RA", comboio: "1A", tempoChegada1: 60, destino: "45" };
+    const fullTrain = { stop_id: "RA", comboio: "2A", tempoChegada1: 480, destino: "43" };
+    stubFetch(() => Response.json({ resposta: [partialTrain, fullTrain] }));
+    const result = journey([{ line: "Amarela", codes: ["RA", "MP", "OD"] }]);
+    const hook = renderHook(() => useSegmentLiveWaits(result, lisbon));
+
+    await advance(0);
+
+    expect(hook.result.current).toEqual({ 0: [480] });
+  });
+
   it("um troço sem dados na resposta fica sem tempos reais", async () => {
     const requests = stubFetch(() => Response.json({ resposta: [MARQUES_RECORD] }));
     const result = journey([YELLOW_SEGMENT, RED_SEGMENT]);
