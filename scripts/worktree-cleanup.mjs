@@ -8,6 +8,21 @@ import { realpathSync } from "node:fs";
 const DEFAULT_MAX_AGE_DAYS = 30;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
+// Só entram aqui ficheiros e pastas que se voltam a gerar. Qualquer outro ficheiro ignorado
+// pelo Git, como `.env.local`, protege a worktree.
+const DISPOSABLE_IGNORED_NAMES = new Set([
+  "node_modules",
+  ".next",
+  "coverage",
+  "playwright-report",
+  "test-results",
+  "perf-results.json",
+  "next-env.d.ts",
+  ".DS_Store",
+]);
+const DISPOSABLE_IGNORED_EXTENSION = ".tsbuildinfo";
+const IGNORED_STATUS_PREFIX = "!! ";
+
 function run(command, argumentsList, options = {}) {
   const commandResult = spawnSync(command, argumentsList, {
     encoding: "utf8",
@@ -168,16 +183,39 @@ function getCommitAgeDays(worktreePath) {
   return Math.floor((Date.now() - commitTime) / MILLISECONDS_PER_DAY);
 }
 
-function hasLocalChanges(worktreePath) {
+function isDisposable(ignoredPath) {
+  // O Git termina as pastas com "/", mas não os links simbólicos para pastas.
+  const name = basename(ignoredPath);
+  return DISPOSABLE_IGNORED_NAMES.has(name) || name.endsWith(DISPOSABLE_IGNORED_EXTENSION);
+}
+
+function getLocalFilesReason(worktreePath) {
   const statusResult = run("git", [
     "-C",
     worktreePath,
     "status",
     "--porcelain=v1",
+    "-z",
     "--untracked-files=all",
+    "--ignored=matching",
   ]);
 
-  return statusResult.status !== 0 || statusResult.stdout !== "";
+  if (statusResult.status !== 0) {
+    return "não foi possível verificar os ficheiros locais";
+  }
+
+  const entries = statusResult.stdout.split("\0").filter((entry) => entry !== "");
+  if (entries.some((entry) => !entry.startsWith(IGNORED_STATUS_PREFIX))) {
+    return "alterações locais";
+  }
+
+  const protectedPaths = entries
+    .map((entry) => entry.slice(IGNORED_STATUS_PREFIX.length))
+    .filter((ignoredPath) => !isDisposable(ignoredPath));
+
+  return protectedPaths.length > 0
+    ? `ficheiros ignorados pelo Git: ${protectedPaths.join(", ")}`
+    : undefined;
 }
 
 function isMerged(mainWorktreePath, head, mainRef) {
@@ -240,8 +278,9 @@ function classifyWorktree(worktree, context) {
     return { ...reportBase, state: "IGNORADA", reason: "HEAD detached" };
   }
 
-  if (hasLocalChanges(worktreePath)) {
-    return { ...reportBase, state: "IGNORADA", reason: "alterações locais" };
+  const localFilesReason = getLocalFilesReason(worktreePath);
+  if (localFilesReason) {
+    return { ...reportBase, state: "IGNORADA", reason: localFilesReason };
   }
 
   if (!isMerged(context.mainWorktreePath, worktree.head, context.mainRef)) {
@@ -271,8 +310,9 @@ function classifyWorktree(worktree, context) {
 }
 
 function removeCandidate(candidate, context) {
-  if (hasLocalChanges(candidate.path)) {
-    return { removed: false, reason: "foram detetadas alterações antes da remoção" };
+  const localFilesReason = getLocalFilesReason(candidate.path);
+  if (localFilesReason) {
+    return { removed: false, reason: `detetado antes da remoção: ${localFilesReason}` };
   }
 
   if (!isMerged(context.mainWorktreePath, candidate.head, context.mainRef)) {
