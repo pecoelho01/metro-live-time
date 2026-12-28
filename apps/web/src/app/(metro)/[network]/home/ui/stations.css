@@ -459,6 +459,13 @@
   width: 100%;
 }
 
+/* Um favorito com tempos reais e estimados tem uma secção para cada tipo. */
+.favorite-times-sections {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
 .favorite-times {
   align-items: flex-end;
   display: grid;

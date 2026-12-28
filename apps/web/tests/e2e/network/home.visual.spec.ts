@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { mockInterruptedLines } from "../fixtures/api-mocks";
+import { mockInterruptedLines, mockPartialWaitingTimes } from "../fixtures/api-mocks";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import { expectNoHorizontalScroll, expectTargetsOfMinimumSize } from "../helpers/layout";
@@ -84,6 +84,18 @@ test.describe("início da rede (aspeto)", () => {
     await seedLocalStorage(page, FAVORITE_GROUPS);
     await page.goto("/lisboa");
     await waitForFavoriteTimes(page);
+    await waitForStableRender(page);
+
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("favorito com tempos reais e estimados cabe no ecrã sem scroll horizontal", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-01-15T12:00:00Z"));
+    await mockPartialWaitingTimes(page);
+    await seedLocalStorage(page, FAVORITE_GROUPS);
+    await page.goto("/lisboa");
+    await expect(page.getByLabel("Tempos em tempo real").first()).toContainText("8m 00s");
+    await expect(page.getByLabel("Tempos estimados").first()).toBeVisible();
     await waitForStableRender(page);
 
     await expectNoHorizontalScroll(page);

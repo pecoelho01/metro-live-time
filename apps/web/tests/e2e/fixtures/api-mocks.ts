@@ -66,6 +66,17 @@ export const NEARBY_WAITING_RESPONSE = {
   codigo: "200",
 };
 
+/** Só o sentido Odivelas tem tempo; a API devolve "--" nos sentidos sem previsão. */
+export const PARTIAL_WAITING_RESPONSE = {
+  resposta: [
+    { stop_id: "MP", linha: "Amarela", destino: "OD", tempoChegada1: "480" },
+    { stop_id: "MP", linha: "Amarela", destino: "RA", tempoChegada1: "--" },
+    { stop_id: "MP", linha: "Azul", destino: "RB", tempoChegada1: "--" },
+    { stop_id: "MP", linha: "Azul", destino: "SP", tempoChegada1: "--" },
+  ],
+  codigo: "200",
+};
+
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 // PNG transparente de 1 × 1 px: os mosaicos externos do mapa ficam vazios em vez de aparecerem como imagens
 // partidas (o WebKit desenha um "?"), o que tornaria as capturas feias e dependentes do browser.
@@ -104,6 +115,11 @@ export async function mockInterruptedLines(page: Page, interruptedLines: LisbonL
 /** Marquês de Pombal passa a ter um sentido "agora" (menos de 3 min), um "em breve" (3 a 5 min) e um normal. */
 export async function mockNearbyTrains(page: Page) {
   await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: NEARBY_WAITING_RESPONSE }));
+}
+
+/** Marquês de Pombal passa a ter tempo real só no sentido Odivelas; os restantes são estimados. */
+export async function mockPartialWaitingTimes(page: Page) {
+  await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: PARTIAL_WAITING_RESPONSE }));
 }
 
 /** O endpoint passa a responder 503, como quando o fornecedor está em baixo. */

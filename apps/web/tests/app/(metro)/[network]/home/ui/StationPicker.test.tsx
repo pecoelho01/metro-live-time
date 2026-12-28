@@ -226,6 +226,78 @@ describe("SaveStationMenu", () => {
   });
 });
 
+type DepartureSource = "live" | "estimated";
+
+function renderFavorite(favoriteDepartures: FavoriteDepartureState, savedDirectionKey?: string) {
+  render(
+    <StationPicker
+      network={network}
+      selectedStation={null}
+      search=""
+      suggestions={[]}
+      locationMessage="Usar estação mais próxima"
+      departures={emptyDepartures()}
+      lineDisruptions={[]}
+      favoriteStations={[multiLineStation]}
+      favoriteGroups={[{
+        id: "commute",
+        name: "Deslocação",
+        stationCodes: [multiLineStation.code],
+        stationDirections: savedDirectionKey ? { [multiLineStation.code]: savedDirectionKey } : {},
+      }]}
+      favoriteDepartures={{ [multiLineStation.code]: favoriteDepartures }}
+      storageError={false}
+      isFavorite={() => true}
+      onSearchChange={vi.fn()}
+      onSearchSubmit={vi.fn()}
+      onSelectCode={vi.fn()}
+      onSelectStation={vi.fn()}
+      onFindNearest={vi.fn()}
+      onToggleFavorite={vi.fn()}
+      onAddGroup={vi.fn(() => null)}
+      onAddGroupAndSave={vi.fn(() => null)}
+      onSaveStation={vi.fn()}
+      onRenameGroup={vi.fn()}
+      onRemoveGroup={vi.fn()}
+      onToggleGroupStation={vi.fn()}
+    />,
+  );
+}
+
+function favoriteDeparturesWithSources(sources: Record<string, DepartureSource>): FavoriteDepartureState {
+  return {
+    loading: false,
+    estimatedFallback: !Object.values(sources).includes("live"),
+    groups: Object.entries(sources).map(([destination, source]) => ({
+      directionKey: destination,
+      line: "Amarela",
+      destination,
+      source,
+      trains: [],
+    })),
+  };
+}
+
+/** Rótulo, nome acessível e destinos de cada secção de tempos do favorito. */
+function favoriteSections() {
+  return Array.from(document.querySelectorAll(".favorite-times"), (section) => ({
+    label: section.querySelector(".favorite-times__label")?.textContent,
+    accessibleName: section.getAttribute("aria-label"),
+    destinations: Array.from(
+      section.querySelectorAll(".favorite-direction-time__destination"),
+      (destination) => destination.textContent,
+    ),
+  }));
+}
+
+function liveSection(destinations: string[]) {
+  return { label: "Tempo real", accessibleName: "Tempos em tempo real", destinations };
+}
+
+function estimatedSection(destinations: string[]) {
+  return { label: "Estimado", accessibleName: "Tempos estimados", destinations };
+}
+
 describe("tempos nos favoritos", () => {
   it("aplica a cor da linha aos tempos Amarela e Verde", () => {
     const favoriteDepartures: FavoriteDepartureState = {
@@ -269,43 +341,44 @@ describe("tempos nos favoritos", () => {
       ],
     };
 
-    render(
-      <StationPicker
-        network={network}
-        selectedStation={null}
-        search=""
-        suggestions={[]}
-        locationMessage="Usar estação mais próxima"
-        departures={emptyDepartures()}
-        lineDisruptions={[]}
-        favoriteStations={[multiLineStation]}
-        favoriteGroups={[{
-          id: "commute",
-          name: "Deslocação",
-          stationCodes: [multiLineStation.code],
-        }]}
-        favoriteDepartures={{ [multiLineStation.code]: favoriteDepartures }}
-        storageError={false}
-        isFavorite={() => true}
-        onSearchChange={vi.fn()}
-        onSearchSubmit={vi.fn()}
-        onSelectCode={vi.fn()}
-        onSelectStation={vi.fn()}
-        onFindNearest={vi.fn()}
-        onToggleFavorite={vi.fn()}
-        onAddGroup={vi.fn(() => null)}
-        onAddGroupAndSave={vi.fn(() => null)}
-        onSaveStation={vi.fn()}
-        onRenameGroup={vi.fn()}
-        onRemoveGroup={vi.fn()}
-        onToggleGroupStation={vi.fn()}
-      />,
-    );
+    renderFavorite(favoriteDepartures);
 
     const timeCards = document.querySelectorAll(".favorite-direction-time");
     expect(timeCards[0]?.className).toContain("line-yellow");
     expect(timeCards[1]?.className).toContain("line-green");
     expect(timeCards[0]?.querySelector("strong")?.className).toContain("soon");
     expect(timeCards[1]?.querySelector("strong")?.className).toContain("now");
+  });
+
+  it("separa os sentidos reais dos estimados", () => {
+    renderFavorite(favoriteDeparturesWithSources({ Odivelas: "live", Rato: "estimated", Telheiras: "estimated" }));
+
+    expect(favoriteSections()).toEqual([liveSection(["Odivelas"]), estimatedSection(["Rato", "Telheiras"])]);
+  });
+
+  it.each([
+    { source: "live", expectedSection: liveSection(["Odivelas", "Rato"]) },
+    { source: "estimated", expectedSection: estimatedSection(["Odivelas", "Rato"]) },
+  ] as const)("mostra um único rótulo quando todos os sentidos são $source", ({ source, expectedSection }) => {
+    renderFavorite(favoriteDeparturesWithSources({ Odivelas: source, Rato: source }));
+
+    expect(favoriteSections()).toEqual([expectedSection]);
+  });
+
+  it("ignora no rótulo os sentidos que ficam fora do limite", () => {
+    renderFavorite(favoriteDeparturesWithSources({
+      Odivelas: "live",
+      Rato: "live",
+      Telheiras: "live",
+      "Cais do Sodré": "estimated",
+    }));
+
+    expect(favoriteSections()).toEqual([liveSection(["Odivelas", "Rato", "Telheiras"])]);
+  });
+
+  it("com um sentido estimado guardado, mostra só o rótulo desse sentido", () => {
+    renderFavorite(favoriteDeparturesWithSources({ Odivelas: "live", Rato: "estimated" }), "Rato");
+
+    expect(favoriteSections()).toEqual([estimatedSection(["Rato"])]);
   });
 });
