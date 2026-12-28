@@ -143,6 +143,40 @@ describe("NetworkStatusProvider", () => {
     expect(result.current).toMatchObject({ lines: [], loading: true, error: false });
   });
 
+  it("mantém o último estado e o erro até uma atualização voltar a funcionar", async () => {
+    const { result } = await renderStatus(lisbon, "linhas");
+    fetchMock.mockRejectedValue(new Error("Sem rede"));
+    await advanceTime(STATUS_REFRESH_MS);
+    expect(result.current).toMatchObject({ error: true, loading: false });
+    expect(greenLineStatus(result.current.lines)).toBe("Ok");
+
+    let settle: (response: Response) => void = () => {};
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => { settle = resolve; }));
+    await advanceTime(STATUS_REFRESH_MS);
+    expect(result.current.error).toBe(true);
+
+    settle(statusResponse("Circulação interrompida"));
+    await advanceTime(0);
+
+    expect(result.current.error).toBe(false);
+    expect(greenLineStatus(result.current.lines)).toBe("Circulação interrompida");
+  });
+
+  it("ignora a falha de um pedido antigo quando um mais recente já funcionou", async () => {
+    const { result } = await renderStatus(lisbon, "linhas");
+    let failOldRequest = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((_resolve, reject) => {
+      failOldRequest = () => reject(new Error("Sem rede"));
+    }));
+    await advanceTime(STATUS_REFRESH_MS);
+    await act(() => result.current.refresh());
+
+    failOldRequest();
+    await advanceTime(0);
+
+    expect(result.current.error).toBe(false);
+  });
+
   it("não faz pedidos no Porto nem descarta o estado estimado", async () => {
     const { result, goTo } = await renderStatus(porto, "linhas");
 

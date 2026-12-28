@@ -82,6 +82,16 @@ const APP_SCREENS: Screen[] = [
     },
   },
   {
+    name: "estado das linhas por atualizar",
+    open: async (page) => {
+      await page.goto("/lisboa/linhas");
+      await expect(page.locator("article.status-card").first()).toContainText("Operacional");
+      await mockApiFailure(page, "status");
+      await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+      await expect(page.getByText("Não foi possível atualizar. Este é o último estado conhecido.")).toBeVisible();
+    },
+  },
+  {
     name: "aviso de notificações desativadas",
     open: (page) => openWithLostNotifications(page, "/lisboa/sobre", { permission: "granted" }),
   },
