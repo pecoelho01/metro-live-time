@@ -82,19 +82,22 @@ async function getLiveWaits(
 ): Promise<number[]> {
   try {
     const payload = await payloadRequest;
-    const startStationCode = startStation.code;
-    const targetSide = directionSide(segment.line, startStationCode, segment.codes.at(-1) ?? "", network);
+    const segmentEndCode = segment.codes.at(-1) ?? "";
+    const segmentSide = directionSide(segment.line, startStation.code, segmentEndCode, network);
 
-    function isLiveTrainInSegmentDirection(train: Departure) {
-      const trainDestination = train.directionDestinationCode || train.destinationCode;
-      return train.source === "live"
-        && train.line === segment.line
-        && directionSide(segment.line, startStationCode, trainDestination, network) === targetSide;
+    function isLiveTrainReachingSegmentEnd(train: Departure) {
+      if (train.source !== "live" || train.line !== segment.line) return false;
+
+      // O destino real, e não o terminal da direção, porque o comboio pode terminar a meio da linha.
+      // Um destino desconhecido não tem sentido na linha e é excluído: não há garantia de que lá chegue.
+      const trainDestination = train.destinationCode;
+      return trainDestination === segmentEndCode
+        || directionSide(segment.line, segmentEndCode, trainDestination, network) === segmentSide;
     }
 
     return createDepartureGroups(payload, startStation, network)
       .flatMap((group) => group.trains)
-      .filter(isLiveTrainInSegmentDirection)
+      .filter(isLiveTrainReachingSegmentEnd)
       .flatMap((train) => (train.seconds == null ? [] : [train.seconds]))
       .sort((left, right) => left - right)
       .slice(0, MAXIMUM_LIVE_WAITS_PER_SEGMENT);
