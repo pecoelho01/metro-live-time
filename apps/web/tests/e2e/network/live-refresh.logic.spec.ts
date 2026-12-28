@@ -418,7 +418,9 @@ test.describe("vários tempos num só pedido", () => {
   };
   // A viagem arredonda para minutos inteiros.
   const YELLOW_LINE_JOURNEY_WAITS = ["1 m", "6 m", "11 m"];
-  const RED_LINE_JOURNEY_WAITS = ["3 m", "8 m", "13 m"];
+  // A chegada ao cais da Vermelha é aos 539 s (89 s de espera, 210 s de viagem e 240 s de transbordo):
+  // só serve o comboio dos 800 s, 261 s depois.
+  const RED_LINE_JOURNEY_WAITS = ["4 m"];
 
   function favoriteRow(page: Page, stationName: string) {
     return page.locator(".favorite-station-row")
