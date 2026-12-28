@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DeparturesViewState } from "@/app/(metro)/[network]/home/lib/types";
 import { getLineDisruptionDescription } from "@/app/(metro)/[network]/home/lib/line-disruptions";
 import type { LineStatus } from "@/app/(metro)/[network]/lib/status-utils";
@@ -395,30 +395,6 @@ function FavoriteStationRow({
   onSelect: (station: Station) => void;
   onRemove: () => void;
 }) {
-  // Sem sentido guardado, o favorito mostra todos os sentidos da estação.
-  const visibleGroups = departureState?.groups.filter((departureGroup) => (
-    !savedDirectionKey || departureGroup.directionKey === savedDirectionKey
-  ));
-  const directionTimes = (visibleGroups || [])
-    .slice(0, MAXIMUM_FAVORITE_DIRECTIONS)
-    .map(summarizeDirection);
-  const isEstimated = visibleGroups?.length
-    ? !visibleGroups.some((departureGroup) => departureGroup.source === "live")
-    : departureState?.estimatedFallback ?? false;
-
-  function renderTimes() {
-    if (departureState?.loading) return "…";
-    if (directionTimes.length === 0) return "Sem tempos";
-
-    return directionTimes.map((direction) => (
-      <FavoriteDirectionTime
-        direction={direction}
-        lineClass={network.lineClass[direction.line] || ""}
-        key={direction.directionKey}
-      />
-    ));
-  }
-
   return (
     <div className="favorite-station-row">
       <button
@@ -428,13 +404,11 @@ function FavoriteStationRow({
       >
         <span className="favorite-item__name">{station.name}</span>
       </button>
-      <span
-        className={`favorite-times${isEstimated ? " estimated" : ""}`}
-        aria-label={isEstimated ? "Tempos estimados" : "Tempos em tempo real"}
-      >
-        <span className="favorite-times__label">{isEstimated ? "Estimado" : "Tempo real"}</span>
-        <span className="favorite-times__values">{renderTimes()}</span>
-      </span>
+      <FavoriteStationTimes
+        departureState={departureState}
+        savedDirectionKey={savedDirectionKey}
+        lineClass={network.lineClass}
+      />
       <button
         className="favorite-remove-station"
         type="button"
@@ -444,6 +418,61 @@ function FavoriteStationRow({
         ×
       </button>
     </div>
+  );
+}
+
+function FavoriteStationTimes({ departureState, savedDirectionKey, lineClass }: {
+  departureState: FavoriteDepartureState | undefined;
+  savedDirectionKey: string | undefined;
+  lineClass: NetworkConfig["lineClass"];
+}) {
+  // Sem sentido guardado, o favorito mostra todos os sentidos da estação.
+  const visibleGroups = (departureState?.groups ?? [])
+    .filter((departureGroup) => !savedDirectionKey || departureGroup.directionKey === savedDirectionKey)
+    .slice(0, MAXIMUM_FAVORITE_DIRECTIONS);
+
+  if (visibleGroups.length === 0) {
+    return (
+      <FavoriteTimes isEstimated={departureState?.estimatedFallback ?? false}>
+        {departureState?.loading ? "…" : "Sem tempos"}
+      </FavoriteTimes>
+    );
+  }
+
+  function renderSection(source: DepartureGroup["source"]) {
+    const sectionGroups = visibleGroups.filter((departureGroup) => departureGroup.source === source);
+    if (sectionGroups.length === 0) return null;
+
+    return (
+      <FavoriteTimes isEstimated={source === "estimated"}>
+        {sectionGroups.map(summarizeDirection).map((direction) => (
+          <FavoriteDirectionTime
+            direction={direction}
+            lineClass={lineClass[direction.line] || ""}
+            key={direction.directionKey}
+          />
+        ))}
+      </FavoriteTimes>
+    );
+  }
+
+  return (
+    <span className="favorite-times-sections">
+      {renderSection("live")}
+      {renderSection("estimated")}
+    </span>
+  );
+}
+
+function FavoriteTimes({ isEstimated, children }: { isEstimated: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={`favorite-times${isEstimated ? " estimated" : ""}`}
+      aria-label={isEstimated ? "Tempos estimados" : "Tempos em tempo real"}
+    >
+      <span className="favorite-times__label">{isEstimated ? "Estimado" : "Tempo real"}</span>
+      <span className="favorite-times__values">{children}</span>
+    </span>
   );
 }
 
