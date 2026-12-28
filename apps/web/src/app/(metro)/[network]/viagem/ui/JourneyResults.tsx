@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   buildRenderedSegments,
   calculateDurationMinutes,
@@ -47,24 +48,34 @@ export function JourneyResults({ result, network }: {
         stationCount={stationCount}
       />
 
-      <div className="journey-timeline">
-        {renderedSegments.length === 0 ? (
-          <WalkOnlyResult result={result} />
-        ) : (
-          renderedSegments.map((segment, index) => (
-            <JourneyLeg
-              key={`${segment.segment.line}-${segment.start.code}-${segment.end.code}`}
-              renderedSegment={segment}
-              index={index}
-              isLast={index === renderedSegments.length - 1}
-              network={network}
-            />
-          ))
-        )}
-      </div>
+      <JourneyTimeline result={result} renderedSegments={renderedSegments} network={network} />
 
       <JourneyAccess result={result} network={network} />
     </section>
+  );
+}
+
+function JourneyTimeline({ result, renderedSegments, network }: {
+  result: JourneyResult;
+  renderedSegments: RenderedSegment[];
+  network: NetworkConfig;
+}) {
+  return (
+    <div className="journey-timeline">
+      {renderedSegments.length === 0 && !result.transportInterface ? <WalkOnlyResult result={result} /> : null}
+      {renderedSegments.map((segment, index) => (
+        <JourneyLeg
+          key={`${segment.segment.line}-${segment.start.code}-${segment.end.code}`}
+          renderedSegment={segment}
+          index={index}
+          isLast={index === renderedSegments.length - 1}
+          network={network}
+        />
+      ))}
+      {result.transportInterface ? (
+        <TransitConnection result={result} connection={result.transportInterface.connection} network={network} />
+      ) : null}
+    </div>
   );
 }
 
@@ -73,8 +84,6 @@ function JourneySummary({ result, durationMinutes, stationCount }: {
   durationMinutes: number;
   stationCount: number;
 }) {
-  const transferCount = Math.max(0, result.segments.length - 1);
-
   return (
     <div className="journey-summary">
       <div>
@@ -83,14 +92,36 @@ function JourneySummary({ result, durationMinutes, stationCount }: {
           {result.origin.name} <span>→</span> {result.place.label}
         </h2>
       </div>
+      <SummaryMeta result={result} durationMinutes={durationMinutes} stationCount={stationCount} />
+    </div>
+  );
+}
+
+function SummaryMeta({ result, durationMinutes, stationCount }: {
+  result: JourneyResult;
+  durationMinutes: number;
+  stationCount: number;
+}) {
+  const transferCount = Math.max(0, result.segments.length - 1);
+
+  if (result.transportInterface && result.segments.length === 0) {
+    return (
       <div className="journey-summary__meta">
-        <strong>{durationMinutes} m</strong>
-        <span>
-          {stationCount} {stationCount === 1 ? "estação" : "estações"}
-          {" · "}
-          {transferCount} transbordos · tempos estimados
-        </span>
+        <strong>Sem troço de metro</strong>
+        <span>A ligação parte de {result.destination.name}</span>
       </div>
+    );
+  }
+
+  return (
+    <div className="journey-summary__meta">
+      <strong>{durationMinutes} m{result.transportInterface ? " de metro" : ""}</strong>
+      <span>
+        {stationCount} {stationCount === 1 ? "estação" : "estações"}
+        {" · "}
+        {transferCount} transbordos · tempos estimados
+      </span>
+      {result.transportInterface ? <span>Não inclui a ligação seguinte</span> : null}
     </div>
   );
 }
@@ -215,15 +246,65 @@ function JourneyAccess({ result, network }: { result: JourneyResult; network: Ne
               result.recommendedExit,
             )}
           </strong>
-          <p>
-            Cerca de {formatDistance(result.walkingDistance)} a pé até ao destino
-          </p>
-          <a href={walkingMapsUrl(result)} target="_blank" rel="noreferrer">
-            Ver percurso pedonal no mapa
-          </a>
+          {result.transportInterface ? (
+            <p>Segue para: {result.transportInterface.connection}.</p>
+          ) : (
+            <WalkingDirections result={result} />
+          )}
         </article>
       </div>
     </div>
+  );
+}
+
+function WalkingDirections({ result }: { result: JourneyResult }) {
+  return (
+    <>
+      <p>
+        Cerca de {formatDistance(result.walkingDistance)} a pé até ao destino
+      </p>
+      <a href={walkingMapsUrl(result)} target="_blank" rel="noreferrer">
+        Ver percurso pedonal no mapa
+      </a>
+    </>
+  );
+}
+
+function TransitConnection({ result, connection, network }: {
+  result: JourneyResult;
+  connection: string;
+  network: NetworkConfig;
+}) {
+  return (
+    <TransitCard
+      title="Continuar em transportes públicos"
+      href={transitMapsUrl(result.destination, result.place, network)}
+      linkLabel="Ver ligação no Google Maps"
+    >
+      A partir de {result.destination.name}, segue para: {connection}.
+    </TransitCard>
+  );
+}
+
+function TransitCard({ title, href, linkLabel, children }: {
+  title: string;
+  href: string;
+  linkLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <article className="journey-transit-card">
+      <span className="journey-transit-card__icon" aria-hidden="true">
+        ↗
+      </span>
+      <div>
+        <strong>{title}</strong>
+        <p>{children}</p>
+        <a href={href} target="_blank" rel="noreferrer">
+          {linkLabel}
+        </a>
+      </div>
+    </article>
   );
 }
 
@@ -243,25 +324,13 @@ function FullTransitResult({ result, network }: { result: JourneyResult; network
         </div>
       </div>
       <div className="journey-timeline">
-        <article className="journey-transit-card">
-          <span className="journey-transit-card__icon" aria-hidden="true">
-            ↗
-          </span>
-          <div>
-            <strong>Consultar o percurso completo</strong>
-            <p>
-              Não existe uma ligação intermédia suficientemente segura para
-              este destino.
-            </p>
-            <a
-              href={transitMapsUrl(result.origin, result.place, network)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Ver percurso completo no Google Maps
-            </a>
-          </div>
-        </article>
+        <TransitCard
+          title="Consultar o percurso completo"
+          href={transitMapsUrl(result.origin, result.place, network)}
+          linkLabel="Ver percurso completo no Google Maps"
+        >
+          Não existe uma ligação intermédia suficientemente segura para este destino.
+        </TransitCard>
       </div>
     </section>
   );
