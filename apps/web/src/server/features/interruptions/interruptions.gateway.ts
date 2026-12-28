@@ -1,4 +1,4 @@
-import { asRecord, createHttpError } from "@/server/http";
+import { createHttpError } from "@/server/http";
 import {
   callSupabaseRpc,
   type SupabaseRpcDependencies,
@@ -24,16 +24,13 @@ export async function fetchInterruptionSummaryPayload(
     ...dependencies,
   });
 
-  let payload: unknown;
+  if (!response.ok) {
+    const message = "O histórico de interrupções está temporariamente indisponível.";
+    throw createHttpError(message, 502, undefined, response.status);
+  }
   try {
-    payload = response.text ? JSON.parse(response.text) : null;
+    return response.text ? JSON.parse(response.text) : null;
   } catch {
     throw createHttpError("O Supabase devolveu uma resposta inválida.", 502);
   }
-  const payloadRecord = asRecord(payload);
-  if (!response.ok) {
-    const message = (payloadRecord?.message || `Supabase indisponível: HTTP ${response.status}`);
-    throw createHttpError(String(message), response.status || 502, payload);
-  }
-  return payload;
 }
