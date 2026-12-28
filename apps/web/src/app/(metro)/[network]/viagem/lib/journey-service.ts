@@ -157,7 +157,8 @@ async function createLongDistanceJourney(
     place: destination,
     segments,
     walkingDistance: 0,
-    recommendedExit: await findRecommendedExit(interfaceStation, destination.coordinates, network),
+    recommendedExit: await findRecommendedExit(interfaceStation, transportInterface.coordinates, network),
+    transportInterface,
   };
 }
 
@@ -170,11 +171,21 @@ function findTransportInterface(
   }
 
   const normalizedQuery = normalizeText(destinationQuery);
-  return lisbonTransportInterfaces.find((transportInterface) => (
-    transportInterface.keywords.some((keyword) => (
-      normalizedQuery.includes(normalizeText(keyword))
-    ))
-  )) ?? null;
+  const transportInterface = lisbonTransportInterfaces.find((candidate) => (
+    matchesKeywords(normalizedQuery, candidate.keywords)
+  ));
+  if (!transportInterface) {
+    return null;
+  }
+
+  const connectionRule = transportInterface.connectionRules?.find((rule) => (
+    matchesKeywords(normalizedQuery, rule.keywords)
+  ));
+  return { ...transportInterface, connection: connectionRule?.connection ?? transportInterface.connection };
+}
+
+function matchesKeywords(normalizedQuery: string, keywords: string[]): boolean {
+  return keywords.some((keyword) => normalizedQuery.includes(normalizeText(keyword)));
 }
 
 async function findRecommendedExit(
