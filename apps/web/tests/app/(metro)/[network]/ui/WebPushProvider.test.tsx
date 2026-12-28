@@ -173,6 +173,7 @@ describe("sincronização das notificações Web Push", () => {
     await clickAndWait("Alternar Azul");
 
     expect(storage.getItem(WEB_PUSH_SYNC_STORAGE_KEY)).toBeNull();
+    expect(storage.getItem(WEB_PUSH_STORAGE_KEY)).toBe(JSON.stringify(preferences));
   });
 
   it("ativar sincroniza mesmo com um registo recente e igual", async () => {

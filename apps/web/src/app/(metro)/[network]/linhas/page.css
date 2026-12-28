@@ -23,6 +23,11 @@
   position: relative;
 }
 
+/* Sem isto, a 320 px a coluna cresce com o estado da linha, e o aviso e o histórico ficam cortados. */
+.status-card:not(.status-card--estimated) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .status-card__toggle {
   background: transparent;
   border: 0;
@@ -71,6 +76,21 @@
 .line-notification-button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+/* O aviso fica entre o estado e o histórico, junto do sino, que no HTML vem antes de ambos. */
+.line-notification-status {
+  order: 1;
+  padding: 0 18px 14px 20px;
+}
+
+.line-notification-status:empty {
+  padding: 0;
+  position: absolute;
+}
+
+.line-notification-status .notice {
+  margin: 0;
 }
 
 .status-card__toggle:disabled {
@@ -135,6 +155,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
+  order: 2;
   padding: 14px 18px 16px;
 }
 

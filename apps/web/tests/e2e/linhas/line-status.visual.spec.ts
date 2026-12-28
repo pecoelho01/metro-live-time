@@ -3,6 +3,7 @@ import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import { expectNoHorizontalScroll } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
+import { lineNotificationFailure, openLinesWithActiveNotifications } from "../helpers/web-push";
 
 async function waitForLineStatus(page: Page) {
   await expect(page.locator(".line-status")).not.toContainText(/a consultar/i);
@@ -54,5 +55,28 @@ test.describe("estado das linhas (aspeto)", () => {
     await waitForStableRender(page);
 
     await expectNoHorizontalScroll(page);
+  });
+
+  test("a falha dos alertas cabe no cartão, sem tapar o sino nem o estado", async ({ page }) => {
+    await openLinesWithActiveNotifications(page);
+    await waitForLineStatus(page);
+    await mockApiFailure(page, "webNotifications");
+    const azulCard = page.locator("article.status-card").filter({ hasText: "Linha Azul" });
+    await page.getByRole("button", { name: "Desativar alertas da Linha Azul" }).click();
+    await expect(lineNotificationFailure(page, "Azul")).toBeVisible();
+    await waitForStableRender(page);
+
+    await expectNoHorizontalScroll(page);
+    const cardBox = await azulCard.boundingBox();
+    const noticeBox = await azulCard.locator(".notice").boundingBox();
+    const toggleBox = await azulCard.locator(".status-card__toggle").boundingBox();
+    const historyBox = await azulCard.locator(".status-history").boundingBox();
+    if (!cardBox || !noticeBox || !toggleBox || !historyBox) {
+      throw new Error("O cartão tem de mostrar o estado, o aviso e o histórico.");
+    }
+    // O cartão corta o que passa das margens, sem criar scroll horizontal.
+    expect(noticeBox.x + noticeBox.width).toBeLessThan(cardBox.x + cardBox.width);
+    expect(noticeBox.y).toBeGreaterThanOrEqual(toggleBox.y + toggleBox.height);
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(historyBox.y);
   });
 });
