@@ -11,6 +11,7 @@ import { isRecord } from "@/app/lib/records";
 const SERVICE_START_MINUTES = 6 * 60 + 30;
 const SERVICE_END_MINUTES = 25 * 60 + 5;
 const BETWEEN_STATIONS_SECONDS = 105;
+export const DEFAULT_HEADWAY_MINUTES = 9;
 const LISBON_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Lisbon",
   hour: "2-digit",
@@ -325,7 +326,7 @@ function estimateArrivals(
   }
 
   const originIndex = destinationIndex === 0 ? route.length - 1 : 0;
-  const headwaySeconds = (network.lineHeadwayMinutes[line] || 9) * 60;
+  const headwaySeconds = (network.lineHeadwayMinutes[line] || DEFAULT_HEADWAY_MINUTES) * 60;
   const offsetSeconds = Math.abs(stationIndex - originIndex) * BETWEEN_STATIONS_SECONDS;
   const nowSeconds = Math.round(minutesSinceServiceDay(now) * 60);
   const arrivals: Departure[] = [];
@@ -352,6 +353,28 @@ function estimateArrivals(
   }
 
   return arrivals;
+}
+
+/** Entre as 03:00 e a primeira partida dos terminais, o serviço do dia ainda não começou. */
+export function hasServiceStarted(now: Date): boolean {
+  return minutesSinceServiceDay(now) >= SERVICE_START_MINUTES;
+}
+
+/** O metro está fechado numa estação antes da abertura ou quando nenhuma linha tem mais comboios nela. */
+export function isMetroClosed(station: Station, network: NetworkConfig, now: Date): boolean {
+  return !hasServiceStarted(now) || createDepartureGroups([], station, network, now).length === 0;
+}
+
+/** Segundos até aos próximos comboios segundo o horário; vazio quando já não há comboios. */
+export function estimateWaitSeconds(
+  line: string,
+  station: Station,
+  destinationCode: string,
+  network: NetworkConfig,
+  now: Date,
+): number[] {
+  return estimateArrivals(line, station, destinationCode, network, now)
+    .flatMap((arrival) => (arrival.seconds == null ? [] : [arrival.seconds]));
 }
 
 function directionKey(departure: Departure, station: Station, network: NetworkConfig): string {

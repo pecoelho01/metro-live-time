@@ -1,9 +1,9 @@
 "use client";
 
+import { isMetroClosed } from "@/app/(metro)/[network]/lib/departures";
 import {
   buildRenderedSegments,
   calculateDurationMinutes,
-  createEstimatedWaits,
   formatDistance,
   formatTime,
   formatWait,
@@ -38,6 +38,11 @@ export function JourneyResults({ result, network }: {
     (total, segment) => total + segment.codes.length - 1,
     0,
   );
+  const blockedIndex = renderedSegments.findIndex((segment) => !segment.hasTrain);
+  const blockedSegment = renderedSegments[blockedIndex];
+  const noService = blockedSegment
+    ? describeNoService(blockedSegment, blockedIndex > 0, network, journeyStart)
+    : null;
 
   return (
     <section className="results visible journey-results">
@@ -45,10 +50,13 @@ export function JourneyResults({ result, network }: {
         result={result}
         durationMinutes={durationMinutes}
         stationCount={stationCount}
+        unavailableLabel={noService?.label}
       />
 
       <div className="journey-timeline">
-        {renderedSegments.length === 0 ? (
+        {noService ? (
+          <NoServiceResult title={noService.title} detail={noService.detail} />
+        ) : renderedSegments.length === 0 ? (
           <WalkOnlyResult result={result} />
         ) : (
           renderedSegments.map((segment, index) => (
@@ -68,10 +76,11 @@ export function JourneyResults({ result, network }: {
   );
 }
 
-function JourneySummary({ result, durationMinutes, stationCount }: {
+function JourneySummary({ result, durationMinutes, stationCount, unavailableLabel }: {
   result: JourneyResult;
   durationMinutes: number;
   stationCount: number;
+  unavailableLabel?: string;
 }) {
   const transferCount = Math.max(0, result.segments.length - 1);
 
@@ -84,11 +93,11 @@ function JourneySummary({ result, durationMinutes, stationCount }: {
         </h2>
       </div>
       <div className="journey-summary__meta">
-        <strong>{durationMinutes} m</strong>
+        <strong>{unavailableLabel ?? `${durationMinutes} m`}</strong>
         <span>
           {stationCount} {stationCount === 1 ? "estação" : "estações"}
           {" · "}
-          {transferCount} transbordos · tempos estimados
+          {transferCount} transbordos{unavailableLabel ? "" : " · tempos estimados"}
         </span>
       </div>
     </div>
@@ -109,10 +118,8 @@ function JourneyLeg({ renderedSegment, index, isLast, network }: {
     end,
     direction,
     liveWaits,
+    waits,
   } = renderedSegment;
-  const waits = liveWaits.length
-    ? liveWaits
-    : createEstimatedWaits(segment, network);
   const lineClass = network.lineClass[segment.line] || "";
 
   return (
@@ -172,6 +179,41 @@ function UpcomingTrains({ waits, usingLiveData }: { waits: number[]; usingLiveDa
           ? "Tempo real"
           : "Estimativa por horário/intervalo"}
       </small>
+    </div>
+  );
+}
+
+/** O aviso só afirma o que se sabe da linha escolhida: outra linha pode ainda fazer o percurso. */
+function describeNoService(blockedSegment: RenderedSegment, isTransfer: boolean, network: NetworkConfig, now: Date) {
+  const { start, segment, direction } = blockedSegment;
+  const lineDirection = `linha ${segment.line}, sentido ${direction?.name || "terminal"}`;
+
+  if (isTransfer) {
+    return {
+      label: "Sem comboios",
+      title: `Já não há ligação pela linha ${segment.line}`,
+      detail: `Quando chegares a ${start.name}, não há comboios da ${lineDirection}.`,
+    };
+  }
+  if (isMetroClosed(start, network, now)) {
+    return {
+      label: "Metro fechado",
+      title: "O metro está fechado",
+      detail: `A esta hora não há comboios da ${lineDirection}, em ${start.name}.`,
+    };
+  }
+  return {
+    label: "Sem comboios",
+    title: `Já não há comboios da linha ${segment.line} neste sentido`,
+    detail: `A esta hora, a ${lineDirection}, já não passa em ${start.name}.`,
+  };
+}
+
+function NoServiceResult({ title, detail }: { title: string; detail: string }) {
+  return (
+    <div className="journey-walk-only" role="status">
+      <strong>{title}</strong>
+      <span>{detail}</span>
     </div>
   );
 }
