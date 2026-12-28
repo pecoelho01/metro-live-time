@@ -21,6 +21,7 @@ export interface RenderedSegment {
   start: Station;
   end: Station;
   direction: Station | null;
+  /** Esperas em tempo real, em segundos, contadas a partir da chegada ao cais do troço. */
   liveWaits: number[];
 }
 
@@ -43,7 +44,8 @@ export function buildRenderedSegments(
       return [];
     }
 
-    const liveWaits = liveWaitsBySegment[index] ?? [];
+    const secondsUntilPlatform = (currentTime.getTime() - journeyStart.getTime()) / 1_000;
+    const liveWaits = waitsFromPlatformArrival(liveWaitsBySegment[index] ?? [], secondsUntilPlatform);
     const waitSeconds = liveWaits[0] ?? estimatedInitialWait(segment, network);
     const departure = addSeconds(currentTime, waitSeconds);
     const travelSeconds = ((segment.codes.length - 1) * BETWEEN_STATIONS_SECONDS);
@@ -145,6 +147,13 @@ export function formatWait(seconds: number): string {
   return seconds < 60
     ? `${seconds} s`
     : `${Math.floor(seconds / 60)} m`;
+}
+
+/** Exclui os comboios que partem antes da chegada ao cais; um que parta nesse instante ainda serve. */
+function waitsFromPlatformArrival(waitsFromNow: number[], secondsUntilPlatform: number): number[] {
+  return waitsFromNow
+    .filter((waitSeconds) => waitSeconds >= secondsUntilPlatform)
+    .map((waitSeconds) => waitSeconds - secondsUntilPlatform);
 }
 
 function estimatedInitialWait(segment: JourneySegment, network: NetworkConfig): number {
