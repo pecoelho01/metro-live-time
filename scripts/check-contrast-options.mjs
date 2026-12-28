@@ -13,6 +13,8 @@ export const DEFAULT_PAGES = [
   "/lisboa/definicoes",
   "/porto/linhas",
   "/porto/estacoes/trindade",
+  "/lisboa#favoritos",
+  "/porto#favoritos",
 ];
 // Viewports obrigatórios de .agents/policies/responsive-ui.md.
 export const DEFAULT_VIEWPORTS = ["320x568", "390x844", "1280x800"];
@@ -30,7 +32,11 @@ Opções:
   --themes <light,dark>   Temas (por defeito light,dark)
   --help                  Mostra esta ajuda
 
-Termina com código 1 se algum texto ficar abaixo de 4.5:1 (ou 3:1 em texto grande).`;
+O fragmento #favoritos (/lisboa#favoritos, /porto#favoritos) mede a página com favoritos guardados,
+hora fixa e tempos simulados, sem usar a API real.
+
+Termina com código 1 se algum texto ficar abaixo de 4.5:1 (ou 3:1 em texto grande), ou se uma página
+#favoritos não mostrar os tempos previstos.`;
 
 function requireValue(value, optionName) {
   if (!value || value.startsWith("--")) throw new Error(`${optionName} precisa de um valor.`);

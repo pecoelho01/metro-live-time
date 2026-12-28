@@ -1,5 +1,5 @@
-import type { Page } from "@playwright/test";
-import { mockMetroApi } from "../fixtures/api-mocks";
+import type { Locator, Page } from "@playwright/test";
+import { mockMetroApi, mockNearbyTrains } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import {
   blockFavoriteWrites,
@@ -33,6 +33,15 @@ async function createGroup(page: Page, name: string) {
   const groupForm = page.locator(".favorite-group-form");
   await groupForm.getByLabel("Nome do novo grupo").fill(name);
   await groupForm.getByRole("button", { name: "Criar grupo" }).click();
+}
+
+/** "Em breve" tem sublinhado tracejado, "agora" tem sublinhado contínuo e um tempo normal não tem nenhum. */
+async function expectWaitUnderlines(favoriteTimes: Locator, waits: { soon: string; now: string; normal: string }) {
+  await expect(favoriteTimes.getByText(waits.soon)).toHaveCSS("text-decoration-line", "underline");
+  await expect(favoriteTimes.getByText(waits.soon)).toHaveCSS("text-decoration-style", "dotted");
+  await expect(favoriteTimes.getByText(waits.now)).toHaveCSS("text-decoration-line", "underline");
+  await expect(favoriteTimes.getByText(waits.now)).toHaveCSS("text-decoration-style", "solid");
+  await expect(favoriteTimes.getByText(waits.normal)).toHaveCSS("text-decoration-line", "none");
 }
 
 test.describe("favoritos (dados)", () => {
@@ -81,6 +90,25 @@ test.describe("favoritos (dados)", () => {
     const favoriteTimes = page.getByLabel("Tempos em tempo real");
     await expect(favoriteTimes).toContainText("Tempo real");
     await expect(favoriteTimes).toContainText("1m 29s");
+  });
+
+  test("distingue os tempos próximos também sem depender da cor", async ({ page }) => {
+    await mockNearbyTrains(page);
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+
+    await page.goto("/lisboa");
+
+    await expectWaitUnderlines(page.getByLabel("Tempos em tempo real"), { soon: "4m 00s", now: "1m 30s", normal: "8m 00s" });
+  });
+
+  test("distingue também os tempos próximos estimados do Porto", async ({ page }) => {
+    // A esta hora, a estimativa de Trindade tem um tempo de cada estado.
+    await page.clock.setFixedTime(new Date("2026-01-15T12:04:00Z"));
+    await seedLocalStorage(page, networkFavoriteGroups("porto", [defaultFavoriteGroup(["P5726"])]));
+
+    await page.goto("/porto");
+
+    await expectWaitUnderlines(page.getByLabel("Tempos estimados"), { soon: "3m 30s", now: "2m 45s", normal: "7m 45s" });
   });
 
   test("guarda o grupo escolhido e o sentido no localStorage", async ({ page }) => {

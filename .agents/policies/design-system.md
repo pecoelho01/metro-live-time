@@ -84,6 +84,7 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 | `--notice-ink` | Texto de aviso, incluindo tempos laranja ("em breve") em tamanho pequeno |
 
 - `--ok`, `--warn`, `--blue`, `--yellow`, `--green`, `--red` e as cores `.porto-*` servem para pontos, barras, ícones e texto grande. Não usar em texto pequeno sem medir o contraste.
+- Tempos próximos sobre um fundo com a cor da linha (favoritos): "em breve" usa `--notice-ink` e "agora" usa `color-mix(in srgb, var(--live-ink) 80%, var(--ink))`, porque `--live-ink` sozinho não chega a 4.5:1 no tema claro. Os dois têm ainda um sublinhado de 2 px (`dotted` e `solid`), para se distinguirem sem depender da cor.
 - Não criar cinzentos novos: escolher entre `--ink`, `--muted` e `--subtle`.
 - Uma cor fixa (hex) em CSS novo precisa de um comentário com o motivo. Preferir sempre um token com versão para os dois temas.
 
@@ -115,12 +116,14 @@ pnpm check:contrast
 
 O script abre cada página nos viewports obrigatórios e nos dois temas, percorre a página inteira, lê a cor real por trás de cada texto (já com vidro, brilhos, sombras e grelha) e falha se algum texto ficar abaixo do mínimo. Opções em `node scripts/check-contrast.mjs --help`; por exemplo, `--pages /lisboa/mapa --themes dark` para medir só uma página.
 
+As páginas `/lisboa#favoritos` e `/porto#favoritos`, medidas por defeito, têm favoritos guardados, hora fixa e tempos simulados, sem usar a API real (`scripts/contrast-favorites.mjs`). A execução falha se nelas não for medido um tempo "em breve" e um "agora", ou se Lisboa mostrar estimativas em vez dos tempos simulados.
+
 Antes da primeira utilização numa máquina, instalar o browser: `pnpm exec playwright install chromium`.
 
 Limitações a ter em conta:
 
 - Mede o que está no ecrã ao carregar a página. Separadores fechados (por exemplo, Localização e Acessibilidade da estação), menus e estados de erro ou vazio não são medidos; verificar à mão quando a alteração os tocar.
-- Os tempos de partida mudam a cada minuto. Um estado (por exemplo, um tempo "em breve") pode não aparecer numa execução; quando a alteração tocar nesses estados, correr de novo ou confirmar à mão.
+- Fora das páginas `#favoritos`, os tempos de partida mudam a cada minuto. Um estado (por exemplo, um tempo "em breve") pode não aparecer numa execução; quando a alteração tocar nesses estados, correr de novo ou confirmar à mão.
 - Textos tapados por outro elemento (como a navegação fixa durante o scroll) são ignorados, porque não é o texto que se vê.
 
 ## Checklist para qualquer alteração visual

@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDepartureGroups, expectedDepartureGroupCount } from "@/app/(metro)/[network]/lib/departures";
+import { createDepartureGroups, expectedDepartureGroupCount, waitColorClass } from "@/app/(metro)/[network]/lib/departures";
 import { isLineInterrupted, isLineOperational, parseLisbonStatus } from "@/app/(metro)/[network]/lib/status-utils";
 import {
   DEFAULT_FAVORITE_GROUP_ID,
@@ -25,6 +25,7 @@ import { waitingPayloadForStation } from "@/app/lib/metro/waiting";
 import {
   EMPTY_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
+  NEARBY_WAITING_RESPONSE,
   NETWORK_WAITING_RESPONSE,
   PLACES_NOT_CONFIGURED_RESPONSE,
   stationExitsNear,
@@ -218,6 +219,17 @@ describe("dados de mock dos testes e2e", () => {
     const groups = createDepartureGroups(EMPTY_WAITING_RESPONSE, marquesDePombal, lisbon, NOON_IN_LISBON);
 
     expect(new Set(groups.map((group) => group.source))).toEqual(new Set(["estimated"]));
+  });
+
+  it("os tempos próximos têm um sentido \"agora\", um \"em breve\" e um normal", () => {
+    const groups = createDepartureGroups(NEARBY_WAITING_RESPONSE, marquesDePombal, lisbon, NOON_IN_LISBON);
+    const liveGroups = groups.filter((group) => group.source === "live");
+
+    expect(liveGroups.map(({ line, destination, trains }) => [line, destination, waitColorClass(trains[0])])).toEqual([
+      ["Amarela", "Odivelas", "now"],
+      ["Amarela", "Rato", "soon"],
+      ["Azul", "Reboleira", ""],
+    ]);
   });
 
   it("a saída da estação tem o formato do catálogo", () => {
