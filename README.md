@@ -72,6 +72,11 @@ quando está limpa, o respetivo commit já pertence a `main` e o último commit
 tem pelo menos 30 dias. A worktree atual, worktrees bloqueadas, branches não
 integradas e diretórios com alterações locais são preservados.
 
+Uma worktree com ficheiros ignorados pelo Git, como `apps/web/.env.local`, também
+é preservada, e o relatório indica os nomes desses ficheiros. As exceções são os
+ficheiros e pastas que se voltam a gerar, como `node_modules`, `.next` e os
+resultados de testes, definidos em `scripts/worktree-cleanup.mjs`.
+
 Para instalar no macOS uma auditoria semanal ao domingo às 10:00:
 
 ```bash
