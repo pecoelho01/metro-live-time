@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lisbonLineRoutes, lisbonStations } from "@/app/lib/metro/lisbon/data";
+import { destinationNames, lisbonLineRoutes, lisbonStations } from "@/app/lib/metro/lisbon/data";
 
 function stationNames(codes: string[]) {
   return codes.map((code) => lisbonStations.find((station) => station.code === code)?.name);
@@ -19,5 +19,13 @@ describe("ordem das estações de Lisboa", () => {
       "Aeroporto", "Encarnação", "Moscavide", "Oriente", "Cabo Ruivo", "Olivais", "Chelas", "Bela Vista",
       "Olaias", "Alameda", "Saldanha", "São Sebastião",
     ]);
+  });
+});
+
+describe("destinos da API de Lisboa", () => {
+  it("têm o nome exato de uma estação, para o sentido do comboio ser reconhecido", () => {
+    const names = lisbonStations.map((station) => station.name);
+
+    expect(Object.values(destinationNames).filter((name) => !names.includes(name))).toEqual([]);
   });
 });
