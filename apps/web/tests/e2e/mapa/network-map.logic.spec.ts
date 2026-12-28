@@ -4,6 +4,9 @@ import { stationDetails, stationHitArea, trainDetails } from "../helpers/map";
 
 const FOLLOWED_TRAIN_PATH = "/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C1A&estacao=MP";
 const ONE_MINUTE_MS = 60_000;
+/** Larguras de tablet entre os breakpoints de 760 e 860 px, em que o resumo passa a duas colunas. */
+const TABLET_WIDTHS_PX = [761, 768, 820, 860];
+const TABLET_HEIGHT_PX = 1024;
 
 test.describe("mapa da rede (dados)", () => {
   test("resume os comboios e os elevadores da rede", async ({ page }) => {
@@ -15,6 +18,20 @@ test.describe("mapa da rede (dados)", () => {
     await expect(dashboard.locator(".map-elevator-metric")).toContainText("80%");
     await expect(dashboard).toContainText("Atualizado às 12:00");
   });
+
+  for (const width of TABLET_WIDTHS_PX) {
+    test(`mostra as frequências das linhas sem sobreposição a ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: TABLET_HEIGHT_PX });
+      await page.goto("/lisboa/mapa");
+
+      const frequencies = page.locator(".map-frequency-pill");
+      await expect(frequencies).toHaveText([/Azul/, /Amarela/, /Verde/, /Vermelha/]);
+      const overflowingLines = await frequencies.evaluateAll((pills) => (
+        pills.filter((pill) => pill.scrollWidth > pill.clientWidth).map((pill) => pill.textContent)
+      ));
+      expect(overflowingLines, "linhas com o conteúdo mais largo do que o seu espaço").toEqual([]);
+    });
+  }
 
   test("expõe as estações e os comboios num grupo com nome", async ({ page }) => {
     await page.goto("/lisboa/mapa");

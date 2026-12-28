@@ -44,4 +44,15 @@ test.describe("estado das linhas (aspeto)", () => {
 
     await expectNoHorizontalScroll(page);
   });
+
+  test("cabe no ecrã sem scroll horizontal quando o estado não foi atualizado", async ({ page }) => {
+    await page.goto("/lisboa/linhas");
+    await waitForLineStatus(page);
+    await mockApiFailure(page, "status");
+    await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+    await expect(page.getByText("Não foi possível atualizar. Este é o último estado conhecido.")).toBeVisible();
+    await waitForStableRender(page);
+
+    await expectNoHorizontalScroll(page);
+  });
 });

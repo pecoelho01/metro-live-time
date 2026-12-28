@@ -517,6 +517,8 @@ export function SaveStationMenu({
   const [selectedDirectionKey, setSelectedDirectionKey] = useState("");
   const [newGroupName, setNewGroupName] = useState("");
   const selectedDirection = selectedDirectionKey || departureGroups[0]?.directionKey || "";
+  // O grupo escolhido pode ter sido eliminado noutro separador com o pop-up aberto.
+  const isSelectedGroupAvailable = groups.some((group) => group.id === selectedGroupId);
   const directionId = `${idPrefix}-direction-choice`;
   const groupSelectId = `${idPrefix}-group-choice`;
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -611,7 +613,7 @@ export function SaveStationMenu({
                 <option value="">Escolher grupo</option>
                 {groups.map((group) => <option value={group.id} key={group.id}>{group.name}</option>)}
               </select>
-              <button type="button" disabled={!selectedGroupId} onClick={saveInSelectedGroup}>
+              <button type="button" disabled={!isSelectedGroupAvailable} onClick={saveInSelectedGroup}>
                 Guardar no grupo
               </button>
             </div>

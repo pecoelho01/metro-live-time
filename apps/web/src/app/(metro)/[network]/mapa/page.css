@@ -715,22 +715,6 @@
   }
 }
 
-@media (max-width: 860px) {
-
-  .map-dashboard {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .map-dashboard-card--primary,
-.map-dashboard-card--wide {
-    grid-column: 1 / -1;
-  }
-
-  .map-frequency-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 760px) {
 
   /* O mapa ocupa o ecrã entre o título e a tab bar; o resumo passa para baixo dele. */
@@ -1071,6 +1055,17 @@
 #mapView .map-frequency-pill small {
   font-size: 9px;
   letter-spacing: 0.04em;
+}
+
+/* Comboios e elevadores lado a lado; as frequências ocupam a linha de baixo. */
+@media (max-width: 860px) {
+  #mapView .map-dashboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #mapView .map-dashboard-card--wide {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 760px) {
