@@ -10,6 +10,9 @@ export interface StationExit {
   source: "station-signage" | "openstreetmap";
 }
 
-export interface OverpassResponse {
-  elements?: Array<{ id: number; lat: number; lon: number; tags?: Record<string, string> }>;
+export interface OverpassElement {
+  id: number;
+  lat: number;
+  lon: number;
+  tags?: Record<string, string>;
 }

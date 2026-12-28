@@ -1,8 +1,10 @@
+import { isRecord } from "@/app/lib/records";
 import { decodeHtml, normalizeText } from "@/app/lib/text";
 import type {
-  OverpassResponse,
+  OverpassElement,
   StationExit,
 } from "@/server/features/station-exits/station-exits.types";
+import { asRecord, createHttpError } from "@/server/http";
 
 export function parseCatalogStationExits(html: string, stationCode: string): StationExit[] {
   const exitLists = [...html.matchAll(/<ul class="exit-list">([\s\S]*?)<\/ul>/gi)];
@@ -22,23 +24,34 @@ export function parseCatalogStationExits(html: string, stationCode: string): Sta
   }).filter((exit) => exit.label && Number.isFinite(exit.latitude) && Number.isFinite(exit.longitude));
 }
 
-export function mapOpenStreetMapExits(
-  response: OverpassResponse,
-  stationName: string,
-): StationExit[] {
+export function mapOpenStreetMapExits(response: unknown, stationName: string): StationExit[] {
+  const elements = asRecord(response)?.elements;
+  if (!Array.isArray(elements)) {
+    const message = "O OpenStreetMap devolveu uma resposta inválida.";
+    throw createHttpError(message, 502, { error: "invalid_upstream_response", message });
+  }
   const stationKey = normalizeText(stationName);
 
-  return (response.elements || [])
+  // Um elemento inválido é ignorado para não esconder as restantes saídas.
+  return elements
+    .filter(isOverpassElement)
     .filter((entrance) => normalizeText(entrance.tags?.name) === stationKey)
     .map((entrance): StationExit => ({
       id: entrance.id,
-      latitude: Number(entrance.lat),
-      longitude: Number(entrance.lon),
+      latitude: entrance.lat,
+      longitude: entrance.lon,
       ref: entrance.tags?.ref || "",
       wheelchair: entrance.tags?.wheelchair || "",
       elevator: entrance.tags?.highway === "elevator",
       label: "",
       source: "openstreetmap",
-    }))
-    .filter((exit) => Number.isFinite(exit.latitude) && Number.isFinite(exit.longitude));
+    }));
+}
+
+function isOverpassElement(value: unknown): value is OverpassElement {
+  return isRecord(value)
+    && typeof value.id === "number"
+    && Number.isFinite(value.lat)
+    && Number.isFinite(value.lon)
+    && (value.tags === undefined || isRecord(value.tags));
 }
