@@ -19,7 +19,11 @@ export const metadata: Metadata = {
   title: { default: "MetroLiveTime", template: "%s | MetroLiveTime" },
   description,
   applicationName: "MetroLiveTime",
-  icons: { icon: "/assets/favicon.svg", apple: "/assets/favicon.svg" },
+  icons: {
+    icon: "/assets/favicon.svg",
+    // O iOS não aceita SVG neste link e pinta de preto as zonas transparentes: tem de ser um PNG opaco.
+    apple: { url: "/assets/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+  },
   verification: { google: "QFjnL4Naeq13hRdFbu1046fMC2BeXefKxmptaHfxj8U" },
   openGraph: {
     title: "MetroLiveTime",

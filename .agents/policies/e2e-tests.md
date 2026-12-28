@@ -39,6 +39,7 @@ Ponto de partida para encontrar os testes afetados; os caminhos são relativos a
 | Notificações Web Push (ativação, perda da subscrição ou da permissão) | `helpers/web-push.ts`, `network/push-loss-notice.*.spec.ts`, `definicoes/` e os alertas em `linhas/` |
 | Service worker (incluindo o clique nas notificações) ou cache no browser | `network/service-worker.logic.spec.ts` e `casos-raros/` (sem rede) |
 | Imagem de partilha (`og.jpg`) ou o seu redirecionamento | `static/share-image.logic.spec.ts` |
+| Ícone do ecrã principal do iOS (`apple-touch-icon.png`) | `static/apple-touch-icon.logic.spec.ts` |
 | Outros redirecionamentos em `next.config.ts` ou manifest | Ainda não têm testes e2e: acrescentar um para o comportamento alterado |
 | Componentes do mapa ou listas longas | `mapa/`, `helpers/map.ts` e a fluidez |
 | Next.js, React, Playwright ou outra dependência da app | Todos os testes, a hidratação e os prefetches em `fixtures/test.ts` e, com uma versão nova do Playwright, as capturas |
