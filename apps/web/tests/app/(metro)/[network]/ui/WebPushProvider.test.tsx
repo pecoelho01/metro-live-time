@@ -258,7 +258,9 @@ async function clickAndWait(buttonName: string) {
 }
 
 async function waitUntilIdle() {
-  await waitFor(() => expect(screen.getByRole("group").getAttribute("aria-busy")).toBe("false"));
+  // A primeira pesquisa por role é lenta: dentro do `waitFor`, podia gastar sozinha o limite de espera.
+  const controls = screen.getByRole("group");
+  await waitFor(() => expect(controls.getAttribute("aria-busy")).toBe("false"));
 }
 
 async function expectToggleResult(isSaved: boolean) {
