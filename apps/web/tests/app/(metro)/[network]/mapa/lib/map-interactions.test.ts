@@ -19,29 +19,38 @@ describe("interações do mapa", () => {
     expect(mapZoomFromWheel(MINIMUM_MAP_ZOOM, 10_000)).toBe(MINIMUM_MAP_ZOOM);
   });
 
-  it("distingue zoom por rato ou pinça de deslocamento no trackpad", () => {
-    expect(shouldZoomMapWithWheel({
-      ctrlKey: true,
-      deltaMode: 0,
-      deltaX: 0,
-      deltaY: -4,
-      metaKey: false,
-    })).toBe(true);
-    expect(shouldZoomMapWithWheel({
-      ctrlKey: false,
-      deltaMode: 0,
-      deltaX: 18,
-      deltaY: 24,
-      metaKey: false,
-    })).toBe(false);
-    expect(shouldZoomMapWithWheel({
-      ctrlKey: false,
-      deltaMode: 0,
-      deltaX: 0,
-      deltaY: 100,
-      metaKey: false,
-      wheelDelta: -120,
-    })).toBe(true);
+  describe("roda do rato e trackpad", () => {
+    it.each([
+      ["pinça ou Ctrl + roda", { ctrlKey: true, deltaY: -4, wheelDelta: 12 }],
+      ["Cmd + roda", { metaKey: true, deltaY: 40, wheelDelta: -120 }],
+      ["Ctrl + Shift + roda", { ctrlKey: true, shiftKey: true, deltaY: 100, wheelDelta: -120 }],
+      ["roda no Chromium em Windows", { deltaY: 100, wheelDelta: -120 }],
+      ["roda no Chromium em Windows com a página a 110%", { deltaY: 90.9, wheelDelta: -109 }],
+      ["roda no Chromium em Linux", { deltaY: 120, wheelDelta: -120 }],
+      ["roda lenta no Chromium em macOS", { deltaY: 4.000244140625, wheelDelta: -120 }],
+      ["roda lenta no Safari", { deltaY: -3.9996337890625, wheelDelta: 11 }],
+      ["roda rápida no Safari", { deltaY: -91.99951171875, wheelDelta: 275 }],
+      ["roda no Firefox, em linhas", { deltaMode: 1, deltaY: 3, wheelDelta: -120 }],
+      ["roda grande sem wheelDelta", { deltaY: 100 }],
+    ])("faz zoom: %s", (_description, gesture) => {
+      expect(shouldZoomMapWithWheel(wheelGesture(gesture))).toBe(true);
+    });
+
+    it.each([
+      ["deslize lento", { deltaY: 4, wheelDelta: -12 }],
+      ["deslize de 40 px com wheelDelta múltiplo de 120", { deltaY: 40, wheelDelta: -120 }],
+      ["deslize rápido", { deltaY: 85, wheelDelta: -255 }],
+      ["deslize muito rápido", { deltaY: -240, wheelDelta: 720 }],
+      ["deslize rápido com a página a 110%", { deltaY: 90.909, wheelDelta: -272 }],
+      ["deslize rápido no Chromium em Windows", { deltaY: 85, wheelDelta: -85 }],
+      ["deslize rápido no ChromeOS", { deltaY: 106, wheelDelta: -240 }],
+      ["deslize na diagonal", { deltaX: 18, deltaY: 24, wheelDelta: -72 }],
+      ["deslize na horizontal", { deltaX: 40, wheelDelta: -120 }],
+      ["Shift + roda", { shiftKey: true, deltaY: 100, wheelDelta: -120 }],
+      ["Shift + roda no Firefox, em linhas", { shiftKey: true, deltaMode: 1, deltaY: 3, wheelDelta: -120 }],
+    ])("desloca: %s", (_description, gesture) => {
+      expect(shouldZoomMapWithWheel(wheelGesture(gesture))).toBe(false);
+    });
   });
 
   it("mantém o ponto sob o cursor estável ao ampliar e reduzir", () => {
@@ -115,3 +124,9 @@ describe("interações do mapa", () => {
     expect(stationLabelLevel(1.6)).toBe("all");
   });
 });
+
+type WheelGesture = Parameters<typeof shouldZoomMapWithWheel>[0];
+
+function wheelGesture(gesture: Partial<WheelGesture>): WheelGesture {
+  return { ctrlKey: false, deltaMode: 0, deltaX: 0, deltaY: 0, metaKey: false, shiftKey: false, ...gesture };
+}
