@@ -1,9 +1,13 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 import {
   clickYellowTrain,
+  emulateTrackpadWheelDelta,
+  mapScrollPosition,
   mapTrains,
   openTrainDetailsWithKeyboard,
+  recordWheelPrevention,
   stationDetails,
   stationHitArea,
   trainDetails,
@@ -11,6 +15,8 @@ import {
 
 // Limite de segurança para descer o zoom até ao mínimo, que depende do tamanho do ecrã.
 const MAXIMUM_ZOOM_OUT_CLICKS = 10;
+// O browser arredonda a posição do scroll, por isso o ponto debaixo do cursor pode mudar até cerca de um píxel.
+const MAXIMUM_ZOOM_ANCHOR_DRIFT_PX = 2;
 
 test.describe("mapa da rede", () => {
   test("filtra os comboios por linha", async ({ page }) => {
@@ -109,3 +115,73 @@ test.describe("mapa da rede", () => {
     await expect(trainDetails(page)).toBeHidden();
   });
 });
+
+test.describe("roda do rato e trackpad no mapa", () => {
+  test.skip(({ isMobile }) => isMobile, "Os dispositivos móveis emulados não têm roda do rato.");
+
+  test("um gesto no trackpad desloca o mapa uma só vez, sem mover a página", async ({ page }) => {
+    await emulateTrackpadWheelDelta(page);
+    await openZoomedMap(page);
+    await moveMouseOverMap(page);
+    const wheelPrevention = await recordWheelPrevention(page);
+    const initialPosition = await mapScrollPosition(page);
+
+    await page.mouse.wheel(30, 25);
+
+    await expect.poll(wheelPrevention).toEqual([true]);
+    const finalPosition = await mapScrollPosition(page);
+    expect(finalPosition.left - initialPosition.left).toBeCloseTo(30, 0);
+    expect(finalPosition.top - initialPosition.top).toBeCloseTo(25, 0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test("o zoom com a roda mantém o ponto debaixo do cursor", async ({ page }) => {
+    await openZoomedMap(page);
+    const cursor = await moveMouseOverMap(page);
+    const wheelPrevention = await recordWheelPrevention(page);
+    const initialMap = await mapBounds(page);
+
+    await page.mouse.wheel(0, -100);
+
+    await expect.poll(wheelPrevention).toEqual([true]);
+    await expect.poll(async () => (await mapBounds(page)).width).toBeGreaterThan(initialMap.width);
+    const finalMap = await mapBounds(page);
+    const scaleChange = finalMap.width / initialMap.width;
+    const anchorX = finalMap.x + (cursor.x - initialMap.x) * scaleChange;
+    const anchorY = finalMap.y + (cursor.y - initialMap.y) * scaleChange;
+    expect(Math.abs(anchorX - cursor.x)).toBeLessThan(MAXIMUM_ZOOM_ANCHOR_DRIFT_PX);
+    expect(Math.abs(anchorY - cursor.y)).toBeLessThan(MAXIMUM_ZOOM_ANCHOR_DRIFT_PX);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});
+
+/** Com o mapa ampliado e centrado, há espaço para o deslocar em todas as direções. */
+async function openZoomedMap(page: Page) {
+  await page.goto("/lisboa/mapa");
+  const initialMap = await mapBounds(page);
+  await page.getByRole("button", { name: "Aumentar zoom" }).click();
+  await expect.poll(async () => (await mapBounds(page)).width).toBeGreaterThan(initialMap.width);
+}
+
+/** Põe o rato fora do centro do mapa, onde um zoom à volta do centro desviaria o ponto debaixo do cursor. */
+async function moveMouseOverMap(page: Page) {
+  const scrollerBounds = await visibleBounds(page, ".network-map__scroller");
+  const cursor = {
+    x: Math.round(scrollerBounds.x + scrollerBounds.width * 0.4),
+    y: Math.round(scrollerBounds.y + scrollerBounds.height * 0.4),
+  };
+  await page.mouse.move(cursor.x, cursor.y);
+  return cursor;
+}
+
+function mapBounds(page: Page) {
+  return visibleBounds(page, ".network-map__svg");
+}
+
+async function visibleBounds(page: Page, selector: string) {
+  const bounds = await page.locator(selector).boundingBox();
+  if (!bounds) {
+    throw new Error(`O elemento ${selector} não está visível.`);
+  }
+  return bounds;
+}
