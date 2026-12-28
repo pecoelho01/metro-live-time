@@ -179,6 +179,20 @@ describe("diagnóstico do estado das linhas", () => {
     });
   });
 
+  it("mostra o estado real quando o Metro recusa as credenciais", async () => {
+    vi.mocked(lineStatusService.getStatus).mockRejectedValueOnce(
+      createHttpError("A fonte externa respondeu com um erro.", 502, undefined, 401),
+    );
+
+    const health = await getAdminHealth();
+
+    expect(health.checks.find((check) => check.id === "line-status")).toMatchObject({
+      status: "unavailable",
+      statusCode: 401,
+      detail: "A fonte recusou as credenciais configuradas.",
+    });
+  });
+
   it("não conta como recebido um estado que não é texto", async () => {
     vi.mocked(lineStatusService.getStatus).mockResolvedValueOnce({
       resposta: { azul: " Ok", amarela: 1, verde: { estado: "Ok" }, vermelha: "  " },

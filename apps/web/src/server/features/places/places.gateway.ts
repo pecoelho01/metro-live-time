@@ -82,16 +82,16 @@ async function requestGooglePlacesJson(
   try {
     return await fetchJson<unknown>(url, options);
   } catch (error) {
-    const { status } = readHttpError(error);
+    const { upstreamStatus } = readHttpError(error);
 
-    if (status === 429) {
+    if (upstreamStatus === 429) {
       throw createHttpError(
         "A pesquisa Google Places atingiu temporariamente o limite de pedidos.",
         429,
         { error: "places_rate_limited" },
       );
     }
-    if (status === 401 || status === 403) {
+    if (upstreamStatus === 401 || upstreamStatus === 403) {
       throw createHttpError(
         "A pesquisa Google Places não está configurada corretamente.",
         503,

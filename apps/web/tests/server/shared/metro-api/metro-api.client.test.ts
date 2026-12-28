@@ -87,13 +87,20 @@ describe("cliente da API do Metro", () => {
 
   it("não expõe o conteúdo de um erro HTTP do token", async () => {
     fetchJsonMock.mockRejectedValueOnce(
-      createHttpError("segredo do fornecedor", 401, { error: "invalid_client" }),
+      createHttpError("segredo do fornecedor", 502, { error: "invalid_client" }, 401),
     );
 
     const error = await new MetroApiClient().get("tempoEspera/Estacao/OD").catch((thrownError: unknown) => thrownError);
 
-    expect(error).toMatchObject({ status: 401, payload: undefined });
+    expect(error).toMatchObject({ status: 502, upstreamStatus: 401, payload: undefined });
     expect(String(error)).not.toContain("segredo");
+  });
+
+  it("mantém o 504 quando o pedido do token excede o tempo limite", async () => {
+    fetchJsonMock.mockRejectedValueOnce(createHttpError("O pedido à fonte externa excedeu o tempo limite.", 504));
+
+    await expect(new MetroApiClient().get("tempoEspera/Estacao/OD"))
+      .rejects.toMatchObject({ status: 504, upstreamStatus: undefined });
   });
 
   it("mantém a validação TLS por defeito nos pedidos à API do Metro", async () => {

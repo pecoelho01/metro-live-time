@@ -2,6 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockHttpsTransport } from "../../../../helpers/https-transport";
 
 const VALID_WAITING = { resposta: [{ stop_id: "AP", tempoChegada1: 90 }], codigo: "200" };
+const UPSTREAM_ERRORS = [
+  [503, { description: "segredo do fornecedor" }],
+  [401, { message: "segredo do fornecedor" }],
+  [500, { error: "segredo do fornecedor" }],
+] as const;
+const PUBLIC_UPSTREAM_ERROR = { error: "upstream_error", message: "A fonte externa respondeu com um erro." };
 
 let transport: ReturnType<typeof mockHttpsTransport>;
 
@@ -69,6 +75,35 @@ describe("Route Handler dos tempos de espera", () => {
       expect(requestedPaths()).toEqual([...failedRequests, "Estacao/todos"]);
     },
   );
+
+  it.each(
+    (["ALL", "AP"] as const).flatMap((station) => (
+      UPSTREAM_ERRORS.map(([status, body]) => [station, status, body] as const)
+    )),
+  )("para %s, responde 502 a um %i do Metro sem expor a resposta", async (station, status, body) => {
+    const upstreamError = { status, body: JSON.stringify(body) };
+    transport.bodies.push(...stationRequests[station].map(() => upstreamError));
+
+    const response = await requestStation(station);
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual(PUBLIC_UPSTREAM_ERROR);
+    expect(requestedPaths()).toEqual(stationRequests[station]);
+  });
+
+  it.each(["ALL", "AP"])("para %s, responde 503 sem credenciais e sem consultar o Metro", async (station) => {
+    vi.stubEnv("METRO_API_TOKEN", "");
+    vi.stubEnv("METRO_CONSUMER_KEY", "");
+    vi.stubEnv("METRO_CONSUMER_SECRET", "");
+
+    const response = await requestStation(station);
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual({ error: "missing_credentials" });
+    expect(transport.request).not.toHaveBeenCalled();
+  });
 
   it("aceita uma estação em minúsculas e uma lista vazia", async () => {
     const emptyWaiting = JSON.stringify({ resposta: [], codigo: "200" });

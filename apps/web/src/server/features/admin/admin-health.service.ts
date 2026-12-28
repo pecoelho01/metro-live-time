@@ -339,7 +339,7 @@ async function runCheck(
       status: "unavailable",
       latencyMs: elapsedMilliseconds(startedAt),
       detail: safeErrorMessage(httpError),
-      statusCode: httpError.status || null,
+      statusCode: diagnosticStatus(httpError) || null,
     };
   }
 }
@@ -348,19 +348,25 @@ function elapsedMilliseconds(startedAt: bigint): number {
   return Math.round(Number(process.hrtime.bigint() - startedAt) / 1_000_000);
 }
 
+/** O diagnóstico é só para administradores, por isso mostra o estado real do fornecedor. */
+function diagnosticStatus(error: ReturnType<typeof readHttpError>): number | undefined {
+  return error.upstreamStatus || error.status;
+}
+
 function safeErrorMessage(error: ReturnType<typeof readHttpError>): string {
-  if (error.status === 401 || error.status === 403) {
+  const status = diagnosticStatus(error);
+  if (status === 401 || status === 403) {
     return "A fonte recusou as credenciais configuradas.";
   }
 
   const payload = asRecord(error.payload);
-  if (error.status === 503 && payload?.error === "missing_credentials") {
+  if (status === 503 && payload?.error === "missing_credentials") {
     return "As credenciais do Metro não estão configuradas.";
   }
-  if (error.status === 503 && payload?.error === "missing_supabase_config") {
+  if (status === 503 && payload?.error === "missing_supabase_config") {
     return "A ligação ao histórico não está configurada.";
   }
-  if (error.status === 504) {
+  if (status === 504) {
     return "A fonte excedeu o tempo limite.";
   }
 
