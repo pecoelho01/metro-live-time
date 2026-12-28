@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://metrolivetime.pt";
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://metro-live-time.vercel.app";
   const sections = ["", "/viagem", "/linhas", "/mapa", "/sobre", "/definicoes"];
   const legalPages: MetadataRoute.Sitemap = ["/privacidade", "/termos"].map(
     (path) => ({ url: `${baseUrl}${path}`, changeFrequency: "yearly" as const, priority: 0.3 }),
