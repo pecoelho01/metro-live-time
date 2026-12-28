@@ -30,7 +30,9 @@ export function createMcpServer(service: McpService = mcpService): McpServer {
     description:
       "Próximos metros de uma estação, por direção. source \"live\" são tempos reais e \"estimated\" são "
       + "estimativas, que nunca devem ser apresentadas como tempo real. Apresenta sempre os warnings. "
-      + "Com um nome parcial, usa primeiro search_stations.",
+      + "Com um nome parcial, usa primeiro search_stations. As esperas contam a partir de checkedAt. Num "
+      + "transbordo, não apresentes comboios que partem antes de a pessoa chegar à estação; se nenhum dos "
+      + "três servir, diz que não há previsão.",
     inputSchema: getStationTimesInputSchema,
     outputSchema: getStationTimesOutputSchema,
     annotations: READ_ONLY_ANNOTATIONS,
