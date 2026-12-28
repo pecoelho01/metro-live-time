@@ -15,7 +15,7 @@ import "@/app/globals.css";
 const description = "Tempos, estado da rede e planeamento de viagens nos metros de Lisboa e do Porto.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://metrolivetime.pt"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://metro-live-time.vercel.app"),
   title: { default: "MetroLiveTime", template: "%s | MetroLiveTime" },
   description,
   applicationName: "MetroLiveTime",
