@@ -23,6 +23,28 @@ test.describe("partidas", () => {
     await expect(page.locator(".source-badge").first()).toHaveText("Estimado");
   });
 
+  test("mostra só estimativas quando a resposta de tempos é inválida", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: { resposta: "Serviço encerrado" } }));
+
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    await expect(page.getByText("Sem dados em tempo real. A mostrar estimativas por horário/intervalo.")).toBeVisible();
+    await expect(page.locator(".source-badge").first()).toHaveText("Estimado");
+    await expect(page.locator(".source-badge").filter({ hasText: "Tempo real" })).toHaveCount(0);
+  });
+
+  test("não avisa de perturbações numa linha sem estado", async ({ page }) => {
+    await page.route("**/api/status", (route) => (
+      route.fulfill({ json: { resposta: { amarela: "Circulação interrompida", azul: "Ok" }, codigo: "200" } })
+    ));
+
+    await page.goto("/lisboa");
+
+    const disruptionWarning = page.locator(".line-disruption-warning");
+    await expect(disruptionWarning).toContainText("Linha Amarela");
+    await expect(disruptionWarning).not.toContainText("Linha Verde");
+  });
+
   test("avisa quando uma linha tem a circulação interrompida", async ({ page }) => {
     await mockInterruptedLines(page, ["vermelha"]);
 

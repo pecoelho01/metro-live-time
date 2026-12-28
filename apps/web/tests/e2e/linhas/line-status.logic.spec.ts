@@ -31,6 +31,19 @@ async function expectUnavailableHistory(page: Page, line: string) {
   await expect(history).toHaveText("Histórico indisponível");
 }
 
+/** Uma linha sem dados não é apresentada como perturbada. */
+async function expectNoData(page: Page, lines: string[]) {
+  for (const line of lines) {
+    await expect(lineCard(page, line)).toContainText("Sem dados");
+    await expect(lineCard(page, line)).not.toHaveClass(/disrupted/);
+    await expect(lineCard(page, line)).toHaveClass(/no-data/);
+  }
+}
+
+function statusLedColor(page: Page, line: string) {
+  return lineCard(page, line).locator(".status-led").evaluate((led) => getComputedStyle(led).backgroundColor);
+}
+
 test.describe("estado das linhas (dados)", () => {
   test("mostra as quatro linhas operacionais com o histórico de interrupções", async ({ page }) => {
     await page.goto("/lisboa/linhas");
@@ -66,7 +79,31 @@ test.describe("estado das linhas (dados)", () => {
     await page.goto("/lisboa/linhas");
 
     await expect(page.getByText("Não foi possível consultar o estado atual.")).toBeVisible();
-    await expect(lineCard(page, "Azul")).toContainText("Indisponível");
+    await expectNoData(page, ["Azul", "Amarela", "Verde", "Vermelha"]);
+  });
+
+  test("trata uma resposta 200 inválida como uma falha", async ({ page }) => {
+    await page.route("**/api/status", (route) => route.fulfill({ json: { resposta: "Serviço indisponível" } }));
+
+    await page.goto("/lisboa/linhas");
+
+    await expect(page.getByText("Não foi possível consultar o estado atual.")).toBeVisible();
+    await expectNoData(page, ["Azul", "Amarela", "Verde", "Vermelha"]);
+  });
+
+  test("mostra \"Sem dados\" só na linha em falta, com um indicador neutro", async ({ page }) => {
+    const resposta = { azul: "Ok", amarela: "Circulação interrompida", vermelha: "Ok" };
+    await page.route("**/api/status", (route) => route.fulfill({ json: { resposta, codigo: "200" } }));
+
+    await page.goto("/lisboa/linhas");
+
+    await expect(lineCard(page, "Azul")).toContainText("Operacional");
+    await expect(lineCard(page, "Azul")).not.toHaveClass(/no-data/);
+    await expect(lineCard(page, "Amarela")).toHaveClass(/disrupted/);
+    await expectNoData(page, ["Verde"]);
+    const noDataColor = await statusLedColor(page, "Verde");
+    expect(noDataColor).not.toBe(await statusLedColor(page, "Azul"));
+    expect(noDataColor).not.toBe(await statusLedColor(page, "Amarela"));
   });
 
   test("avisa que o estado não foi atualizado e retira o aviso quando recupera", async ({ page }) => {

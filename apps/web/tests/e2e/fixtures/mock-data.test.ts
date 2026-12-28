@@ -21,7 +21,8 @@ import { parseAutocompleteResponse, parsePlaceDetailsResponse } from "@/server/f
 import { autocompleteGooglePlaces } from "@/server/features/places/places.service";
 import type { GooglePlaceDetailsResult, GooglePlacePredictionResult } from "@/server/features/places/places.types";
 import { parseCatalogStationExits } from "@/server/features/station-exits/station-exits.mapper";
-import { waitingPayloadForStation } from "@/app/lib/metro/waiting";
+import { isLineStatusPayload } from "@/app/lib/metro/line-status";
+import { isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
 import {
   EMPTY_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
@@ -152,12 +153,14 @@ async function expectPlaceDetails(payload: GooglePlaceDetailsResult) {
 }
 
 function expectOperationalStatus(payload: unknown) {
+  expect(isLineStatusPayload(payload)).toBe(true);
   const lines = parseLisbonStatus(payload);
   expect(lines.map(({ line }) => line).sort()).toEqual([...lisbon.statusLines].sort());
   expect(lines.filter(({ value }) => !isLineOperational(value))).toEqual([]);
 }
 
 function expectLiveWaitingTimes(payload: unknown) {
+  expect(isWaitingPayload(payload)).toBe(true);
   expect(waitingPayloadForStation(payload, marquesDePombal.code)).toEqual(payload);
 
   const groups = createDepartureGroups(payload, marquesDePombal, lisbon, NOON_IN_LISBON);
@@ -177,6 +180,7 @@ function expectLiveWaitingTimes(payload: unknown) {
 
 /** Só um sentido tem tempos reais; a aplicação completa os outros com estimativas. */
 function expectSaldanhaWaitingTimes(payload: unknown) {
+  expect(isWaitingPayload(payload)).toBe(true);
   expect(waitingPayloadForStation(payload, saldanha.code)).toEqual(payload);
 
   const groups = createDepartureGroups(payload, saldanha, lisbon, NOON_IN_LISBON);

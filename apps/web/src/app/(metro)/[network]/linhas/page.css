@@ -258,6 +258,10 @@
 
 .status-card.loading .status-led {
   animation: status-loading-pulse 1.1s ease-in-out infinite alternate;
+}
+
+.status-card.loading .status-led,
+.status-card.no-data .status-led {
   background: var(--subtle);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--subtle) 12%, transparent);
 }

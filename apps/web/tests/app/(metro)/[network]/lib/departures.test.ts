@@ -159,3 +159,36 @@ describe("partidas", () => {
     });
   });
 });
+
+describe("respostas inválidas de tempos", () => {
+  const network = getNetworkById("lisbon");
+  const station = network.stations.find((item) => item.code === "MP")!;
+  const record = { stop_id: "MP", destino: "45" };
+
+  it.each([
+    ["texto bruto", { raw: "<html></html>" }],
+    ["texto em resposta", { resposta: "Serviço encerrado" }],
+    ["um objeto em resposta", { resposta: { "45": [{ tempoChegada1: 90 }] } }],
+    ["um registo vazio", { resposta: [{}] }],
+    ["\"--\"", { resposta: [{ ...record, tempoChegada1: "--" }] }],
+    ["texto vazio", { resposta: [{ ...record, tempoChegada1: "" }] }],
+    ["um tempo antigo ilegível", { resposta: [{ ...record, tempoEspera: "--" }] }],
+  ])("mostra só estimativas com %s", (_description, payload) => {
+    const departures = createDepartureGroups(payload, station, network, SERVICE_HOURS_INSTANT)
+      .flatMap((group) => group.trains);
+
+    expect(departures).not.toEqual([]);
+    expect(departures.filter((departure) => departure.source !== "estimated")).toEqual([]);
+  });
+
+  it("mantém o formato antigo com minutos legíveis", () => {
+    const groups = createDepartureGroups(
+      { resposta: [{ ...record, tempoEspera: "3 min" }] },
+      station,
+      network,
+      SERVICE_HOURS_INSTANT,
+    );
+
+    expect(groups.find((group) => group.source === "live")?.trains[0].minutes).toBe(3);
+  });
+});
