@@ -19,7 +19,8 @@ comandos do dia a dia estão no [README](../README.md#comandos) e os testes e2e 
 │       │   │   ├── lib/            # Configuração global das redes
 │       │   │   ├── styles/         # Fundação visual global
 │       │   │   ├── ui/             # Componentes globais
-│       │   │   └── api/            # Route Handlers web
+│       │   │   ├── api/            # Route Handlers web
+│       │   │   └── mcp/            # Servidor MCP público
 │       │   └── server/             # Integrações, autenticação e serviços
 │       ├── tests/                  # Testes Vitest, espelhando src/
 │       ├── next.config.ts

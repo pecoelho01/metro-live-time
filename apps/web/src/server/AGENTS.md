@@ -10,7 +10,8 @@ Código desta pasta corre apenas no servidor e é o único sítio onde podem exi
   - O service contém a lógica de negócio.
   - O gateway fala com o fornecedor externo.
   - O mapper converte a resposta externa em tipos da aplicação.
-  - Features atuais: `elevators`, `line-status`, `stations`, `interruptions`, `places`, `web-push`, `station-exits` e `admin`.
+  - Features atuais: `elevators`, `line-status`, `stations`, `interruptions`, `places`, `web-push`, `station-exits`, `admin` e `mcp`.
+  - `mcp` define as tools do servidor MCP (`src/app/mcp/`) e reutiliza os services das outras features, sem gateway próprio.
 - `shared/`: clientes partilhados de fornecedores.
   - `metro-api`: autenticação e token da API do Metro de Lisboa.
   - `supabase`: `callSupabaseRpc`, que faz as chamadas RPC ao Supabase; o erro de configuração em falta é definido por cada feature.
