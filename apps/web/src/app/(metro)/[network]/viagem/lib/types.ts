@@ -1,3 +1,4 @@
+import type { TransportInterface } from "@/app/(metro)/[network]/viagem/lib/data";
 import type { JourneySegment } from "@/app/(metro)/[network]/viagem/lib/journey-planner";
 import type { Station } from "@/app/lib/metro/types";
 
@@ -34,4 +35,7 @@ export interface JourneyResult {
   walkingDistance: number;
   recommendedExit: RecommendedExit | null;
   fullTransitOnly?: boolean;
+  // Ligação a apanhar depois do metro. Quando existe, `walkingDistance` não tem significado
+  // e a duração só inclui o metro.
+  transportInterface?: TransportInterface;
 }

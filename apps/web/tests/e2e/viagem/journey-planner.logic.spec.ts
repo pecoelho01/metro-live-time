@@ -4,6 +4,7 @@ import { expect, test } from "../fixtures/test";
 import { destinationOptions, planJourney, planJourneyToOceanario, PLANNER_MAINTENANCE_REASON } from "../helpers/journey";
 
 const CACILHAS_COORDINATES = "38.6877,-9.1485";
+const CAIS_DO_SODRE_COORDINATES = "38.7056,-9.1442";
 const CABO_DA_ROCA_COORDINATES = "38.7804,-9.4989";
 const MARQUES_DE_POMBAL_COORDINATES = "38.7246,-9.15";
 // Janeiro em Lisboa (UTC+0): já sem comboios da linha Vermelha no transbordo, e com o metro fechado.
@@ -69,11 +70,18 @@ test.describe("planeador de viagem (dados)", () => {
     await expect(page.locator(".journey-summary h2")).toHaveText("Marquês de Pombal → Terminal Fluvial de Cacilhas");
     await expect(page.locator(".journey-leg").last()).toContainText("Cais do Sodré");
     await expect(page.locator(".journey-access")).toContainText("Saída · Cais do Sodré");
-    const walkingLink = page.getByRole("link", { name: "Ver percurso pedonal no mapa" });
-    await expect(walkingLink).toHaveAttribute("target", "_blank");
-    const walkingDirections = await mapsDirections(walkingLink.getAttribute("href"));
-    expect(walkingDirections.get("travelmode")).toBe("walking");
-    expect(walkingDirections.get("destination")).toBe(CACILHAS_COORDINATES);
+    await expect(page.locator(".journey-summary__meta")).toContainText("m de metro");
+    await expectFerryConnection(page);
+  });
+
+  test("indica só o barco quando a partida já é a interface", async ({ page }) => {
+    await mockDistantPlace(page, "cacilhas");
+
+    await planJourney(page, { origin: "Cais do Sodré", destinationQuery: "Cacilhas", destinationOption: /Cacilhas/ });
+
+    await expect(page.locator(".journey-summary__meta")).toContainText("Sem troço de metro");
+    await expect(page.locator(".journey-leg")).toHaveCount(0);
+    await expectFerryConnection(page);
   });
 
   test("manda para o Google Maps um destino longe do metro sem ligação conhecida", async ({ page }) => {
@@ -172,6 +180,17 @@ async function expectClosedMetro(page: Page, stationName: string) {
   await expect(page.locator(".journey-summary__meta strong")).toHaveText("Metro fechado");
   await expect(page.locator(".journey-upcoming-trains")).toHaveCount(0);
   await expect(page.locator(".journey-leg")).toHaveCount(0);
+}
+
+async function expectFerryConnection(page: Page) {
+  await expect(page.locator(".journey-transit-card")).toContainText("A partir de Cais do Sodré, segue para: terminal fluvial.");
+  await expect(page.getByRole("link", { name: "Ver percurso pedonal no mapa" })).toHaveCount(0);
+  const transitLink = page.getByRole("link", { name: "Ver ligação no Google Maps" });
+  await expect(transitLink).toHaveAttribute("target", "_blank");
+  const transitDirections = await mapsDirections(transitLink.getAttribute("href"));
+  expect(transitDirections.get("travelmode")).toBe("transit");
+  expect(transitDirections.get("origin")).toBe(CAIS_DO_SODRE_COORDINATES);
+  expect(transitDirections.get("destination")).toBe(CACILHAS_COORDINATES);
 }
 
 /** Os links do Google Maps levam a origem, o destino e o meio de transporte nos parâmetros. */

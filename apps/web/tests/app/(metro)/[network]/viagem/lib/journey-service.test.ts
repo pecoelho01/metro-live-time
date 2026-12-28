@@ -85,5 +85,96 @@ describe("resolução local do planeador de viagens", () => {
 
     expect(journey.destination.code).toBe("RB");
     expect(journey.fullTransitOnly).not.toBe(true);
+    expect(journey.transportInterface?.connection).toBe("estação ferroviária e autocarros metropolitanos");
+  });
+});
+
+describe("ligação a apanhar depois do metro", () => {
+  const lisbon = getNetworkById("lisbon");
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function lisbonStation(code: string) {
+    return lisbon.stations.find((station) => station.code === code)!;
+  }
+
+  function place(label: string, coordinates: [number, number], secondaryLabel = "Portugal") {
+    return {
+      type: "place" as const,
+      label,
+      name: label,
+      secondaryLabel,
+      placeType: "transit_station",
+      source: "google" as const,
+      coordinates,
+    };
+  }
+
+  function stubExits(exits: unknown[]) {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(exits))));
+  }
+
+  it("indica o terminal fluvial para Cacilhas, depois do troço de metro", async () => {
+    stubExits([]);
+
+    const journey = await createJourney(lisbonStation("MP"), place("Cacilhas", [38.6877, -9.1485]), lisbon);
+
+    expect(journey.destination.code).toBe("CS");
+    expect(journey.segments.length).toBeGreaterThan(0);
+    expect(journey.transportInterface?.connection).toBe("terminal fluvial");
+  });
+
+  it("indica a estação ferroviária para Cascais quando a origem já é a interface", async () => {
+    stubExits([]);
+
+    const journey = await createJourney(lisbonStation("CS"), place("Cascais", [38.6968, -9.4215]), lisbon);
+
+    expect(journey.segments).toEqual([]);
+    expect(journey.transportInterface?.connection).toBe("estação ferroviária");
+  });
+
+  it.each([
+    { label: "Sesimbra", coordinates: [38.4445, -9.1015], stationCode: "JZ", connection: "terminal rodoviário de Sete Rios" },
+    { label: "Alverca", coordinates: [38.8966, -9.0387], stationCode: "OR", connection: "estação ferroviária do Oriente" },
+  ])("aplica a regra de ligação para $label", async ({ label, coordinates, stationCode, connection }) => {
+    stubExits([]);
+
+    const [latitude, longitude] = coordinates;
+    const journey = await createJourney(lisbonStation("MP"), place(label, [latitude, longitude]), lisbon);
+
+    expect(journey.destination.code).toBe(stationCode);
+    expect(journey.transportInterface?.connection).toBe(connection);
+  });
+
+  it("recomenda a saída mais perto da interface e não do destino", async () => {
+    stubExits([
+      { label: "Virada para o destino", latitude: 38.7, longitude: -9.147 },
+      { label: "Junto ao terminal", latitude: 38.70525, longitude: -9.14418 },
+    ]);
+
+    const journey = await createJourney(lisbonStation("MP"), place("Cacilhas", [38.6877, -9.1485]), lisbon);
+
+    expect(journey.recommendedExit?.label).toBe("Junto ao terminal");
+  });
+
+  it("não indica ligações de Lisboa no Porto", async () => {
+    stubExits([]);
+    const porto = getNetworkById("porto");
+
+    const journey = await createJourney(porto.stations[0], place("Cacilhas", [38.6877, -9.1485], "Sintra"), porto);
+
+    expect(journey.fullTransitOnly).toBe(true);
+    expect(journey.transportInterface).toBeUndefined();
+  });
+
+  it("não indica ligações numa viagem só de metro", async () => {
+    stubExits([]);
+    const destination = createStationSuggestion(lisbonStation("OD"), lisbon)!;
+
+    const journey = await createJourney(lisbonStation("MP"), { ...destination, coordinates: destination.coordinates! }, lisbon);
+
+    expect(journey.transportInterface).toBeUndefined();
   });
 });
