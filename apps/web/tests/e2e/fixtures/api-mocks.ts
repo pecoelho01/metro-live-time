@@ -77,7 +77,29 @@ export const PARTIAL_WAITING_RESPONSE = {
   codigo: "200",
 };
 
+/** Um comboio em cada sentido da Amarela, no mesmo ponto entre Picoas e Saldanha (105 s de viagem). */
+const CROSSING_WAITING_RESPONSE = {
+  resposta: [
+    { stop_id: "SA", linha: "Amarela", destino: "43", comboio: "1A", tempoChegada1: "52" },
+    { stop_id: "PI", linha: "Amarela", destino: "48", comboio: "2A", tempoChegada1: "53" },
+  ],
+  codigo: "200",
+};
+
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
+const MAP_TILES_HOST = "tiles.openfreemap.org";
+export const MAP_STYLES_URL = `https://${MAP_TILES_HOST}/styles/**`;
+// Estilo mínimo do mapa 3D: um fundo liso e a fonte dos prédios, com mosaicos vazios e sem textos nem ícones.
+const MAP_STYLE = {
+  version: 8,
+  sources: {
+    openmaptiles: { type: "vector", tiles: [`https://${MAP_TILES_HOST}/e2e/{z}/{x}/{y}.pbf`], maxzoom: 14 },
+  },
+  layers: [
+    { id: "background", type: "background", paint: { "background-color": "#e8edf0" } },
+    { id: "building", type: "fill", source: "openmaptiles", "source-layer": "building" },
+  ],
+};
 // PNG transparente de 1 × 1 px: os mosaicos externos do mapa ficam vazios em vez de aparecerem como imagens
 // partidas (o WebKit desenha um "?"), o que tornaria as capturas feias e dependentes do browser.
 const TRANSPARENT_PNG = Buffer.from(
@@ -93,6 +115,7 @@ const TRANSPARENT_PNG = Buffer.from(
  */
 export async function mockMetroApi(page: Page, onUnmockedRequest: (request: Request) => void) {
   await page.route(isExternalRequest, respondToExternalRequest);
+  await page.route(`https://${MAP_TILES_HOST}/**`, respondToMapRequest);
   await page.route("**/api/**", (route) => {
     onUnmockedRequest(route.request());
     return respondServiceUnavailable(route);
@@ -115,6 +138,11 @@ export async function mockInterruptedLines(page: Page, interruptedLines: LisbonL
 /** Marquês de Pombal passa a ter um sentido "agora" (menos de 3 min), um "em breve" (3 a 5 min) e um normal. */
 export async function mockNearbyTrains(page: Page) {
   await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: NEARBY_WAITING_RESPONSE }));
+}
+
+/** A rede passa a ter só dois comboios, a cruzarem-se. */
+export async function mockCrossingTrains(page: Page) {
+  await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: CROSSING_WAITING_RESPONSE }));
 }
 
 /** Marquês de Pombal passa a ter tempo real só no sentido Odivelas; os restantes são estimados. */
@@ -172,6 +200,19 @@ function respondToExternalRequest(route: Route) {
     return route.fulfill({ contentType: "image/png", body: TRANSPARENT_PNG });
   }
   return route.abort();
+}
+
+function respondToMapRequest(route: Route) {
+  const headers = { "Access-Control-Allow-Origin": "*" };
+  if (new URL(route.request().url()).pathname.startsWith("/styles/")) {
+    return route.fulfill({ headers, json: MAP_STYLE });
+  }
+  return route.fulfill({ headers, contentType: "application/x-protobuf", body: Buffer.alloc(0) });
+}
+
+/** O estilo do mapa 3D deixa de responder, como quando o fornecedor está em baixo. */
+export async function mockMapStyleFailure(page: Page) {
+  await page.route(MAP_STYLES_URL, (route) => route.fulfill({ status: 500 }));
 }
 
 function respondWithStationWaiting(route: Route) {

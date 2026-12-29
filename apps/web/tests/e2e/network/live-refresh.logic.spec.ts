@@ -10,6 +10,7 @@ import saldanhaWaiting from "../fixtures/data/lisboa/waiting-saldanha.json";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import { PLANNER_MAINTENANCE_REASON, planJourneyToOceanario } from "../helpers/journey";
+import { openMap3D, waitForMap3D } from "../helpers/map";
 import { holdRouteResponses, menuLink } from "../helpers/navigation";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
@@ -149,11 +150,12 @@ test.describe("atualização automática", () => {
   });
 
   test("o mapa atualiza a hora dos dados", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
+    await openMap3D(page);
     const dashboard = page.getByRole("region", { name: "Resumo operacional" });
     await expect(dashboard).toContainText("Atualizado às 12:00");
 
-    await page.clock.runFor(ONE_MINUTE_MS);
+    // `fastForward` e não `runFor`, que desenharia todos os fotogramas do mapa 3D durante esse tempo.
+    await page.clock.fastForward(ONE_MINUTE_MS);
 
     await expect(dashboard).toContainText("Atualizado às 12:01");
   });
@@ -279,7 +281,13 @@ test.describe("estado das linhas só onde é mostrado", () => {
       const liveRequests = trackLiveRequests(page);
       await page.goto(path);
 
-      await page.clock.runFor(ONE_MINUTE_MS);
+      if (path === "/lisboa/mapa") {
+        await waitForMap3D(page);
+        // `fastForward` dispara cada temporizador em atraso, sem desenhar os fotogramas do mapa 3D desse minuto.
+        await page.clock.fastForward(ONE_MINUTE_MS);
+      } else {
+        await page.clock.runFor(ONE_MINUTE_MS);
+      }
       // Provar que um pedido não acontece exige esperar pela rede parada.
       await page.waitForLoadState("networkidle");
 
@@ -292,7 +300,8 @@ test.describe("estado das linhas só onde é mostrado", () => {
     await expect(greenLineCard(page)).toContainText("Operacional");
     await menuLink(page, "Mapa").click();
     await expect(page.getByRole("region", { name: "Resumo operacional" })).toBeVisible();
-    await page.clock.runFor(STATUS_REFRESH_MS + 1_000);
+    await waitForMap3D(page);
+    await page.clock.fastForward(STATUS_REFRESH_MS + 1_000);
 
     const releaseStatus = await holdInterruptedStatus(page);
     await menuLink(page, "Linhas").click();

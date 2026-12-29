@@ -1,27 +1,44 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
+import { expectNoOverlap } from "../helpers/layout";
 import {
   clickYellowTrain,
+  coveredStations,
+  diagramStationHitArea,
+  diagramTrains,
+  distance,
+  elementCenter,
   emulateMouseWheelDelta,
   emulateTrackpadWheelDelta,
+  expectWholeNetworkVisible,
   mapScrollPosition,
   mapTrains,
+  openDiagram,
+  openMap3D,
   openTrainDetailsWithKeyboard,
   recordWheelPrevention,
+  stationButton,
   stationDetails,
-  stationHitArea,
   trainDetails,
+  waitForCameraToStop,
+  zoomIn3D,
 } from "../helpers/map";
 
 // Limite de segurança para descer o zoom até ao mínimo, que depende do tamanho do ecrã.
-const MAXIMUM_ZOOM_OUT_CLICKS = 10;
+const MAXIMUM_ZOOM_OUT_CLICKS = 12;
 // O browser arredonda a posição do scroll, por isso o ponto debaixo do cursor pode mudar até cerca de um píxel.
 const MAXIMUM_ZOOM_ANCHOR_DRIFT_PX = 2;
+/** Até esta largura, o mapa 3D não tem botões de zoom. */
+const COMPACT_SCREEN_WIDTH_PX = 760;
+/** Ecrãs pequenos, incluindo um iPhone com as barras do Safari (390 × 664). */
+const SMALL_SCREENS = [{ width: 320, height: 568 }, { width: 390, height: 664 }];
+/** Telemóveis deitados. */
+const SHORT_SCREENS = [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 568, height: 320 }];
 
 test.describe("mapa da rede", () => {
   test("filtra os comboios por linha", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
+    await openMap3D(page);
     const filters = page.locator(".network-map__filters");
     await expect(mapTrains(page)).toHaveCount(12);
 
@@ -30,32 +47,358 @@ test.describe("mapa da rede", () => {
     await expect(filters.getByRole("button", { name: "Azul" })).toHaveAttribute("aria-pressed", "true");
     await expect(filters.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "false");
     await expect(mapTrains(page)).toHaveCount(6);
+    await expect(stationButton(page, "Alameda")).toHaveCount(0);
   });
 
-  test("os controlos e os detalhes são de vidro, sem vidro sobre vidro", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
+  test("os controlos, o resumo e os detalhes são de vidro, sem vidro sobre vidro", async ({ page }) => {
+    await openMap3D(page);
     await expectGlass(page.locator(".network-map__filters"));
     await expectGlass(page.locator(".network-map__zoom"));
+    await expectGlass(page.getByRole("region", { name: "Resumo operacional" }));
+
+    await expectOpaqueSurface(page.locator(".network-map__attribution"));
 
     await clickYellowTrain(page);
     await expectGlass(trainDetails(page));
-    await expectOpaqueSurface(page.locator(".results.visible"));
     await expectNoNestedGlass(page);
   });
 
-  test("em ecrãs baixos, o zoom fica opaco enquanto os detalhes o cobrem", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto("/lisboa/mapa");
-    await clickYellowTrain(page);
+  for (const viewport of [...SMALL_SCREENS, ...SHORT_SCREENS]) {
+    const size = `${viewport.width} × ${viewport.height}`;
+    test(`em ${size}, os detalhes não tapam os controlos, o resumo nem a navegação`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+      await clickYellowTrain(page);
 
-    await expectGlass(trainDetails(page));
-    await expectOpaqueSurface(page.locator(".network-map__zoom"));
+      const details = trainDetails(page);
+      await expect(details).toBeVisible();
+      await expectNoOverlap(details, page.getByRole("group", { name: "Zoom do mapa" }));
+      await expectNoOverlap(details, page.locator(".network-map__filters"));
+      await expectNoOverlap(details, page.getByRole("navigation", { name: "Menu principal" }));
+      // O que não cabe ao lado dos detalhes sai do ecrã até os fechar: os créditos ao alto, o resumo deitado.
+      const summary = page.getByRole("region", { name: "Resumo operacional" });
+      const credits = page.locator(".network-map__attribution");
+      const isShort = SHORT_SCREENS.includes(viewport);
+      await expect(isShort ? summary : credits).toBeHidden();
+      await expectNoOverlap(details, isShort ? credits : summary);
+
+      await page.getByRole("button", { name: "Fechar detalhes" }).click();
+      await expect(summary).toBeVisible();
+      await expect(credits).toBeVisible();
+    });
+  }
+
+  for (const viewport of SHORT_SCREENS) {
+    const size = `${viewport.width} × ${viewport.height}`;
+    test(`em ${size}, os controlos continuam no ecrã e sem se taparem com os detalhes abertos`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+      await clickYellowTrain(page);
+      await expect(trainDetails(page)).toBeVisible();
+
+      const zoom = page.getByRole("group", { name: "Zoom do mapa" });
+      const filters = page.locator(".network-map__filters");
+      for (const button of await zoom.getByRole("button").all()) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+      }
+      await expect(page.getByRole("button", { name: "Fechar detalhes" })).toBeInViewport({ ratio: 1 });
+      await expectNoOverlap(zoom, filters);
+
+      await page.getByRole("button", { name: "Fechar detalhes" }).click();
+      const summary = page.getByRole("region", { name: "Resumo operacional" });
+      await expectNoOverlap(zoom, filters);
+      await expectNoOverlap(zoom, summary);
+      await expectNoOverlap(filters, summary);
+    });
+  }
+
+  for (const viewport of [...SMALL_SCREENS, ...SHORT_SCREENS]) {
+    const size = `${viewport.width} × ${viewport.height}`;
+    test(`em ${size}, os detalhes não tapam a estação escolhida`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+
+      // Com o teclado, porque num ecrã estreito o ponto pode começar por baixo dos controlos.
+      await stationButton(page, "Alameda").focus();
+      await page.keyboard.press("Enter");
+
+      await expect(stationDetails(page, "Alameda")).toBeVisible();
+      await waitForCameraToStop(page, 0.5);
+      const station = await elementCenter(stationButton(page, "Alameda"));
+      const details = await stationDetails(page, "Alameda").boundingBox();
+      expect(station.x).toBeGreaterThan(0);
+      expect(station.y).toBeGreaterThan(0);
+      // Num ecrã baixo, os detalhes ficam numa coluna à direita; nos outros, no fundo.
+      if (SHORT_SCREENS.includes(viewport)) {
+        expect(station.x).toBeLessThan(details!.x);
+        expect(station.y).toBeLessThan(viewport.height);
+      } else {
+        expect(station.x).toBeLessThan(viewport.width);
+        expect(station.y).toBeLessThan(details!.y);
+      }
+    });
+  }
+
+  for (const viewport of [...SMALL_SCREENS, ...SHORT_SCREENS]) {
+    const size = `${viewport.width} × ${viewport.height}`;
+    test(`em ${size}, a rede abre e centra-se inteira, sem estações tapadas`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+      expect(await coveredStations(page), "ao abrir").toEqual([]);
+
+      await clickYellowTrain(page);
+      await expect(trainDetails(page)).toBeVisible();
+      await page.getByRole("button", { name: "Centrar a rede" }).click();
+      await waitForCameraToStop(page, 0.5);
+
+      expect(await coveredStations(page), "com os detalhes abertos").toEqual([]);
+    });
+  }
+
+  for (const viewport of [...SMALL_SCREENS, ...SHORT_SCREENS]) {
+    test(`em ${viewport.width} × ${viewport.height}, todas as linhas cabem nos filtros sem deslizar`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+
+      const filters = page.locator(".network-map__filters");
+      expect(await filters.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+      await expect(filters.getByRole("button", { name: "Vermelha" })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("button", { name: "Aumentar zoom" })).toBeHidden();
+    });
+  }
+
+  test("ao rodar o telemóvel, a rede volta a caber no ecrã", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openMap3D(page);
+
+    await page.setViewportSize({ width: 844, height: 390 });
+
+    await expect.poll(() => coveredStations(page)).toEqual([]);
+  });
+
+  test("rodar o telemóvel não tira a pessoa do sítio que escolheu", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openMap3D(page, "/lisboa/mapa?estacao=AM");
+    async function stationDistance() {
+      return distance(await elementCenter(stationButton(page, "Alameda")), await elementCenter(stationButton(page, "Saldanha")));
+    }
+    const initialDistance = await stationDistance();
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await waitForCameraToStop(page, 0.5);
+
+    await expect(stationButton(page, "Alameda")).toBeInViewport();
+    // A rede inteira deixaria as duas estações dezenas de vezes mais próximas.
+    expect(await stationDistance()).toBeGreaterThan(initialDistance * 0.4);
+  });
+
+  test("num telemóvel, o resumo e os detalhes fecham-se um ao outro", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openMap3D(page);
+    const toggle = page.getByRole("region", { name: "Resumo operacional" }).getByRole("button", { name: /comboios/ });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    await openTrainDetailsWithKeyboard(page);
+    await expect(trainDetails(page)).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(trainDetails(page)).toBeHidden();
+  });
+
+  test("num telemóvel, os créditos do mapa recolhem ao tocar e voltam a abrir", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openMap3D(page);
+    const credits = page.getByRole("link", { name: "OpenStreetMap" });
+    await expect(credits).toBeVisible();
+
+    await page.locator(".maplibregl-canvas").click({ position: { x: 300, y: 520 } });
+    await expect(credits).toBeHidden();
+
+    await page.getByRole("button", { name: "Créditos do mapa" }).click();
+    await expect(credits).toBeVisible();
+  });
+
+  test("dois toques seguidos aproximam o mapa", { tag: "@todos-dispositivos" }, async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, "Só em ecrãs táteis.");
+    await openMap3D(page);
+    async function stationDistance() {
+      return distance(await elementCenter(stationButton(page, "Marquês de Pombal")), await elementCenter(stationButton(page, "Saldanha")));
+    }
+    const initialDistance = await stationDistance();
+
+    const point = await emptyMapPoint(page);
+    await page.touchscreen.tap(point.x, point.y);
+    await page.touchscreen.tap(point.x, point.y);
+
+    await expect.poll(stationDistance).toBeGreaterThan(initialDistance * 1.5);
+    await expect(page.locator(".map-details")).toHaveCount(0);
+  });
+
+  test("centrar a rede a meio da mudança para 2D acaba mesmo em 2D", async ({ page }) => {
+    await openMap3D(page);
+    const tilt = page.getByRole("button", { name: "Vista 3D" });
+    async function stationsAfterCentering() {
+      await waitForCameraToStop(page, 0.5);
+      return elementCenter(stationButton(page, "Odivelas"));
+    }
+    await tilt.click();
+    await page.getByRole("button", { name: "Centrar a rede" }).click();
+    const interrupted = await stationsAfterCentering();
+    await expect(tilt).toHaveAttribute("aria-pressed", "false");
+
+    await tilt.click();
+    await waitForCameraToStop(page, 0.5);
+    await tilt.click();
+    const uninterrupted = await stationsAfterCentering();
+
+    expect(distance(interrupted, uninterrupted)).toBeLessThan(3);
+  });
+
+  test("depois de seguir um comboio num ecrã pequeno, centra a rede toda", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openMap3D(page);
+    await clickYellowTrain(page);
+    await expect(trainDetails(page)).toBeVisible();
+    await page.getByRole("button", { name: "Fechar detalhes" }).click();
+
+    await page.getByRole("button", { name: "Centrar a rede" }).click();
+
+    await expectWholeNetworkVisible(page);
+  });
+
+  test("num ecrã pequeno, o resumo começa fechado, abre e fecha", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openMap3D(page);
+    const summary = page.getByRole("region", { name: "Resumo operacional" });
+    const toggle = summary.getByRole("button", { name: /comboios/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toContainText("12comboios");
+    await expect(summary.locator(".map-elevator-metric")).toBeHidden();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(summary.locator(".map-elevator-metric")).toBeVisible();
+
+    await toggle.click();
+    await expect(summary.locator(".map-elevator-metric")).toBeHidden();
+  });
+
+  test("alterna entre a vista 3D e a vista 2D", async ({ page }) => {
+    await openMap3D(page);
+    const tilt = page.getByRole("button", { name: "Vista 3D" });
+    await expect(tilt).toHaveAttribute("aria-pressed", "true");
+    // Direção, no ecrã, de uma estação para a outra: muda com a rotação e a inclinação.
+    async function stationAngle() {
+      const first = await elementCenter(stationButton(page, "Marquês de Pombal"));
+      const second = await elementCenter(stationButton(page, "Saldanha"));
+      return Math.atan2(second.x - first.x, first.y - second.y) * (180 / Math.PI);
+    }
+    const tiltedAngle = await stationAngle();
+
+    await tilt.click();
+
+    await expect(tilt).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(async () => Math.abs(await stationAngle() - tiltedAngle)).toBeGreaterThan(8);
+
+    await tilt.click();
+
+    await expect(tilt).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => Math.abs(await stationAngle() - tiltedAngle)).toBeLessThan(1);
   });
 
   test("aumenta o zoom, volta a enquadrar a rede e respeita o zoom mínimo", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
+    await openMap3D(page);
+    async function stationDistance() {
+      const first = await elementCenter(stationButton(page, "Marquês de Pombal"));
+      const second = await elementCenter(stationButton(page, "Saldanha"));
+      return Math.hypot(first.x - second.x, first.y - second.y);
+    }
+    const initialDistance = await stationDistance();
+
+    await zoomIn3D(page);
+    await expect.poll(stationDistance).toBeGreaterThan(initialDistance * 1.5);
+
+    await page.getByRole("button", { name: "Centrar a rede" }).click();
+    await expectWholeNetworkVisible(page);
+    expect(await coveredStations(page)).toEqual([]);
+
+    if (page.viewportSize()!.width <= COMPACT_SCREEN_WIDTH_PX) return;
+    // Cada toque é uma animação: só se volta a tocar enquanto o mínimo não chega.
+    // Num telemóvel, o zoom é com os dedos e não tem botões.
+    const zoomOutButton = page.getByRole("button", { name: "Diminuir zoom" });
+    await expect(async () => {
+      if (await zoomOutButton.isEnabled()) await zoomOutButton.click();
+      await expect(zoomOutButton).toBeDisabled({ timeout: 500 });
+    }).toPass();
+  });
+
+  test("mostra e fecha os detalhes de um comboio", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await openMap3D(page);
+
+    await clickYellowTrain(page);
+    await expect(trainDetails(page)).toContainText("Amarela");
+    await expect(trainDetails(page)).toContainText("Odivelas");
+
+    await page.getByRole("button", { name: "Fechar detalhes" }).click();
+    await expect(trainDetails(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Amarela, sentido Odivelas" }).last()).toBeFocused();
+  });
+
+  test("abre os detalhes de um comboio com o teclado", async ({ page }) => {
+    await openMap3D(page);
+
+    await openTrainDetailsWithKeyboard(page);
+
+    await expect(trainDetails(page)).toContainText("Odivelas");
+  });
+
+  test("tocar numa estação abre a folha da estação e daí os tempos de espera", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await openMap3D(page);
+
+    await stationButton(page, "Alameda").click();
+    const alamedaDetails = stationDetails(page, "Alameda");
+    await expect(alamedaDetails.getByRole("list", { name: "Linhas" })).toContainText("Verde");
+    await expect(alamedaDetails.getByRole("list", { name: "Linhas" })).toContainText("Vermelha");
+    await expect(stationButton(page, "Alameda")).toHaveAttribute("aria-pressed", "true");
+
+    await alamedaDetails.getByRole("link", { name: "Ver tempos de espera" }).click();
+    await expect(page).toHaveURL(/\/lisboa\/estacoes\/alameda$/);
+  });
+
+  test("abre a folha de uma estação com o teclado e mostra só uma folha de cada vez", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await openMap3D(page);
+    await openTrainDetailsWithKeyboard(page);
+    await expect(trainDetails(page)).toBeVisible();
+
+    await stationButton(page, "Alameda").focus();
+    await page.keyboard.press("Enter");
+
+    await expect(stationDetails(page, "Alameda")).toBeVisible();
+    await expect(trainDetails(page)).toBeHidden();
+  });
+});
+
+// Sem WebGL, o diagrama substitui o mapa 3D e tem as mesmas ações.
+test.describe("diagrama alternativo", () => {
+  test("abre os detalhes de comboios e estações", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await openDiagram(page);
+    await expect(diagramTrains(page)).toHaveCount(12);
+
+    await clickYellowTrain(page);
+    await expect(trainDetails(page)).toContainText("Odivelas");
+    await page.getByRole("button", { name: "Fechar detalhes" }).click();
+    await expect(page.getByRole("button", { name: "Amarela, sentido Odivelas" }).last()).toBeFocused();
+
+    await diagramStationHitArea(page, "Alameda").click();
+    await expect(stationDetails(page, "Alameda")).toBeVisible();
+  });
+
+  test("aumenta o zoom, volta a enquadrar a rede e respeita o zoom mínimo", async ({ page }) => {
+    await openDiagram(page);
     const mapDiagram = page.locator(".network-map__svg");
-    await expect(mapDiagram).toBeVisible();
     const initialWidth = (await mapDiagram.boundingBox())?.width ?? 0;
 
     await page.getByRole("button", { name: "Aumentar zoom" }).click();
@@ -70,50 +413,6 @@ test.describe("mapa da rede", () => {
       await zoomOutButton.click();
     }
     await expect(zoomOutButton).toBeDisabled();
-  });
-
-  test("mostra e fecha os detalhes de um comboio", { tag: "@todos-dispositivos" }, async ({ page }) => {
-    await page.goto("/lisboa/mapa");
-
-    await clickYellowTrain(page);
-    await expect(trainDetails(page)).toContainText("Amarela");
-    await expect(trainDetails(page)).toContainText("Odivelas");
-
-    await page.getByRole("button", { name: "Fechar detalhes" }).click();
-    await expect(trainDetails(page)).toBeHidden();
-    await expect(page.getByRole("button", { name: "Amarela, sentido Odivelas" }).last()).toBeFocused();
-  });
-
-  test("abre os detalhes de um comboio com o teclado", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
-
-    await openTrainDetailsWithKeyboard(page);
-
-    await expect(trainDetails(page)).toContainText("Odivelas");
-  });
-
-  test("tocar numa estação abre a folha da estação e daí os tempos de espera", { tag: "@todos-dispositivos" }, async ({ page }) => {
-    await page.goto("/lisboa/mapa");
-
-    await stationHitArea(page, "Alameda").click();
-    const alamedaDetails = stationDetails(page, "Alameda");
-    await expect(alamedaDetails.getByRole("list", { name: "Linhas" })).toContainText("Verde");
-    await expect(alamedaDetails.getByRole("list", { name: "Linhas" })).toContainText("Vermelha");
-
-    await alamedaDetails.getByRole("link", { name: "Ver tempos de espera" }).click();
-    await expect(page).toHaveURL(/\/lisboa\/estacoes\/alameda$/);
-  });
-
-  test("abre a folha de uma estação com o teclado e mostra só uma folha de cada vez", { tag: "@todos-dispositivos" }, async ({ page }) => {
-    await page.goto("/lisboa/mapa");
-    await openTrainDetailsWithKeyboard(page);
-    await expect(trainDetails(page)).toBeVisible();
-
-    await page.getByRole("button", { name: "Estação Alameda" }).focus();
-    await page.keyboard.press("Enter");
-
-    await expect(stationDetails(page, "Alameda")).toBeVisible();
-    await expect(trainDetails(page)).toBeHidden();
   });
 });
 
@@ -194,8 +493,27 @@ test.describe("roda do rato e trackpad no mapa", () => {
 });
 
 /** Com o mapa ampliado e centrado, há espaço para o deslocar em todas as direções. */
+/** Ponto do mapa 3D longe das estações, dos comboios e dos controlos. */
+async function emptyMapPoint(page: Page) {
+  const point = await page.evaluate(() => {
+    const margin = 40;
+    const step = 20;
+    for (let y = window.innerHeight - margin; y > margin; y -= step) {
+      for (let x = margin; x < window.innerWidth - margin; x += step) {
+        const isEmpty = [[0, 0], [-margin, 0], [margin, 0], [0, -margin], [0, margin]].every(([left, top]) => (
+          document.elementFromPoint(x + left, y + top)?.matches(".maplibregl-canvas")
+        ));
+        if (isEmpty) return { x, y };
+      }
+    }
+    return null;
+  });
+  if (!point) throw new Error("O mapa não tem nenhum ponto livre.");
+  return point;
+}
+
 async function openZoomedMap(page: Page) {
-  await page.goto("/lisboa/mapa");
+  await openDiagram(page);
   const initialMap = await mapBounds(page);
   await page.getByRole("button", { name: "Aumentar zoom" }).click();
   await expect.poll(async () => (await mapBounds(page)).width).toBeGreaterThan(initialMap.width);

@@ -13,6 +13,8 @@ const PERF_SPECS = /\.perf\.spec\.ts$/;
 const SCREENSHOT_TESTS = /@captura/;
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
+// O mapa 3D precisa de WebGL. Sem GPU, como nos runners do CI, o Chromium só o dá por software com esta opção.
+const CHROMIUM_WEBGL = { launchOptions: { args: ["--enable-unsafe-swiftshader"] } };
 
 /**
  * No CI, a fluidez corre num job próprio (`E2E_SUITE=perf`) e os restantes testes noutro (`E2E_SUITE=functional`),
@@ -34,12 +36,12 @@ const ALL_PROJECTS: Project[] = [
   {
     name: "logic",
     testMatch: LOGIC_SPECS,
-    use: { ...devices["Desktop Chrome"], viewport: DESKTOP_VIEWPORT },
+    use: { ...devices["Desktop Chrome"], viewport: DESKTOP_VIEWPORT, ...CHROMIUM_WEBGL },
   },
   {
     name: "desktop",
     testMatch: INTERACTION_AND_VISUAL_SPECS,
-    use: { ...devices["Desktop Chrome"], viewport: DESKTOP_VIEWPORT },
+    use: { ...devices["Desktop Chrome"], viewport: DESKTOP_VIEWPORT, ...CHROMIUM_WEBGL },
   },
   {
     // Complemento em WebKit para apanhar diferenças do Safari no Mac.
@@ -65,7 +67,7 @@ const ALL_PROJECTS: Project[] = [
     name: "mobile-android",
     testMatch: INTERACTION_SPECS,
     grepInvert: COMPLEMENTARY_DEVICE_EXCLUSIONS,
-    use: { ...devices["Pixel 7"] },
+    use: { ...devices["Pixel 7"], ...CHROMIUM_WEBGL },
   },
   {
     name: "ipad",
@@ -76,13 +78,13 @@ const ALL_PROJECTS: Project[] = [
   {
     name: "perf-desktop",
     testMatch: PERF_SPECS,
-    use: { ...devices["Desktop Chrome"], viewport: DESKTOP_VIEWPORT },
+    use: { ...devices["Desktop Chrome"], viewport: DESKTOP_VIEWPORT, ...CHROMIUM_WEBGL },
   },
   {
     // A limitação de CPU e rede usa o CDP, que só existe em Chromium.
     name: "perf-mobile",
     testMatch: PERF_SPECS,
-    use: { ...devices["Pixel 7"] },
+    use: { ...devices["Pixel 7"], ...CHROMIUM_WEBGL },
   },
 ];
 

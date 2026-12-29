@@ -14,7 +14,7 @@ export default function PrivacyPage() {
         </div>
 
         <div className="legal-copy">
-          <p>Última atualização: 28 de dezembro de 2026.</p>
+          <p>Última atualização: 29 de dezembro de 2026.</p>
 
           <section>
             <h2>Notificações do site e PWA</h2>
@@ -43,6 +43,17 @@ export default function PrivacyPage() {
               A pesquisa utiliza um identificador temporário de sessão. O
               MetroLiveTime não guarda em cache nem mantém um histórico dos
               resultados Google Places.
+            </p>
+          </section>
+
+          <section>
+            <h2>Mapa</h2>
+            <p>
+              Ao abrir o mapa de Lisboa, o teu browser pede os mapas
+              diretamente ao OpenFreeMap, que recebe os dados técnicos do
+              pedido, como o endereço IP. Quando o mapa 3D não está
+              disponível, o mapa alternativo pede as imagens ao
+              OpenStreetMap.
             </p>
           </section>
 
