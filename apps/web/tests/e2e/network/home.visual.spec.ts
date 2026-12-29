@@ -2,11 +2,25 @@ import type { Locator, Page } from "@playwright/test";
 import { mockInterruptedLines, mockLongWaitingTimes, mockPartialWaitingTimes } from "../fixtures/api-mocks";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, networkFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
-import { expectNoHorizontalScroll, expectTargetsOfMinimumSize } from "../helpers/layout";
+import { expectNoHorizontalScroll, expectTargetsOfMinimumSize, expectTouchHitArea } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const TWO_COLUMN_WIDTHS = [981, 1024];
+/** Larguras máximas dos breakpoints em que as alterações de layout se aplicam. */
+const SMALL_MOBILE_MAX_WIDTH_PX = 520;
+const MOBILE_MAX_WIDTH_PX = 760;
+/** Largura a partir da qual os três separadores da estação têm espaço para ficar iguais. */
+const EQUAL_TABS_MIN_WIDTH_PX = 390;
+const MAXIMUM_DEPARTURE_SLACK_PX = 25;
+const STATIONS_BY_NETWORK = [
+  { network: "Lisboa", path: "/lisboa/estacoes/rato" },
+  { network: "Porto", path: "/porto/estacoes/trindade" },
+];
+const DEPARTURES_BY_NETWORK = [
+  { network: "Lisboa", path: MARQUES_DE_POMBAL_PATH, source: "live" },
+  { network: "Porto", path: "/porto/estacoes/trindade", source: "estimated" },
+];
 const FAVORITE_GROUPS = lisbonFavoriteGroups([
   defaultFavoriteGroup(["MP"]),
   { id: "trabalho", name: "Trabalho", stationCodes: ["MP"] },
@@ -80,6 +94,219 @@ async function expectRemoveButtonBesideStation(page: Page) {
   expect(removeBox.y + removeBox.height / 2).toBeCloseTo(stationBox.y + stationBox.height / 2, 0);
   expect(removeBox.x + removeBox.width / 2).toBeGreaterThan(stationBox.x + stationBox.width);
 }
+
+async function openDepartures(page: Page, { path, source }: { path: string; source: string }) {
+  await page.goto(path);
+  await expect(page.locator(`#homeView article.direction.${source}`).first()).toBeVisible();
+  await waitForStableRender(page);
+}
+
+/** Margens entre os separadores e o interior da cápsula, e a largura e o corte de cada separador. */
+function stationTabsShape(tabList: Locator) {
+  return tabList.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const bounds = element.getBoundingClientRect();
+    const contentLeft = bounds.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const contentRight = bounds.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+    const tabs = Array.from(element.querySelectorAll("button"));
+    const tabBounds = tabs.map((tab) => tab.getBoundingClientRect());
+    const spacings = tabBounds.slice(1).map((current, index) => current.left - tabBounds[index].right);
+    return {
+      unfilled: [
+        tabBounds[0].left - contentLeft,
+        contentRight - tabBounds[tabBounds.length - 1].right,
+        ...spacings.map((spacing) => spacing - parseFloat(style.columnGap)),
+      ],
+      widths: tabBounds.map((tab) => tab.width),
+      cutLabels: tabs.filter((tab) => tab.scrollWidth > tab.clientWidth).map((tab) => tab.textContent),
+    };
+  });
+}
+
+/** Espaços entre cartões da mesma coluna que diferem do `row-gap` da grelha. */
+function unevenCardSpacings(trains: Locator) {
+  return trains.evaluate((element) => {
+    const rowGap = parseFloat(getComputedStyle(element).rowGap);
+    const cards = Array.from(element.querySelectorAll("article.direction"), (card) => card.getBoundingClientRect());
+    return cards.flatMap((card) => {
+      const cardsBelow = cards.filter((other) => other.left === card.left && other.top > card.top);
+      if (cardsBelow.length === 0) return [];
+
+      const spacing = Math.min(...cardsBelow.map((other) => other.top)) - card.bottom;
+      return Math.abs(spacing - rowGap) > 1 ? [`${spacing} px em vez de ${rowGap} px`] : [];
+    });
+  });
+}
+
+/** Em cada cartão, o espaço entre o último texto da coluna mais cheia e o fundo das colunas. */
+function departureSlacks(timeRows: Locator) {
+  return timeRows.evaluateAll((rows) => rows.map((row) => {
+    const textWalker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    let lastTextBottom = 0;
+    while (textWalker.nextNode()) {
+      const textRange = document.createRange();
+      textRange.selectNodeContents(textWalker.currentNode);
+      lastTextBottom = Math.max(lastTextBottom, textRange.getBoundingClientRect().bottom);
+    }
+    const columns = Array.from(row.querySelectorAll(".train-time"), (column) => column.getBoundingClientRect().bottom);
+    return Math.max(...columns) - lastTextBottom;
+  }));
+}
+
+/** Distância horizontal entre o começo do texto de "Seguir comboio" e o do tempo, na mesma coluna. */
+function followLinkOffsets(links: Locator) {
+  return links.evaluateAll((elements) => elements.map((element) => {
+    function textLeft(content: Element) {
+      const textRange = document.createRange();
+      textRange.selectNodeContents(content.querySelector("span") ?? content);
+      return textRange.getBoundingClientRect().left;
+    }
+
+    const time = element.closest(".train-time")?.querySelector(".time");
+    return time ? Math.abs(textLeft(element) - textLeft(time)) : Number.POSITIVE_INFINITY;
+  }));
+}
+
+async function mobileHeaderButtonBoxes(page: Page) {
+  const header = page.locator(".mobile-app-header");
+  const settingsBox = await header.locator(".settings-link").boundingBox();
+  const networkBox = await header.locator(".network-switch").boundingBox();
+  if (!settingsBox || !networkBox) throw new Error("O cabeçalho tem de mostrar os dois botões.");
+  return [settingsBox, networkBox];
+}
+
+test.describe("alinhamento e espaçamento da estação (aspeto)", () => {
+  for (const { network, path } of STATIONS_BY_NETWORK) {
+    test(`os botões da estação de ${network} enchem a largura no mobile`, async ({ page, viewport }) => {
+      test.skip(!viewport || viewport.width > SMALL_MOBILE_MAX_WIDTH_PX, "Só em mobile os botões enchem a largura.");
+      await page.goto(path);
+      await waitForStableRender(page);
+
+      const selectedBox = await page.locator("#homeView .selected").boundingBox();
+      const changeBox = await page.locator("#homeView .station-change-link").boundingBox();
+      if (!selectedBox || !changeBox) throw new Error("A estação tem de mostrar os botões.");
+
+      expect(changeBox.x).toBeCloseTo(selectedBox.x, 0);
+      expect(changeBox.width).toBeCloseTo(selectedBox.width, 0);
+    });
+  }
+
+  test("os separadores da estação enchem a cápsula no mobile", async ({ page, viewport }) => {
+    test.skip(!viewport || viewport.width > SMALL_MOBILE_MAX_WIDTH_PX, "A cápsula só ocupa a largura em mobile.");
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await waitForStableRender(page);
+
+    const shape = await stationTabsShape(page.getByRole("tablist", { name: "Informação da estação" }));
+
+    expect(shape.cutLabels).toEqual([]);
+    for (const space of shape.unfilled) expect(Math.abs(space)).toBeLessThanOrEqual(1);
+    if (viewport && viewport.width >= EQUAL_TABS_MIN_WIDTH_PX) {
+      expect(Math.max(...shape.widths) - Math.min(...shape.widths)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  for (const departures of DEPARTURES_BY_NETWORK) {
+    test(`os cartões de partidas de ${departures.network} têm o mesmo espaço entre si`, async ({ page }) => {
+      await openDepartures(page, departures);
+
+      expect(await unevenCardSpacings(page.locator("#homeView .trains"))).toEqual([]);
+    });
+
+    test(`os tempos de ${departures.network} não deixam espaço a mais no mobile`, async ({ page, viewport }) => {
+      test.skip(!viewport || viewport.width > MOBILE_MAX_WIDTH_PX, "A altura mínima só foi reduzida em mobile.");
+      await openDepartures(page, departures);
+
+      const slacks = await departureSlacks(page.locator("#homeView .train-times"));
+
+      expect(slacks.length).toBeGreaterThan(0);
+      expect(Math.max(...slacks)).toBeLessThanOrEqual(MAXIMUM_DEPARTURE_SLACK_PX);
+    });
+
+    test(`o título e a origem dos tempos de ${departures.network} ficam centrados`, async ({ page }) => {
+      await openDepartures(page, departures);
+
+      const offsets = await page.locator("#homeView .direction-header").evaluateAll((headers) => {
+        return headers.map((header) => {
+          const [title, badge] = Array.from(header.children, (child) => child.getBoundingClientRect());
+          return Math.abs(title.top + title.height / 2 - (badge.top + badge.height / 2));
+        });
+      });
+
+      expect(offsets.length).toBeGreaterThan(0);
+      expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  test("o texto de seguir comboio fica alinhado com o tempo", async ({ page }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    const links = page.getByRole("link", { name: "Seguir comboio" });
+    await expect(links.first()).toBeVisible();
+    await waitForStableRender(page);
+
+    expect(Math.max(...await followLinkOffsets(links))).toBeLessThanOrEqual(1);
+  });
+
+  test("os botões do cabeçalho mobile são iguais em todas as páginas", async ({ page, viewport }) => {
+    test.skip(!viewport || viewport.width > MOBILE_MAX_WIDTH_PX, "O cabeçalho mobile só existe até 760 px.");
+    await page.goto("/lisboa");
+    await waitForStableRender(page);
+    const homeBoxes = await mobileHeaderButtonBoxes(page);
+
+    for (const path of [MARQUES_DE_POMBAL_PATH, "/lisboa/linhas"]) {
+      await page.goto(path);
+      await waitForStableRender(page);
+
+      expect(await mobileHeaderButtonBoxes(page), path).toEqual(homeBoxes);
+    }
+  });
+
+  test("os botões da rede e das definições têm área de toque de 44 px", async ({ page, viewport, isMobile }) => {
+    test.skip(!isMobile || !viewport, "Só se aplica a ecrãs táteis.");
+    // Em tablet, os mesmos botões estão na barra de navegação.
+    const bar = page.locator(viewport && viewport.width > MOBILE_MAX_WIDTH_PX ? ".main-menu" : ".mobile-app-header");
+
+    for (const path of ["/lisboa", MARQUES_DE_POMBAL_PATH, "/lisboa/linhas"]) {
+      await page.goto(path);
+      await waitForStableRender(page);
+
+      await expectTouchHitArea(bar.locator(".settings-link"));
+      await expectTouchHitArea(bar.locator(".network-switch"));
+    }
+  });
+
+  test("o botão de criar grupo é arredondado e fica numa só linha", async ({ page }) => {
+    await seedLocalStorage(page, FAVORITE_GROUPS);
+    await page.goto("/lisboa");
+    const button = page.getByRole("button", { name: "Criar grupo" });
+    await expect(button).toBeVisible();
+    await waitForStableRender(page);
+
+    const lineCount = await button.evaluate((element) => {
+      const textRange = document.createRange();
+      textRange.selectNodeContents(element);
+      return textRange.getClientRects().length;
+    });
+
+    expect(lineCount).toBe(1);
+    await expect(button).not.toHaveCSS("border-top-left-radius", "0px");
+  });
+
+  test("a lista de sugestões é arredondada e não encosta ao campo", async ({ page }) => {
+    await page.goto("/lisboa");
+    const searchbox = page.getByRole("searchbox", { name: "Estação" });
+    await searchbox.fill("mar");
+    const suggestions = page.locator(".station-suggestions");
+    await expect(suggestions).toBeVisible();
+    await waitForStableRender(page);
+
+    await expect(suggestions).not.toHaveCSS("border-top-left-radius", "0px");
+    const searchBox = await searchbox.boundingBox();
+    const suggestionsBox = await suggestions.boundingBox();
+    if (!searchBox || !suggestionsBox) throw new Error("A pesquisa tem de mostrar as sugestões.");
+
+    expect(suggestionsBox.y - (searchBox.y + searchBox.height)).toBeGreaterThanOrEqual(1);
+  });
+});
 
 test.describe("início da rede (aspeto)", () => {
   test("início vazio", { tag: SCREENSHOT_TAG }, async ({ page }) => {

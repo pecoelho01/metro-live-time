@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
-import { expectNoHorizontalScroll } from "../helpers/layout";
+import { expectNoHorizontalScroll, expectTouchHitArea } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 import { lineNotificationFailure, openLinesWithActiveNotifications } from "../helpers/web-push";
 
@@ -99,6 +99,50 @@ test.describe("estado das linhas (aspeto)", () => {
       expect(iconBox.x + iconBox.width / 2, name).toBeCloseTo(buttonBox.x + buttonBox.width / 2, 0);
       expect(iconBox.y + iconBox.height / 2, name).toBeCloseTo(buttonBox.y + buttonBox.height / 2, 0);
     }
+  });
+
+  test("o sino fica centrado com o ícone do comboio em todos os cartões", async ({ page }) => {
+    await page.goto("/lisboa/linhas");
+    await waitForLineStatus(page);
+    await waitForStableRender(page);
+
+    const cards = page.locator("article.status-card");
+    await expect(cards).toHaveCount(4);
+    for (const card of await cards.all()) {
+      const bellBox = await card.locator(".line-notification-button").boundingBox();
+      const iconBox = await card.locator(".status-train-icon").boundingBox();
+      if (!bellBox || !iconBox) throw new Error("O cartão tem de mostrar o sino e o ícone do comboio.");
+
+      const offset = bellBox.y + bellBox.height / 2 - (iconBox.y + iconBox.height / 2);
+      expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("o sino do Porto fica centrado com o nome da linha", async ({ page }) => {
+    await page.goto("/porto/linhas");
+    await waitForStableRender(page);
+
+    const cards = page.locator("article.status-card--estimated");
+    await expect(cards).toHaveCount(7);
+    for (const card of await cards.all()) {
+      const bellBox = await card.locator(".line-notification-button").boundingBox();
+      const nameBox = await card.locator(".status-code").boundingBox();
+      if (!bellBox || !nameBox) throw new Error("O cartão tem de mostrar o sino e o nome da linha.");
+
+      const offset = bellBox.y + bellBox.height / 2 - (nameBox.y + nameBox.height / 2);
+      expect(Math.abs(offset)).toBeLessThanOrEqual(2);
+    }
+  });
+
+  test("o sino tem área de toque de 44 px em ecrãs táteis", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Com rato bastam os 36 px do botão.");
+    await page.goto("/lisboa/linhas");
+    await waitForLineStatus(page);
+    await waitForStableRender(page);
+
+    const bells = page.locator(".line-notification-button");
+    await expect(bells).toHaveCount(4);
+    for (const bell of await bells.all()) await expectTouchHitArea(bell);
   });
 
   test("o conteúdo dos cartões não sai do cartão nem fica por baixo do sino", async ({ page }) => {

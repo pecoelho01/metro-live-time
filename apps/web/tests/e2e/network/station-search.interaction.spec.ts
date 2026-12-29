@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
+import { ancestorsClippingFocusRing } from "../helpers/focus";
 
 const MARQUES_DE_POMBAL_PATH = /\/lisboa\/estacoes\/marques-de-pombal$/;
 const MARQUES_DE_POMBAL_COORDINATES = { latitude: 38.7246, longitude: -9.15 };
@@ -17,6 +18,19 @@ test.describe("pesquisa de estação", () => {
 
     await expect(page).toHaveURL(MARQUES_DE_POMBAL_PATH);
     await expect(page.getByRole("heading", { name: "Marquês de Pombal" })).toBeVisible();
+  });
+
+  test("o contorno de foco das sugestões vê-se por inteiro", async ({ page, isMobile }) => {
+    test.skip(isMobile, "No WebKit móvel, o Tab não passa pelos botões.");
+    await page.goto("/lisboa");
+
+    await page.getByLabel("Estação", { exact: true }).fill("mar");
+    await page.keyboard.press("Tab");
+
+    const suggestion = page.getByRole("button", { name: /Marquês de Pombal/ });
+    await expect(suggestion).toBeFocused();
+    await expect(suggestion).toHaveCSS("outline-style", "solid");
+    expect(await ancestorsClippingFocusRing(suggestion)).toEqual([]);
   });
 
   test("abre a estação ao carregar em Enter com o nome completo", { tag: "@todos-dispositivos" }, async ({ page }) => {

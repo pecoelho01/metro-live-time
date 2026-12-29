@@ -479,13 +479,15 @@
     border: 0;
     box-shadow: none;
     color: var(--live-ink);
+    justify-content: flex-start;
     min-height: 24px;
     padding: 0;
   }
 
   @media (pointer: coarse) {
-    /* A margem negativa mantém o texto junto ao tempo, apesar da área de toque maior. */
+    /* As margens negativas mantêm o texto junto ao tempo e ao fundo, apesar da área de toque maior. */
     #homeView .follow-train-button {
+      margin-bottom: -12px;
       margin-top: -12px;
       min-height: 44px;
     }
@@ -525,13 +527,15 @@
       grid-template-columns: 1fr;
     }
 
-    #homeView .direction + .direction {
-      margin-top: 16px;
+    #homeView .train-time {
+      min-height: 0;
+      padding: 12px 8px;
     }
 
-    #homeView .train-time {
-      min-height: 104px;
-      padding: 12px 8px;
+    /* O esqueleto guarda a altura que o cartão real tem com o "Seguir comboio". */
+    #homeView .departure-card-skeleton .train-time,
+    #homeView .train-time:has(.follow-train-button) {
+      min-height: 92px;
     }
 
     #homeView .train-label {
@@ -545,7 +549,6 @@
 
   @media (max-width: 480px) {
     #homeView .direction-header {
-      align-items: flex-start;
       gap: 8px;
     }
 

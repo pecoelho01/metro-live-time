@@ -54,7 +54,8 @@
   padding: 0;
   position: absolute;
   right: 18px;
-  top: 18px;
+  /* Centra o sino (36 px) com o ícone do comboio (48 px a 18 px do topo). */
+  top: 24px;
   width: 36px;
   z-index: 2;
 }
@@ -78,6 +79,15 @@
 .line-notification-button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+/* Área de toque de 44 px sem mudar o aspeto; o `inset` conta a partir do interior do contorno. */
+@media (pointer: coarse) {
+  .line-notification-button::after {
+    content: "";
+    inset: -5px;
+    position: absolute;
+  }
 }
 
 /* O aviso fica entre o estado e o histórico, junto do sino, que no HTML vem antes de ambos. */
@@ -109,6 +119,11 @@
 .status-card--estimated {
   gap: 10px;
   padding: 18px 64px 18px 20px;
+}
+
+/* Sem o ícone do comboio, o sino centra-se com o nome da linha, que é mais baixo. */
+.status-card--estimated .line-notification-button {
+  top: 14px;
 }
 
 .status-train-icon {
