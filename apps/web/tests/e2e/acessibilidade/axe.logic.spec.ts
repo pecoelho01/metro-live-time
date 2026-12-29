@@ -45,9 +45,16 @@ async function openStation(page: Page) {
 }
 
 const APP_SCREENS: Screen[] = [
-  ...["/", "/lisboa", "/porto", "/porto/estacoes/trindade", "/porto/linhas", "/porto/mapa", "/porto/viagem"].map(route),
+  ...["/", "/lisboa", "/porto", "/porto/estacoes/trindade", "/porto/linhas", "/porto/mapa", "/porto/viagem", "/lisboa/viagem"].map(route),
   ...["/lisboa/sobre", "/lisboa/definicoes", "/privacidade", "/termos", "/lisboa/nao-existe"].map(route),
   { name: "estação com tempos reais", open: openStation },
+  {
+    name: "viagem com os passos do Claude",
+    open: async (page) => {
+      await page.goto("/lisboa/viagem");
+      await page.getByRole("tab", { name: "Claude" }).click();
+    },
+  },
   {
     name: "favoritos com tempos próximos",
     open: async (page) => {

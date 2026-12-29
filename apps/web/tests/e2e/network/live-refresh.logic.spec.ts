@@ -276,8 +276,6 @@ test.describe("estado das linhas só onde é mostrado", () => {
 
   for (const path of ["/lisboa/mapa", "/lisboa/viagem", "/lisboa/sobre", "/lisboa/definicoes"]) {
     test(`não pede o estado das linhas numa página que não o mostra (${path})`, async ({ page }) => {
-      // Durante a manutenção, a página da viagem leva ao início, que mostra o estado.
-      test.skip(path === "/lisboa/viagem", PLANNER_MAINTENANCE_REASON);
       const liveRequests = trackLiveRequests(page);
       await page.goto(path);
 

@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 
 // Viagem e Mapa eram as secções sem prefetch, onde o toque esperava pelo servidor (#110).
 export const SLOW_START_TARGETS = [
-  { label: "Viagem", segment: "viagem", heading: "Em manutenção" },
+  { label: "Viagem", segment: "viagem", heading: "Planeia a viagem com a tua IA" },
   { label: "Mapa", segment: "mapa", heading: "Mapa em tempo real" },
 ];
 export const ROUTE_TREE_PREFETCH = "/_tree";

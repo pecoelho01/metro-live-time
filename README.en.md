@@ -122,7 +122,7 @@ Formats, restrictions and security: [Configuration and deployment](docs/configur
 | `/{network}/estacoes/{slug}` | Station details, for example `/lisboa/estacoes/marques-de-pombal` |
 | `/{network}/linhas` | Line status |
 | `/{network}/mapa` | Network map |
-| `/{network}/viagem` | Journey planner, under maintenance |
+| `/{network}/viagem` | How to connect ChatGPT or Claude to ask for routes (journey planner under maintenance) |
 | `/{network}/definicoes` | Appearance and notifications |
 | `/{network}/sobre` | About the project |
 | `/privacidade` and `/termos` | Legal information |

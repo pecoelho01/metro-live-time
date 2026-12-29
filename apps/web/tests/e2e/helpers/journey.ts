@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-/** Motivo para ignorar os testes do planeador enquanto `/viagem` mostra o ecrã de manutenção. */
+/** Motivo para ignorar os testes do planeador enquanto `/viagem` mostra o guia para ligar um assistente de IA. */
 export const PLANNER_MAINTENANCE_REASON = "o planeador de viagem está em manutenção";
 
 interface PlannedJourney {

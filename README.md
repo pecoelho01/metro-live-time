@@ -122,7 +122,7 @@ Formatos, restrições e segurança: [Configuração e deploy](docs/configuracao
 | `/{rede}/estacoes/{slug}` | Detalhe da estação, por exemplo `/lisboa/estacoes/marques-de-pombal` |
 | `/{rede}/linhas` | Estado das linhas |
 | `/{rede}/mapa` | Mapa da rede |
-| `/{rede}/viagem` | Planeador, em manutenção |
+| `/{rede}/viagem` | Como ligar o ChatGPT ou o Claude para perguntar percursos (planeador em manutenção) |
 | `/{rede}/definicoes` | Aparência e notificações |
 | `/{rede}/sobre` | Informação do projeto |
 | `/privacidade` e `/termos` | Informação legal |

@@ -134,7 +134,7 @@ test.describe("sem rede", () => {
     await restoreNetwork(page);
     await page.getByRole("button", { name: "Tentar novamente" }).click();
 
-    await expect(page.getByRole("heading", { name: "Em manutenção" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Planeia a viagem com a tua IA" })).toBeVisible();
     await expect(page).toHaveURL(/\/lisboa\/viagem$/);
     await expect(offlineHeading(page)).toHaveCount(0);
   });
@@ -192,7 +192,7 @@ test.describe("página de erro", () => {
     await page.unroute(isMissingScript);
     await page.getByRole("button", { name: "Tentar novamente" }).click();
 
-    await expect(page.getByRole("heading", { name: "Em manutenção" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Planeia a viagem com a tua IA" })).toBeVisible();
     await expect(page).toHaveURL(/\/lisboa\/viagem$/);
   });
 });
