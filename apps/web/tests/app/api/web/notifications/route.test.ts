@@ -24,6 +24,8 @@ const consumeRequestLimitMock = vi.mocked(consumeRequestLimit);
 const removeSubscriptionMock = vi.mocked(removeWebPushNotificationSubscription);
 const savePreferencesMock = vi.mocked(saveWebPushNotificationPreferences);
 const installationId = "web-123e4567-e89b-42d3-a456-426614174000";
+const PUBLIC_KEY = "BJxIebjoqe-gQB7z0G2teteLzWPoGW7s_oE6v7rJPlVMJIgFfAhO9kQDjkEn6POoWHaWoP7l-NklRYugmfdlwZI";
+const AUTH_SECRET = "dK_uvhhIMt5wp8j_M2GkRQ";
 
 describe("Route Handlers Web Push", () => {
   beforeEach(() => {
@@ -55,6 +57,19 @@ describe("Route Handlers Web Push", () => {
     }
     expect(savePreferencesMock).not.toHaveBeenCalled();
     expect(removeSubscriptionMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["fora da curva", { auth: AUTH_SECRET, p256dh: "BJxIebjoqe-gQB7z0G2teteLzWPoGW7s_oE6v7rJPlVMJIgFfAhO9kQDjkEn6POoWHaWoP7l-NklRYugmfdlwZM" }],
+    ["comprimida", { auth: AUTH_SECRET, p256dh: "ApxIebjoqe-gQB7z0G2teteLzWPoGW7s_oE6v7rJPlVM".padEnd(64, "A") }],
+    ["com auth de tamanho errado", { auth: "a".repeat(24), p256dh: PUBLIC_KEY }],
+  ])("rejeita uma chave %s", async (_description, keys) => {
+    const body = validRequestBody();
+    const response = await POST(webPushRequest("POST", { ...body, subscription: { ...body.subscription, keys } }));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: "invalid_web_push_preferences" });
+    expect(savePreferencesMock).not.toHaveBeenCalled();
   });
 
   it("rejeita origens externas", async () => {
@@ -107,7 +122,7 @@ function validRequestBody() {
     subscription: {
       endpoint: "https://fcm.googleapis.com/fcm/send/subscription-token",
       expirationTime: null,
-      keys: { auth: "a".repeat(22), p256dh: "A".repeat(87) },
+      keys: { auth: AUTH_SECRET, p256dh: PUBLIC_KEY },
     },
   };
 }

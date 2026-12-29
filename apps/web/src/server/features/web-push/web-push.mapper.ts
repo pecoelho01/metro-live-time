@@ -1,3 +1,4 @@
+import { createPublicKey } from "node:crypto";
 import { getNetworkBySlug } from "@/app/lib/metro/config";
 import type { WebPushNotificationPreferences } from "@/server/features/web-push/web-push.types";
 import { asRecord, createHttpError } from "@/server/http";
@@ -6,6 +7,8 @@ const INSTALLATION_ID_PATTERN = /^web-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[
 const SUBSCRIPTION_KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
 const MAXIMUM_ENDPOINT_LENGTH = 2_048;
 const MAXIMUM_KEY_LENGTH = 180;
+const AUTH_SECRET_BYTES = 16;
+const PUBLIC_KEY_BYTES = 65;
 
 export function parseWebPushNotificationPreferences(
   requestBody: Record<string, unknown>,
@@ -98,7 +101,12 @@ function parseSubscription(subscription: unknown): WebPushNotificationPreference
   }
   requireOnlyKeys(keyRecord, ["auth", "p256dh"]);
   const { auth, p256dh } = keyRecord;
-  if (!isSubscriptionKey(auth, 16) || !isSubscriptionKey(p256dh, 64)) {
+  if (
+    !isSubscriptionKey(auth, 16)
+    || !isSubscriptionKey(p256dh, 64)
+    || Buffer.from(auth, "base64url").length !== AUTH_SECRET_BYTES
+    || !isP256PublicKey(p256dh)
+  ) {
     throw invalidPreferencesError();
   }
 
@@ -151,6 +159,21 @@ function isSubscriptionKey(key: unknown, minimumLength: number): key is string {
     && key.length >= minimumLength
     && key.length <= MAXIMUM_KEY_LENGTH
     && SUBSCRIPTION_KEY_PATTERN.test(key);
+}
+
+/** Aceita apenas um ponto não comprimido que pertença à curva P-256. */
+function isP256PublicKey(key: string): boolean {
+  const point = Buffer.from(key, "base64url");
+  if (point.length !== PUBLIC_KEY_BYTES || point[0] !== 4) return false;
+
+  const x = point.subarray(1, 33).toString("base64url");
+  const y = point.subarray(33).toString("base64url");
+  try {
+    createPublicKey({ key: { kty: "EC", crv: "P-256", x, y }, format: "jwk" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function requireOnlyKeys(record: Record<string, unknown>, allowedKeys: string[]): void {
