@@ -37,11 +37,12 @@ const COMPACT_SCREEN_WIDTH_PX = 760;
 const SMALL_SCREENS = [{ width: 320, height: 568 }, { width: 390, height: 664 }];
 /**
  * Correspondências, um terminal, a Bela Vista (o ponto ficava sob o canto de outro alvo) e quatro estações que, num
- * telemóvel, têm o centro por baixo do alvo de uma vizinha.
+ * telemóvel, têm o centro por baixo do alvo de uma vizinha. Em dois grupos, porque sem GPU cada estação demora cerca
+ * de 3 s e as dez não cabem no prazo de um só teste.
  */
-const TAPPED_STATION_NAMES = [
-  "Alameda", "Baixa-Chiado", "Marquês de Pombal", "Campo Grande", "Bela Vista", "Rato",
-  "Rossio", "Restauradores", "Parque", "Intendente",
+const TAPPED_STATION_GROUPS = [
+  ["Alameda", "Baixa-Chiado", "Marquês de Pombal", "Campo Grande", "Bela Vista"],
+  ["Rato", "Rossio", "Restauradores", "Parque", "Intendente"],
 ];
 // A esta distância de qualquer outro alvo, o centro de um comboio só pode ser para ele.
 const MINIMUM_FREE_TRAIN_DISTANCE_PX = 10;
@@ -400,21 +401,23 @@ test.describe("mapa da rede", () => {
     await expect(page).toHaveURL(/\/lisboa\/estacoes\/alameda$/);
   });
 
-  test("com a rede cheia de comboios, tocar numa estação abre essa estação", { tag: "@todos-dispositivos" }, async ({ page, hasTouch }) => {
-    await mockDenseNetwork(page);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await openMap3D(page);
-    await expect.poll(() => mapTrains(page).count()).toBeGreaterThanOrEqual(40);
+  for (const stationNames of TAPPED_STATION_GROUPS) {
+    test(`com a rede cheia de comboios, tocar numa estação abre essa estação (${stationNames.join(", ")})`, { tag: "@todos-dispositivos" }, async ({ page, hasTouch }) => {
+      await mockDenseNetwork(page);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openMap3D(page);
+      await expect.poll(() => mapTrains(page).count()).toBeGreaterThanOrEqual(40);
 
-    for (const stationName of TAPPED_STATION_NAMES) {
-      await waitForCameraToStop(page, 0.5);
-      await tapAt(page, await elementCenter(stationButton(page, stationName)), hasTouch);
+      for (const stationName of stationNames) {
+        await waitForCameraToStop(page, 0.5);
+        await tapAt(page, await elementCenter(stationButton(page, stationName)), hasTouch);
 
-      await expect(stationDetails(page, stationName), stationName).toBeVisible();
-      await page.getByRole("button", { name: "Fechar detalhes" }).click();
-      await page.getByRole("button", { name: "Centrar a rede" }).click();
-    }
-  });
+        await expect(stationDetails(page, stationName), stationName).toBeVisible();
+        await page.getByRole("button", { name: "Fechar detalhes" }).click();
+        await page.getByRole("button", { name: "Centrar a rede" }).click();
+      }
+    });
+  }
 
   test("com a rede cheia e o mapa aproximado, tocar num comboio abre esse comboio", { tag: "@todos-dispositivos" }, async ({ page, hasTouch }) => {
     await mockDenseNetwork(page);
