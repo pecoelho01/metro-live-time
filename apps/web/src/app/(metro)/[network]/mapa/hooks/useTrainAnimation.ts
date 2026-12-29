@@ -3,13 +3,14 @@
 import type { GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useEffect, useState, type RefObject } from "react";
 import { liveTrainTrackPosition, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
-import { lisbonTracks } from "@/app/(metro)/[network]/mapa/lib/map-network";
+import { laneCoordinate, lisbonTracks } from "@/app/(metro)/[network]/mapa/lib/map-network";
 import { lineColor, TRAINS_SOURCE } from "@/app/(metro)/[network]/mapa/lib/map-style";
-import { pointAtDistance, type Coordinate } from "@/app/(metro)/[network]/mapa/lib/track-geometry";
-import { carriagePolygons, trainHeight, trainScale } from "@/app/(metro)/[network]/mapa/lib/train-shapes";
+import type { Coordinate } from "@/app/(metro)/[network]/mapa/lib/track-geometry";
+import { carriagePolygons, trainHeight, trainLane, trainScale } from "@/app/(metro)/[network]/mapa/lib/train-shapes";
 
 // Cerca de 25 fotogramas por segundo; com menos movimento, um por segundo.
 const FRAME_INTERVAL_MS = 40;
+const MAXIMUM_SCALE_DRIFT = 0.1;
 const REDUCED_MOTION_FRAME_INTERVAL_MS = 1_000;
 
 interface TrainAnimation {
@@ -52,15 +53,21 @@ export function useTrainAnimation(animation: TrainAnimation) {
     let frame = 0;
     let lastDrawAt = 0;
     let lastSignature = "";
+    let drawnScale = 0;
 
     function draw() {
       const source = isContextLostRef.current ? undefined : map?.getSource<GeoJSONSource>(TRAINS_SOURCE);
-      // Durante um gesto, os comboios quase não se movem: redesenhá-los só tirava fluidez.
-      if (!map || !source || map.isMoving()) {
+      if (!map || !source) {
         return;
       }
 
       const scale = trainScale(map.getZoom());
+      // Durante um gesto, os comboios quase não se movem e redesenhá-los só tirava fluidez, a não ser que o zoom
+      // já os tenha afastado das vias.
+      if (map.isMoving() && Math.abs(scale / drawnScale - 1) < MAXIMUM_SCALE_DRIFT) {
+        return;
+      }
+      drawnScale = scale;
       const now = Date.now();
       const visibleTrains = trains.flatMap((train) => {
         const track = lisbonTracks[train.line];
@@ -73,10 +80,11 @@ export function useTrainAnimation(animation: TrainAnimation) {
           return [];
         }
 
-        const { coordinate } = pointAtDistance(track, position.distance);
+        const lane = trainLane(position.direction, scale);
+        const coordinate = laneCoordinate(track, position.distance, lane);
         marker?.setLngLat(coordinate);
         followTrain(train.id, coordinate);
-        return [{ train, track, distance: position.distance }];
+        return [{ train, track, lane, distance: position.distance }];
       });
 
       // Sem movimento nem mudança de zoom, os dados ficam como estão e o mapa pode parar de desenhar.
@@ -88,9 +96,9 @@ export function useTrainAnimation(animation: TrainAnimation) {
       sentTrainCount = visibleTrains.length;
       source.setData({
         type: "FeatureCollection",
-        features: visibleTrains.flatMap(({ train, track, distance }) => {
+        features: visibleTrains.flatMap(({ train, track, lane, distance }) => {
           const properties = { color: lineColor(lineClasses[train.line]), height: trainHeight(scale) };
-          return carriagePolygons(track, distance, scale).map((ring) => ({
+          return carriagePolygons(track, distance, scale, lane).map((ring) => ({
             type: "Feature" as const,
             geometry: { type: "Polygon" as const, coordinates: [ring] },
             properties,

@@ -122,6 +122,14 @@
   stroke-width: 8;
 }
 
+/* O intervalo entre as duas vias, uma para cada sentido. */
+.metro-map-line-gap {
+  fill: none;
+  stroke: #edf3f5;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+
 .metro-map-line.blue {
   stroke: var(--blue);
 }

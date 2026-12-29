@@ -22,6 +22,9 @@ import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 // Os nomes mantêm este tamanho no ecrã seja qual for o zoom.
 const STATION_LABEL_SIZE_PX = 13;
 const STATION_LABEL_OUTLINE_PX = 4;
+/** Do eixo da linha a cada via: meia altura do comboio, com o contorno, e uma folga. */
+const LANE_OFFSET = 12;
+const RAIL_WIDTH = 7;
 
 export function NetworkMapDiagram({
   network,
@@ -104,11 +107,18 @@ export function NetworkMapDiagram({
           </g>
           <g className="metro-map-lines">
             {visibleLines.map(([line, route]) => (
-              <polyline
-                className={`metro-map-line ${network.lineClass[line] || ""}`}
-                points={routePoints(route, projection.points)}
-                key={line}
-              />
+              <g key={line}>
+                <polyline
+                  className={`metro-map-line ${network.lineClass[line] || ""}`}
+                  points={routePoints(route, projection.points)}
+                  style={{ strokeWidth: (2 * LANE_OFFSET + RAIL_WIDTH) * markerScale }}
+                />
+                <polyline
+                  className="metro-map-line-gap"
+                  points={routePoints(route, projection.points)}
+                  style={{ strokeWidth: (2 * LANE_OFFSET - RAIL_WIDTH) * markerScale }}
+                />
+              </g>
             ))}
           </g>
           <g className="metro-map-stations">
@@ -248,6 +258,8 @@ function MapTrain({ train, position, selected, markerScale, lineClass, onSelect 
         `translate(${position.x.toFixed(1)} ${position.y.toFixed(1)})`,
         `rotate(${position.angle.toFixed(1)})`,
         `scale(${markerScale})`,
+        // À esquerda do sentido da marcha, como circula o Metro de Lisboa.
+        `translate(0 ${-LANE_OFFSET})`,
       ].join(" ")}
       role="button"
       tabIndex={0}

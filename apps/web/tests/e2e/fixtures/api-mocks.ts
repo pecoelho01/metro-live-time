@@ -77,6 +77,15 @@ export const PARTIAL_WAITING_RESPONSE = {
   codigo: "200",
 };
 
+/** Um comboio em cada sentido da Amarela, no mesmo ponto entre Picoas e Saldanha (105 s de viagem). */
+const CROSSING_WAITING_RESPONSE = {
+  resposta: [
+    { stop_id: "SA", linha: "Amarela", destino: "43", comboio: "1A", tempoChegada1: "52" },
+    { stop_id: "PI", linha: "Amarela", destino: "48", comboio: "2A", tempoChegada1: "53" },
+  ],
+  codigo: "200",
+};
+
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 const MAP_TILES_HOST = "tiles.openfreemap.org";
 export const MAP_STYLES_URL = `https://${MAP_TILES_HOST}/styles/**`;
@@ -129,6 +138,11 @@ export async function mockInterruptedLines(page: Page, interruptedLines: LisbonL
 /** Marquês de Pombal passa a ter um sentido "agora" (menos de 3 min), um "em breve" (3 a 5 min) e um normal. */
 export async function mockNearbyTrains(page: Page) {
   await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: NEARBY_WAITING_RESPONSE }));
+}
+
+/** A rede passa a ter só dois comboios, a cruzarem-se. */
+export async function mockCrossingTrains(page: Page) {
+  await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: CROSSING_WAITING_RESPONSE }));
 }
 
 /** Marquês de Pombal passa a ter tempo real só no sentido Odivelas; os restantes são estimados. */

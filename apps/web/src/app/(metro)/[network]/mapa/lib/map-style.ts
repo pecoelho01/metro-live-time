@@ -1,10 +1,17 @@
-import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap, SymbolLayerSpecification } from "maplibre-gl";
+import type { CustomLayerInterface, ExpressionSpecification, LayerSpecification, Map as MapLibreMap, SymbolLayerSpecification } from "maplibre-gl";
 import { lisbonTracks } from "@/app/(metro)/[network]/mapa/lib/map-network";
+import { FIXED_SIZE_ZOOM, laneOffset, trainScale } from "@/app/(metro)/[network]/mapa/lib/train-shapes";
 
 export const TRACKS_SOURCE = "metro-tracks";
 export const TRAINS_SOURCE = "metro-trains";
-export const TRACK_LAYERS = ["metro-track-casing", "metro-track"];
+const TRACK_CASING_LAYER = "metro-track-casing";
+const LEFT_RAIL_LAYER = "metro-track-left";
+const RIGHT_RAIL_LAYER = "metro-track-right";
+export const TRACK_LAYERS = [TRACK_CASING_LAYER, LEFT_RAIL_LAYER, RIGHT_RAIL_LAYER];
 export const DIMMED_LINE_OPACITY = 0.15;
+
+export const MINIMUM_ZOOM = 10;
+export const MAXIMUM_ZOOM = 18;
 
 export type MapTheme = "light" | "dark";
 
@@ -21,6 +28,22 @@ const DEFAULT_BUILDING_HEIGHT_METERS = 8;
 const STREET_NAMES_MINIMUM_ZOOM = 14;
 // Dos nomes de lugares, só ficam os concelhos: os bairros e "Lisboa" tapavam as estações.
 const HIDDEN_PLACE_LABELS = /city|other|suburb|village/;
+// As vias são pintadas por cima dos prédios. Sem apagar a profundidade destes, um prédio à frente cortava o comboio
+// e deixava a via à vista.
+const CLEAR_BUILDINGS_DEPTH_LAYER: CustomLayerInterface = {
+  id: "metro-clear-buildings-depth",
+  type: "custom",
+  renderingMode: "3d",
+  render(gl) {
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+  },
+};
+const CASING_EXTRA_PX = 2.5;
+const MINIMUM_RAIL_PX = 2.6;
+const RAIL_SHARE_OF_LANE = 0.35;
+// Mosaicos de 512 px, à latitude de Lisboa.
+const METERS_PER_PIXEL_AT_ZOOM_0 = 40_075_017 * Math.cos(38.74 * Math.PI / 180) / 512;
 const HIDDEN_ROAD_SIGNS = /shield|oneway/;
 const INTERCHANGE_LABELS_MINIMUM_ZOOM = 12;
 const ALL_LABELS_MINIMUM_ZOOM = 14;
@@ -55,6 +78,7 @@ export function addMetroLayers(map: MapLibreMap, lineClasses: Record<string, str
   addBuildings(map);
   addTracks(map, lineClasses);
   map.addSource(TRAINS_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer(CLEAR_BUILDINGS_DEPTH_LAYER);
   map.addLayer({
     id: TRAINS_SOURCE,
     type: "fill-extrusion",
@@ -131,24 +155,50 @@ function addTracks(map: MapLibreMap, lineClasses: Record<string, string>) {
     },
   });
 
-  const [casingLayer, trackLayer] = TRACK_LAYERS;
   const layout = { "line-cap": "round", "line-join": "round" } as const;
   map.addLayer({
-    id: casingLayer,
+    id: TRACK_CASING_LAYER,
     type: "line",
     source: TRACKS_SOURCE,
     layout,
-    paint: { "line-color": CASING_COLORS[documentTheme()], "line-width": zoomWidth(4, 10, 40) },
+    paint: { "line-color": CASING_COLORS[documentTheme()], "line-width": zoomPixels(casingPixels) },
   });
-  map.addLayer({
-    id: trackLayer,
-    type: "line",
-    source: TRACKS_SOURCE,
-    layout,
-    paint: { "line-color": ["get", "color"], "line-width": zoomWidth(2.5, 6, 28) },
-  });
+  // Uma via para cada sentido, à mesma distância do eixo que os comboios.
+  for (const [id, side] of [[LEFT_RAIL_LAYER, -1], [RIGHT_RAIL_LAYER, 1]] as const) {
+    map.addLayer({
+      id,
+      type: "line",
+      source: TRACKS_SOURCE,
+      layout,
+      paint: {
+        "line-color": ["get", "color"],
+        "line-width": zoomPixels(railPixels),
+        "line-offset": zoomPixels((zoom) => side * lanePixels(zoom)),
+      },
+    });
+  }
 }
 
-function zoomWidth(atZoom10: number, atZoom14: number, atZoom18: number): ExpressionSpecification {
-  return ["interpolate", ["exponential", 1.6], ["zoom"], 10, atZoom10, 14, atZoom14, 18, atZoom18];
+/** Píxeis do eixo da linha a cada via. */
+export function lanePixels(zoom: number): number {
+  return laneOffset(trainScale(zoom)) / (METERS_PER_PIXEL_AT_ZOOM_0 / 2 ** zoom);
+}
+
+/** O contorno cobre as duas vias e o intervalo entre elas. */
+function casingPixels(zoom: number): number {
+  return 2 * lanePixels(zoom) + railPixels(zoom) + CASING_EXTRA_PX;
+}
+
+function railPixels(zoom: number): number {
+  return Math.max(MINIMUM_RAIL_PX, lanePixels(zoom) * RAIL_SHARE_OF_LANE);
+}
+
+/** Entre estes zooms, os tamanhos em metros crescem com 2^zoom, por isso a interpolação é exata. */
+function zoomPixels(pixels: (zoom: number) => number): ExpressionSpecification {
+  return [
+    "interpolate", ["exponential", 2], ["zoom"],
+    MINIMUM_ZOOM, pixels(MINIMUM_ZOOM),
+    FIXED_SIZE_ZOOM, pixels(FIXED_SIZE_ZOOM),
+    MAXIMUM_ZOOM, pixels(MAXIMUM_ZOOM),
+  ];
 }

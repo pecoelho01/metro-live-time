@@ -12,44 +12,63 @@ const CARRIAGE_LENGTH_METERS = 17;
 const CARRIAGE_GAP_METERS = 1.5;
 const CARRIAGE_HALF_WIDTH_METERS = 3.2;
 // Folga fixa na largura, para as carruagens sobressaírem do traçado mesmo ao perto.
-const CARRIAGE_EXTRA_HALF_WIDTH_METERS = 2;
+const CARRIAGE_EXTRA_HALF_WIDTH_METERS = 1;
 const CARRIAGE_HEIGHT_METERS = 7;
-// Altura mínima acima dos prédios baixos, para os comboios não ficarem tapados.
-const CARRIAGE_CLEARANCE_METERS = 16;
+// De cada lado do eixo. Com o mapa inclinado, uma folga menor desaparece atrás da altura do comboio da frente.
+const LANE_CLEARANCE_METERS = 2;
 const MINIMUM_SCALE = 2.4;
 // Zoom em que a escala chega a 1; abaixo dele, o comboio cresce para se manter visível.
 const NATURAL_SIZE_ZOOM = 15.2;
+/** A partir deste zoom, o comboio e as vias têm um tamanho fixo no terreno. */
+export const FIXED_SIZE_ZOOM = NATURAL_SIZE_ZOOM - Math.log2(MINIMUM_SCALE);
 
 /** Ampliação dos comboios segundo o zoom, para terem um tamanho mínimo visível ao longe. */
 export function trainScale(zoom: number): number {
   return Math.max(MINIMUM_SCALE, 2 ** (NATURAL_SIZE_ZOOM - zoom));
 }
 
-export function trainHeight(scale: number): number {
-  return CARRIAGE_HEIGHT_METERS * scale + CARRIAGE_CLEARANCE_METERS;
+/** Metros do eixo da linha a cada uma das duas vias, para os comboios se cruzarem sem se tocarem. */
+export function laneOffset(scale: number): number {
+  return carriageHalfWidth(scale) + LANE_CLEARANCE_METERS * scale;
 }
 
-/** Um polígono fechado por carruagem, ao longo do traçado e centrado na distância do comboio. */
-export function carriagePolygons(track: Track, distance: number, scale: number): Coordinate[][] {
+/**
+ * Posição da via de um comboio em relação ao eixo, em metros para a direita do traçado. O Metro de Lisboa circula
+ * pela esquerda (confirmado nos dois sentidos das quatro linhas no OpenStreetMap).
+ */
+export function trainLane(direction: 1 | -1, scale: number): number {
+  return -direction * laneOffset(scale);
+}
+
+function carriageHalfWidth(scale: number): number {
+  return CARRIAGE_HALF_WIDTH_METERS * scale + CARRIAGE_EXTRA_HALF_WIDTH_METERS;
+}
+
+export function trainHeight(scale: number): number {
+  return CARRIAGE_HEIGHT_METERS * scale;
+}
+
+/** Um polígono fechado por carruagem, ao longo da via (`lane`, em metros) e centrado na distância do comboio. */
+export function carriagePolygons(track: Track, distance: number, scale: number, lane: number): Coordinate[][] {
   const length = CARRIAGE_LENGTH_METERS * scale;
   const step = length + CARRIAGE_GAP_METERS * scale;
   const halfTrain = (step * CARRIAGES) / 2;
   // Nos terminais, o comboio encosta ao fim da linha em vez de sair do traçado.
   const center = Math.max(halfTrain, Math.min(trackLength(track) - halfTrain, distance));
-  const halfWidth = CARRIAGE_HALF_WIDTH_METERS * scale + CARRIAGE_EXTRA_HALF_WIDTH_METERS;
+  const halfWidth = carriageHalfWidth(scale);
 
   return Array.from({ length: CARRIAGES }, (_, carriage) => {
     const start = center - halfTrain + carriage * step;
-    return corridorPolygon(track, start, start + length, halfWidth);
+    return corridorPolygon(track, start, start + length, { left: lane - halfWidth, right: lane + halfWidth });
   });
 }
 
-function corridorPolygon(track: Track, start: number, end: number, halfWidth: number): Coordinate[] {
+function corridorPolygon(track: Track, start: number, end: number, edges: { left: number; right: number }): Coordinate[] {
   const path = sliceTrack(track, start, end);
   const startBearing = pointAtDistance(track, start).bearing;
   const endBearing = pointAtDistance(track, end).bearing;
 
-  function side(angle: number) {
+  function side(offset: number) {
     return path.map((point, index) => {
       // Nos vértices interiores, o rumo vem do segmento que liga os vizinhos.
       const isFirst = index === 0;
@@ -58,12 +77,12 @@ function corridorPolygon(track: Track, start: number, end: number, halfWidth: nu
       if (!isFirst && !isLast) {
         bearing = averageBearing(path[index - 1], path[index + 1]);
       }
-      return offsetCoordinate(point, bearing + angle, halfWidth);
+      return offsetCoordinate(point, bearing + 90, offset);
     });
   }
 
-  const right = side(90);
-  return [...right, ...side(-90).reverse(), right[0]];
+  const right = side(edges.right);
+  return [...right, ...side(edges.left).reverse(), right[0]];
 }
 
 function averageBearing(before: Coordinate, after: Coordinate): number {

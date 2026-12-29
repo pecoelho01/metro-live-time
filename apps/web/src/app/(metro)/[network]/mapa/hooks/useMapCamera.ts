@@ -4,16 +4,15 @@ import type { EaseToOptions, Map as MapLibreMap, MapLibreEvent } from "maplibre-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fitCamera } from "@/app/(metro)/[network]/mapa/lib/camera-fit";
 import { lisbonTracks } from "@/app/(metro)/[network]/mapa/lib/map-network";
+import { MAXIMUM_ZOOM, MINIMUM_ZOOM } from "@/app/(metro)/[network]/mapa/lib/map-style";
 import type { Coordinate } from "@/app/(metro)/[network]/mapa/lib/track-geometry";
 
 const TILTED_VIEW = { pitch: 58, bearing: -18 };
 // Num telemóvel ao alto, menos inclinação para a rede aproveitar a altura do ecrã.
 const PORTRAIT_TILTED_VIEW = { pitch: 40, bearing: -18 };
 const FLAT_VIEW = { pitch: 0, bearing: 0 };
-export const MINIMUM_ZOOM = 10;
-export const MAXIMUM_ZOOM = 18;
 export const STATION_ZOOM = 15;
-const TRAIN_ZOOM = 15.5;
+export const TRAIN_ZOOM = 15.5;
 // Valor por omissão do MapLibre, em graus.
 const VERTICAL_FIELD_OF_VIEW = 36.87;
 const CAMERA_DURATION_MS = 1_200;

@@ -1,4 +1,4 @@
-import { MAP_STYLES_URL, mockApiFailure, mockMapStyleFailure } from "../fixtures/api-mocks";
+import { MAP_STYLES_URL, mockApiFailure, mockCrossingTrains, mockMapStyleFailure } from "../fixtures/api-mocks";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import {
   countMapPixels,
@@ -7,6 +7,7 @@ import {
   distance,
   elementCenter,
   mapTrains,
+  openDiagram,
   openMap3D,
   stationButton,
   stationDetails,
@@ -159,6 +160,8 @@ test.describe("mapa da rede (desenho)", () => {
   const LINE_TOKENS = ["--blue", "--yellow", "--green", "--red"];
   // Muito menos do que ocupa o traçado de uma linha, muito mais do que o ruído dos contornos.
   const DRAWN_LINE_PIXELS = 300;
+  // Ao seguir um comboio, cada um tem cerca de 13 px de largura.
+  const MINIMUM_CROSSING_DISTANCE_PX = 14;
 
   test("desenha as quatro linhas e os comboios no WebGL", async ({ page }) => {
     await openMap3D(page);
@@ -167,6 +170,34 @@ test.describe("mapa da rede (desenho)", () => {
     for (const token of LINE_TOKENS) {
       await expect.poll(() => countMapPixels(page, token), { message: token }).toBeGreaterThan(DRAWN_LINE_PIXELS);
     }
+  });
+
+  test("dois comboios em sentidos opostos cruzam-se em vias separadas", async ({ page }) => {
+    await mockCrossingTrains(page);
+    await openMap3D(page);
+    await expect(mapTrains(page)).toHaveCount(2);
+
+    await mapTrains(page).first().focus();
+    await page.keyboard.press("Enter");
+    await waitForCameraToStop(page, 1);
+
+    const [first, second] = await Promise.all([0, 1].map((index) => elementCenter(mapTrains(page).nth(index))));
+    expect(distance(first, second)).toBeGreaterThan(MINIMUM_CROSSING_DISTANCE_PX);
+  });
+
+  test("no diagrama, dois comboios em sentidos opostos não se sobrepõem", async ({ page }) => {
+    await mockCrossingTrains(page);
+    await openDiagram(page);
+    await expect(diagramTrains(page)).toHaveCount(2);
+
+    // As distâncias medem-se no referencial de um dos comboios, em que ele tem a altura do seu retângulo.
+    const gap = await diagramTrains(page).evaluateAll(([first, second]) => {
+      const [firstBody, secondBody] = [first, second]
+        .map((train) => train.querySelector<SVGRectElement>(".metro-map-train__body")!);
+      const secondToFirst = firstBody.getScreenCTM()!.inverse().multiply(secondBody.getScreenCTM()!);
+      return Math.abs(secondToFirst.f) - firstBody.height.baseVal.value;
+    });
+    expect(gap).toBeGreaterThan(0);
   });
 
   test("volta a desenhar as linhas, com o filtro, depois de mudar o tema", async ({ page }) => {

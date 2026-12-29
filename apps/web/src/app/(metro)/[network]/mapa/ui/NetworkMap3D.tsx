@@ -3,18 +3,21 @@
 import "@/app/(metro)/[network]/mapa/ui/network-map-3d.css";
 import type { ExpressionSpecification, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MAXIMUM_ZOOM, MINIMUM_ZOOM, networkCamera, STATION_ZOOM, tiltedView, useMapCamera } from "@/app/(metro)/[network]/mapa/hooks/useMapCamera";
+import { networkCamera, STATION_ZOOM, tiltedView, TRAIN_ZOOM, useMapCamera } from "@/app/(metro)/[network]/mapa/hooks/useMapCamera";
 import { useMapLibre } from "@/app/(metro)/[network]/mapa/hooks/useMapLibre";
 import { useTrainAnimation } from "@/app/(metro)/[network]/mapa/hooks/useTrainAnimation";
 import { liveTrainTrackPosition, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
-import { lisbonTracks, stationCoordinate } from "@/app/(metro)/[network]/mapa/lib/map-network";
+import { laneCoordinate, lisbonTracks, stationCoordinate } from "@/app/(metro)/[network]/mapa/lib/map-network";
 import {
   addMetroLayers,
   DIMMED_LINE_OPACITY,
   mapStationLabelLevel,
+  MAXIMUM_ZOOM,
+  MINIMUM_ZOOM,
   TRACK_LAYERS,
 } from "@/app/(metro)/[network]/mapa/lib/map-style";
-import { pointAtDistance, type Coordinate } from "@/app/(metro)/[network]/mapa/lib/track-geometry";
+import type { Coordinate } from "@/app/(metro)/[network]/mapa/lib/track-geometry";
+import { trainLane, trainScale } from "@/app/(metro)/[network]/mapa/lib/train-shapes";
 import { MapAttribution } from "@/app/(metro)/[network]/mapa/ui/MapAttribution";
 import { StationMarker, TrainMarker } from "@/app/(metro)/[network]/mapa/ui/MapMarkers";
 import { MapZoomControls } from "@/app/(metro)/[network]/mapa/ui/MapZoomControls";
@@ -71,7 +74,7 @@ export const NetworkMap3D = memo(function NetworkMap3D(props: NetworkMap3DProps)
   useEffect(() => {
     const train = trainsRef.current.find((candidate) => candidate.id === selectedTrainId);
     if (train) {
-      startFollowing(train.id, trainCoordinate(train));
+      startFollowing(train.id, trainCoordinate(train, TRAIN_ZOOM));
     } else {
       stopFollowing();
     }
@@ -86,7 +89,7 @@ export const NetworkMap3D = memo(function NetworkMap3D(props: NetworkMap3DProps)
   }, [selectedStationCode, focusPoint]);
 
   function selectTrain(train: LiveTrain) {
-    startFollowing(train.id, trainCoordinate(train));
+    startFollowing(train.id, trainCoordinate(train, TRAIN_ZOOM));
     props.onSelectTrain(train);
   }
 
@@ -141,7 +144,7 @@ export const NetworkMap3D = memo(function NetworkMap3D(props: NetworkMap3DProps)
           train={train}
           selected={train.id === selectedTrainId}
           markersRef={markersRef}
-          getCoordinate={() => trainCoordinate(train)}
+          getCoordinate={() => trainCoordinate(train, map.getZoom())}
           onSelect={selectTrain}
           onKeyboardFocus={focusPoint}
         />
@@ -167,10 +170,11 @@ function initialCamera(container: HTMLElement, preferredStationCode: string) {
   };
 }
 
-function trainCoordinate(train: LiveTrain): Coordinate {
+function trainCoordinate(train: LiveTrain, zoom: number): Coordinate {
   const track = lisbonTracks[train.line];
   const position = liveTrainTrackPosition(train, track);
-  return pointAtDistance(track, position?.distance ?? 0).coordinate;
+  const lane = trainLane(position?.direction ?? train.directionSign, trainScale(zoom));
+  return laneCoordinate(track, position?.distance ?? 0, lane);
 }
 
 /** A lista só muda com os dados ou o filtro, para a animação não recomeçar a cada render. */
