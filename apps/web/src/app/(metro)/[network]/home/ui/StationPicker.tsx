@@ -138,6 +138,7 @@ export function StationPicker({
         groups={favoriteGroups}
         departureStates={favoriteDepartures}
         selectedDepartureGroups={departures.groups}
+        isLoadingDirections={areDirectionsLoading(departures)}
         storageError={storageError}
         onAddGroup={onAddGroup}
         onAddGroupAndSave={onAddGroupAndSave}
@@ -221,6 +222,7 @@ function FavoritesCard({
   groups,
   departureStates,
   selectedDepartureGroups,
+  isLoadingDirections,
   storageError,
   onAddGroup,
   onAddGroupAndSave,
@@ -238,6 +240,7 @@ function FavoritesCard({
   groups: FavoriteGroup[];
   departureStates: Record<string, FavoriteDepartureState>;
   selectedDepartureGroups: DepartureGroup[];
+  isLoadingDirections: boolean;
   storageError: boolean;
   onAddGroup: (name: string, station?: Station) => string | null;
   onAddGroupAndSave: (name: string, station: Station, direction?: string) => string | null;
@@ -276,6 +279,7 @@ function FavoritesCard({
             onToggle={onToggle}
             onSave={onSaveStation}
             departureGroups={selectedDepartureGroups}
+            isLoadingDirections={isLoadingDirections}
             idPrefix="favorites-card"
             onAddGroupAndSave={onAddGroupAndSave}
           />
@@ -471,12 +475,15 @@ function FavoriteDirectionTime({ direction, lineClass }: {
   );
 }
 
-function DirectionSelect({ id, value, departureGroups, onChange }: {
+function DirectionSelect({ id, value, departureGroups, isLoading, onChange }: {
   id: string;
   value: string;
   departureGroups: DepartureGroup[];
+  isLoading: boolean;
   onChange: (directionKey: string) => void;
 }) {
+  const emptyLabel = isLoading ? "A carregar sentidos…" : "Sentido indisponível";
+
   return (
     <select
       className="favorite-save-select"
@@ -488,7 +495,7 @@ function DirectionSelect({ id, value, departureGroups, onChange }: {
         <option value={departureGroup.directionKey} key={departureGroup.directionKey}>
           {departureGroup.line} · {departureGroup.destination}
         </option>
-      )) : <option value="">Sentido indisponível</option>}
+      )) : <option value="">{emptyLabel}</option>}
     </select>
   );
 }
@@ -500,6 +507,7 @@ export function SaveStationMenu({
   onToggle,
   onSave,
   departureGroups,
+  isLoadingDirections,
   idPrefix,
   onAddGroupAndSave,
 }: {
@@ -509,6 +517,7 @@ export function SaveStationMenu({
   onToggle: (station: Station) => void;
   onSave: (station: Station, groupId: string, direction?: string) => void;
   departureGroups: DepartureGroup[];
+  isLoadingDirections: boolean;
   idPrefix: string;
   onAddGroupAndSave: (name: string, station: Station, direction?: string) => string | null;
 }) {
@@ -516,9 +525,12 @@ export function SaveStationMenu({
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [selectedDirectionKey, setSelectedDirectionKey] = useState("");
   const [newGroupName, setNewGroupName] = useState("");
-  const selectedDirection = selectedDirectionKey || departureGroups[0]?.directionKey || "";
   // O grupo escolhido pode ter sido eliminado noutro separador com o pop-up aberto.
-  const isSelectedGroupAvailable = groups.some((group) => group.id === selectedGroupId);
+  const selectedGroup = groups.find((group) => group.id === selectedGroupId);
+  const savedDirectionKey = selectedGroup?.stationDirections?.[station.code];
+  // Sem escolha do utilizador, propõe o sentido já guardado no grupo, para guardar outra vez não o trocar.
+  const proposedDirection = departureGroups.find((group) => group.directionKey === savedDirectionKey) ?? departureGroups[0];
+  const selectedDirection = selectedDirectionKey || proposedDirection?.directionKey || "";
   const directionId = `${idPrefix}-direction-choice`;
   const groupSelectId = `${idPrefix}-group-choice`;
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -599,6 +611,7 @@ export function SaveStationMenu({
             id={directionId}
             value={selectedDirection}
             departureGroups={departureGroups}
+            isLoading={isLoadingDirections}
             onChange={setSelectedDirectionKey}
           />
           {groups.length > 0 ? (
@@ -613,7 +626,11 @@ export function SaveStationMenu({
                 <option value="">Escolher grupo</option>
                 {groups.map((group) => <option value={group.id} key={group.id}>{group.name}</option>)}
               </select>
-              <button type="button" disabled={!isSelectedGroupAvailable} onClick={saveInSelectedGroup}>
+              <button
+                type="button"
+                disabled={isLoadingDirections || !selectedGroup}
+                onClick={saveInSelectedGroup}
+              >
                 Guardar no grupo
               </button>
             </div>
@@ -626,7 +643,7 @@ export function SaveStationMenu({
               placeholder="Novo grupo"
               aria-label="Nome do novo grupo"
             />
-            <button type="submit">Criar e guardar</button>
+            <button type="submit" disabled={isLoadingDirections}>Criar e guardar</button>
           </form>
         </div>
       ) : null}
@@ -634,8 +651,13 @@ export function SaveStationMenu({
   );
 }
 
+/** Só o primeiro carregamento: `loading` volta a ser verdadeiro em cada atualização. */
+export function areDirectionsLoading(departures: DeparturesViewState): boolean {
+  return departures.loading && !departures.updatedAt;
+}
+
 function departureStatusLabel(departures: DeparturesViewState): string | null {
-  if (departures.loading && !departures.updatedAt) {
+  if (areDirectionsLoading(departures)) {
     return "A iniciar";
   }
   if (departures.estimatedFallback) {

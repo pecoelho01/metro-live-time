@@ -2,8 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SaveStationMenu } from "@/app/(metro)/[network]/home/ui/StationPicker";
-import { StationPicker } from "@/app/(metro)/[network]/home/ui/StationPicker";
+import { areDirectionsLoading, SaveStationMenu, StationPicker } from "@/app/(metro)/[network]/home/ui/StationPicker";
 import { getNetworkById } from "@/app/lib/metro/config";
 import type { DeparturesViewState } from "@/app/(metro)/[network]/home/lib/types";
 import type { FavoriteDepartureState } from "@/app/(metro)/[network]/home/hooks/useFavoriteDepartures";
@@ -54,6 +53,7 @@ describe("SaveStationMenu", () => {
           onToggle={vi.fn()}
           onSave={onSave}
           departureGroups={departureGroups}
+          isLoadingDirections={false}
           idPrefix="favorites-card"
           onAddGroupAndSave={onAddGroupAndSave}
         />
@@ -64,6 +64,7 @@ describe("SaveStationMenu", () => {
           onToggle={vi.fn()}
           onSave={onSave}
           departureGroups={departureGroups}
+          isLoadingDirections={false}
           idPrefix="station-results"
           onAddGroupAndSave={onAddGroupAndSave}
         />
@@ -98,6 +99,7 @@ describe("SaveStationMenu", () => {
         onToggle={vi.fn()}
         onSave={onSave}
         departureGroups={departureGroups}
+        isLoadingDirections={false}
         idPrefix="station-results"
         onAddGroupAndSave={vi.fn(() => "new-group")}
       />,
@@ -114,6 +116,7 @@ describe("SaveStationMenu", () => {
         onToggle={vi.fn()}
         onSave={onSave}
         departureGroups={departureGroups}
+        isLoadingDirections={false}
         idPrefix="station-results"
         onAddGroupAndSave={vi.fn(() => "new-group")}
       />,
@@ -137,6 +140,7 @@ describe("SaveStationMenu", () => {
         onToggle={onToggle}
         onSave={onSave}
         departureGroups={departureGroups}
+        isLoadingDirections={false}
         idPrefix="station-results"
         onAddGroupAndSave={vi.fn(() => "new-group")}
       />,
@@ -162,6 +166,7 @@ describe("SaveStationMenu", () => {
       onToggle: vi.fn(),
       onSave: vi.fn(),
       departureGroups,
+      isLoadingDirections: false,
       idPrefix: "station-results",
       onAddGroupAndSave: vi.fn(() => "new-group"),
     };
@@ -186,6 +191,7 @@ describe("SaveStationMenu", () => {
         onToggle={vi.fn()}
         onSave={vi.fn()}
         departureGroups={departureGroups}
+        isLoadingDirections={false}
         idPrefix="station-results"
         onAddGroupAndSave={vi.fn(() => "new-group")}
       />,
@@ -210,6 +216,7 @@ describe("SaveStationMenu", () => {
         onToggle={vi.fn()}
         onSave={onSave}
         departureGroups={departureGroups}
+        isLoadingDirections={false}
         idPrefix="station-results"
         onAddGroupAndSave={onAddGroupAndSave}
       />,
@@ -223,6 +230,129 @@ describe("SaveStationMenu", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
     expect(onAddGroupAndSave).not.toHaveBeenCalled();
+  });
+});
+
+describe("SaveStationMenu enquanto os sentidos carregam", () => {
+  const defaultGroup = { id: "my-favorites", name: "Os meus favoritos", stationCodes: [] };
+
+  function menuProps() {
+    return {
+      station,
+      groups: [defaultGroup],
+      onToggle: vi.fn(),
+      onSave: vi.fn(),
+      idPrefix: "station-results",
+      onAddGroupAndSave: vi.fn(() => "new-group"),
+    };
+  }
+
+  function fillForm(openButtonName: string) {
+    fireEvent.click(screen.getByRole("button", { name: openButtonName }));
+    fireEvent.change(screen.getByLabelText("Guardar num grupo"), { target: { value: defaultGroup.id } });
+    fireEvent.change(screen.getByLabelText("Nome do novo grupo"), { target: { value: "Casa" } });
+  }
+
+  function saveButtons() {
+    return [
+      screen.getByRole("button", { name: "Guardar no grupo" }),
+      screen.getByRole("button", { name: "Criar e guardar" }),
+    ];
+  }
+
+  function saveWithBothButtons(openButtonName: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Guardar no grupo" }));
+    fireEvent.click(screen.getByRole("button", { name: openButtonName }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar e guardar" }));
+  }
+
+  it.each([
+    { state: "nova", isFavorite: false, openButtonName: "Guardar estação" },
+    { state: "já guardada", isFavorite: true, openButtonName: "Abrir opções do favorito" },
+  ])("só deixa guardar uma estação $state depois de chegarem os sentidos", ({ isFavorite, openButtonName }) => {
+    const props = { ...menuProps(), isFavorite };
+    const view = render(<SaveStationMenu {...props} departureGroups={[]} isLoadingDirections />);
+    fillForm(openButtonName);
+
+    expect(screen.getByRole("option", { name: "A carregar sentidos…" })).toBeTruthy();
+    for (const button of saveButtons()) expect(button).toHaveProperty("disabled", true);
+
+    view.rerender(<SaveStationMenu {...props} departureGroups={departureGroups} isLoadingDirections={false} />);
+    saveWithBothButtons(openButtonName);
+
+    expect(props.onSave).toHaveBeenCalledWith(station, defaultGroup.id, "Amarela toward-start");
+    expect(props.onAddGroupAndSave).toHaveBeenCalledWith("Casa", station, "Amarela toward-start");
+  });
+
+  it("deixa guardar quando o carregamento termina sem sentidos", () => {
+    const props = { ...menuProps(), isFavorite: false };
+    render(<SaveStationMenu {...props} departureGroups={[]} isLoadingDirections={false} />);
+    fillForm("Guardar estação");
+
+    expect(screen.getByRole("option", { name: "Sentido indisponível" })).toBeTruthy();
+    saveWithBothButtons("Guardar estação");
+
+    expect(props.onSave).toHaveBeenCalledWith(station, defaultGroup.id, "");
+    expect(props.onAddGroupAndSave).toHaveBeenCalledWith("Casa", station, "");
+  });
+});
+
+describe("SaveStationMenu com a estação já guardada num grupo", () => {
+  function openMenuAndChooseHome({ chosenDirection }: { chosenDirection?: string } = {}) {
+    const onSave = vi.fn();
+    const homeGroup = {
+      id: "home",
+      name: "Casa",
+      stationCodes: [station.code],
+      stationDirections: { [station.code]: "Amarela toward-end" },
+    };
+    render(
+      <SaveStationMenu
+        station={station}
+        isFavorite
+        groups={[homeGroup, { id: "faculty", name: "Faculdade", stationCodes: [] }]}
+        onToggle={vi.fn()}
+        onSave={onSave}
+        departureGroups={departureGroups}
+        isLoadingDirections={false}
+        idPrefix="station-results"
+        onAddGroupAndSave={vi.fn(() => "new-group")}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Abrir opções do favorito" }));
+    if (chosenDirection) fireEvent.change(screen.getByLabelText("Sentido"), { target: { value: chosenDirection } });
+    fireEvent.change(screen.getByLabelText("Guardar num grupo"), { target: { value: "home" } });
+    return onSave;
+  }
+
+  it("propõe o sentido guardado no grupo escolhido e o primeiro num grupo sem a estação", () => {
+    const onSave = openMenuAndChooseHome();
+    expect(screen.getByLabelText("Sentido")).toHaveProperty("value", "Amarela toward-end");
+
+    fireEvent.change(screen.getByLabelText("Guardar num grupo"), { target: { value: "faculty" } });
+    expect(screen.getByLabelText("Sentido")).toHaveProperty("value", "Amarela toward-start");
+
+    fireEvent.change(screen.getByLabelText("Guardar num grupo"), { target: { value: "home" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar no grupo" }));
+    expect(onSave).toHaveBeenCalledWith(station, "home", "Amarela toward-end");
+  });
+
+  it("mantém o sentido que o utilizador já escolheu", () => {
+    const onSave = openMenuAndChooseHome({ chosenDirection: "Amarela toward-start" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Guardar no grupo" }));
+
+    expect(onSave).toHaveBeenCalledWith(station, "home", "Amarela toward-start");
+  });
+});
+
+describe("areDirectionsLoading", () => {
+  it.each([
+    { moment: "no primeiro carregamento", loading: true, updatedAt: null, expected: true },
+    { moment: "numa atualização periódica", loading: true, updatedAt: new Date(), expected: false },
+    { moment: "depois de carregar", loading: false, updatedAt: new Date(), expected: false },
+  ])("devolve $expected $moment, mesmo sem sentidos", ({ loading, updatedAt, expected }) => {
+    expect(areDirectionsLoading({ ...emptyDepartures(), loading, updatedAt })).toBe(expected);
   });
 });
 
