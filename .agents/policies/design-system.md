@@ -47,7 +47,7 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 | Cartão dentro de um painel | `--content-bg-soft` | `--content-border` | `--glass-radius-card` |
 | Campo de formulário | `--content-bg-soft` + `--content-input-shadow` | `--content-border` | `--radius` (14 px) |
 | Botão secundário e ícone | `--content-bg` | `--content-border` | Cápsula |
-| Controlo segmentado (separadores da estação, escolha do tema) | `--content-bg-soft` + `--content-input-shadow` | `--content-border` | Cápsula |
+| Controlo segmentado (separadores da estação e dos assistentes, escolha do tema) | `--content-bg-soft` + `--content-input-shadow` | `--content-border` | Cápsula |
 | Ação principal e estado ativo | `--glass-active-bg` (sólido) + `--glass-active-shadow` | `--glass-active-border` | Cápsula |
 | Estado e atribuição do mapa | `--chrome` | `--line` | `--radius` |
 | Avisos (`.notice`) | `--notice-bg` | `--notice-border` | `--radius` |

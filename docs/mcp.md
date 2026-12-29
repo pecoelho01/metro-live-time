@@ -22,6 +22,9 @@ só de leitura e sem autenticação.
 
 ## Ligar um cliente
 
+A página `/{rede}/viagem` do site explica, passo a passo, como ligar o ChatGPT ou o
+Claude.
+
 Em clientes que aceitem servidores remotos, indica o endereço e escolhe a opção
 sem autenticação. Nos que usam um ficheiro de configuração:
 

@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { stationMapQuery } from "@/app/(metro)/[network]/home/lib/station-location";
+import { tabForArrowKey } from "@/app/(metro)/[network]/lib/tabs";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 type DetailPanel = "times" | "location" | "accessibility";
@@ -51,10 +52,7 @@ export function StationDetails({ station, network, times }: {
   }, [station.code]);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    // Com modificadores, as setas são atalhos do browser (por exemplo, Alt + ← volta à página anterior).
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-
-    const nextPanel = panelForArrowKey(event.key, activePanel);
+    const nextPanel = tabForArrowKey(event, detailPanels.map((panel) => panel.name), activePanel);
     if (!nextPanel) return;
 
     event.preventDefault();
@@ -117,15 +115,6 @@ export function StationDetails({ station, network, times }: {
       </div>
     </div>
   );
-}
-
-/** Devolve o separador anterior ou seguinte, dando a volta nas pontas, ou `null` se a tecla não for uma seta horizontal. */
-function panelForArrowKey(key: string, activePanel: DetailPanel): DetailPanel | null {
-  if (key !== "ArrowLeft" && key !== "ArrowRight") return null;
-
-  const activeIndex = detailPanels.findIndex((panel) => panel.name === activePanel);
-  const step = key === "ArrowRight" ? 1 : -1;
-  return detailPanels[(activeIndex + step + detailPanels.length) % detailPanels.length].name;
 }
 
 function StationQuickFacts({ station, network, onSelectPanel }: {

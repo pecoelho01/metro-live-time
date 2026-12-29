@@ -1,0 +1,111 @@
+/* Guia para ligar um assistente de IA, na página Viagem. */
+
+@layer features {
+
+.assistant-guide,
+.assistant-card {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.assistant-guide {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.assistant-guide p,
+.assistant-guide h3,
+.assistant-guide ul,
+.assistant-guide ol {
+  margin: 0;
+}
+
+.assistant-guide h3 {
+  font-size: 18px;
+}
+
+.assistant-guide ul,
+.assistant-guide ol {
+  display: grid;
+  gap: 10px;
+  padding-left: 32px;
+}
+
+.assistant-card {
+  padding: 16px;
+}
+
+/* Num elemento em linha, o espaço vertical aumenta o alvo de toque sem afastar as linhas do texto. */
+.assistant-guide a {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  padding-block: 13px;
+  text-underline-offset: 4px;
+}
+
+.assistant-address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.assistant-address code {
+  background: var(--content-bg-soft);
+  border: 1px solid var(--content-border);
+  border-radius: var(--radius);
+  box-shadow: var(--content-input-shadow);
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 10px 14px;
+  user-select: all;
+}
+
+.assistant-address button {
+  border: 1px solid transparent;
+  color: var(--on-active);
+  cursor: pointer;
+  font-weight: 800;
+  min-height: 44px;
+  min-width: 120px;
+  padding: 0 18px;
+}
+
+/* A zona de avisos tem de existir antes do aviso; vazia, sai da grelha para não deixar um espaço a mais. */
+.assistant-card [role="status"]:empty {
+  position: absolute;
+}
+
+.assistant-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 360px;
+}
+
+.assistant-tabs button {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-weight: 750;
+  min-height: 44px;
+}
+
+.assistant-visually-hidden {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+@media (min-width: 960px) {
+  #journeyView .results {
+    margin: 0 auto;
+    max-width: 920px;
+    width: 100%;
+  }
+}
+}

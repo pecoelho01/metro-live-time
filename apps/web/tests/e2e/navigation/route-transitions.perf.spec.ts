@@ -8,7 +8,7 @@ const MAXIMUM_TRANSITION_MS = 1500;
 const MAXIMUM_FEEDBACK_MS = 150;
 const TRANSITIONS = [
   { label: "Linhas", heading: "Linhas" },
-  { label: "Viagem", heading: "Em manutenção" },
+  { label: "Viagem", heading: "Planeia a viagem com a tua IA" },
   { label: "Mapa", heading: "Mapa em tempo real" },
   { label: "Início", heading: "Próximos metros" },
 ];
