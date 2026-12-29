@@ -1,18 +1,14 @@
 "use client";
 
-import type { Route } from "next";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useRef } from "react";
-import { liveTrainPosition, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
-import {
-  createMapProjection,
-  type ProjectedPoint,
-} from "@/app/(metro)/[network]/mapa/lib/map-projection";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { liveTrainProgress, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
+import { createMapProjection } from "@/app/(metro)/[network]/mapa/lib/map-projection";
 import { useLiveNetworkMap } from "@/app/(metro)/[network]/mapa/hooks/useLiveNetworkMap";
-import { ElevatorStatisticsCard } from "@/app/(metro)/[network]/mapa/ui/ElevatorStatisticsCard";
-import { stationSlug } from "@/app/lib/metro/routing";
+import { loadNetworkMap3D } from "@/app/(metro)/[network]/mapa/ui/load-network-map-3d";
+import { StationDetails, TrainDetails } from "@/app/(metro)/[network]/mapa/ui/MapDetails";
+import { MapSummary, useMapSummary } from "@/app/(metro)/[network]/mapa/ui/MapSummary";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 const NetworkMapDiagram = dynamic(
@@ -28,118 +24,108 @@ const NetworkMapDiagram = dynamic(
   },
 );
 
-export function NetworkMap({ network }: { network: NetworkConfig }) {
-  const searchParams = useSearchParams();
-  const followedTrainId = searchParams.get("comboio") || "";
-  const preferredStationCode = searchParams.get("estacao") || "";
-  const liveMap = useLiveNetworkMap(network, followedTrainId, preferredStationCode);
-  const detailsOriginRef = useRef<Element | null>(null);
-  const projection = useMemo(() => createMapProjection(network), [network]);
-  const initialFocusPoint = projection.points[preferredStationCode] ?? null;
+// Carregado à parte, para o MapLibre e o seu CSS não irem para outras páginas.
+const NetworkMap3D = dynamic(loadNetworkMap3D, {
+  ssr: false,
+  loading: () => <div className="map-3d-loading" role="status">A preparar o mapa 3D…</div>,
+});
 
+export function NetworkMap({ network }: { network: NetworkConfig }) {
   if (network.id !== "lisbon") {
     return <UnavailableMap />;
   }
 
-  const visibleLines = Object.entries(network.lineRoutes).filter(
-    ([line]) => lineIsVisible(line, liveMap.lineFilter),
-  );
-  const visibleStations = network.stations.filter((station) => (
-    projection.points[station.code]
-    && station.lines.some((line) => lineIsVisible(line, liveMap.lineFilter))
-  ));
-  const activeTrains = liveMap.trains.filter(
-    (train) => liveTrainPosition(train, projection.points, liveMap.now) !== null,
-  );
-  const visibleTrains = activeTrains.filter(
-    (train) => lineIsVisible(train.line, liveMap.lineFilter),
-  );
+  return <LiveNetworkMap network={network} />;
+}
 
-  function selectTrain(train: LiveTrain) {
-    detailsOriginRef.current = document.activeElement;
-    liveMap.selectTrain(train);
-  }
+function LiveNetworkMap({ network }: { network: NetworkConfig }) {
+  const searchParams = useSearchParams();
+  const followedTrainId = searchParams.get("comboio") || "";
+  const preferredStationCode = searchParams.get("estacao") || "";
+  const liveMap = useLiveNetworkMap(network, followedTrainId, preferredStationCode);
+  const summary = useMapSummary();
+  const { isMap3DUnavailable, showDiagram } = useMap3DFallback();
+  const detailsOriginRef = useRef<Element | null>(null);
+  const activeTrains = liveMap.trains.filter((train) => liveTrainProgress(train, liveMap.now) !== null);
+  const visibleTrains = activeTrains.filter((train) => lineIsVisible(train.line, liveMap.lineFilter));
+  const { selectTrain: chooseTrain, selectStation: chooseStation } = liveMap;
+  const { isCompact, setOpen: setSummaryOpen } = summary;
 
-  function selectStation(station: Station) {
+  // Num ecrã pequeno, os detalhes e o resumo não cabem os dois.
+  const selectTrain = useCallback((train: LiveTrain) => {
     detailsOriginRef.current = document.activeElement;
-    liveMap.selectStation(station);
+    if (isCompact) setSummaryOpen(false);
+    chooseTrain(train);
+  }, [chooseTrain, isCompact, setSummaryOpen]);
+
+  const selectStation = useCallback((station: Station) => {
+    detailsOriginRef.current = document.activeElement;
+    if (isCompact) setSummaryOpen(false);
+    chooseStation(station);
+  }, [chooseStation, isCompact, setSummaryOpen]);
+
+  function toggleSummary() {
+    if (isCompact && !summary.isOpen) liveMap.clearSelection();
+    setSummaryOpen(!summary.isOpen);
   }
 
   function closeDetails() {
     liveMap.clearSelection();
 
     const origin = detailsOriginRef.current;
-    if (origin instanceof SVGElement) {
+    if (origin instanceof SVGElement || origin instanceof HTMLElement) {
       // Sem scroll, para o mapa não saltar se tiver sido arrastado com os detalhes abertos.
       origin.focus({ preventScroll: true });
     }
   }
 
   return (
-    <section id="mapView" className="view active">
+    <section id="mapView" className="view active map-full">
       <section className="results visible map-results">
         <div className="section-heading">
           <p className="eyebrow">Mapa da rede</p>
           <h2>Mapa em tempo real</h2>
         </div>
 
-        <MapDashboard
-          network={network}
-          trainCount={activeTrains.length}
-          loading={liveMap.loading}
-          error={liveMap.error}
-          updatedAt={liveMap.updatedAt}
-        />
-
-        <div className="network-map">
-          <MapStatus
+        <div className={`network-map${isMap3DUnavailable ? " network-map--diagram" : " network-map--3d"}`}>
+          <MapStatus loading={liveMap.loading} error={liveMap.error} visibleTrainCount={visibleTrains.length} />
+          <LineFilters network={network} selectedLine={liveMap.lineFilter} onSelectLine={liveMap.selectLine} />
+          <MapSummary
+            network={network}
+            trainCount={activeTrains.length}
             loading={liveMap.loading}
             error={liveMap.error}
-            visibleTrainCount={visibleTrains.length}
+            updatedAt={liveMap.updatedAt}
+            isOpen={summary.isOpen}
+            onToggle={toggleSummary}
           />
-          <LineFilters
-            network={network}
-            selectedLine={liveMap.lineFilter}
-            onSelectLine={liveMap.selectLine}
-          />
-          <NetworkMapDiagram
-            network={network}
-            projection={projection}
-            visibleLines={visibleLines}
-            visibleStations={visibleStations}
-            visibleTrains={visibleTrains}
-            selectedTrain={liveMap.selectedTrain}
-            selectedStationCode={liveMap.selectedStation?.code ?? null}
-            initialFocusPoint={initialFocusPoint}
-            now={liveMap.now}
-            onSelectTrain={selectTrain}
-            onSelectStation={selectStation}
-          />
-          <p className="network-map__attribution">
-            Mapa ©{" "}
-            <a
-              href="https://www.openstreetmap.org/copyright"
-              target="_blank"
-              rel="noreferrer"
-            >
-              OpenStreetMap
-            </a>
-          </p>
-          {liveMap.selectedTrain ? (
-            <TrainDetails
-              train={liveMap.selectedTrain}
+          {isMap3DUnavailable ? (
+            <DiagramMap
               network={network}
-              projection={projection.points}
-              now={liveMap.now}
-              onClose={closeDetails}
+              liveMap={liveMap}
+              visibleTrains={visibleTrains}
+              preferredStationCode={preferredStationCode}
+              onSelectTrain={selectTrain}
+              onSelectStation={selectStation}
             />
+          ) : (
+            <NetworkMap3D
+              network={network}
+              trains={liveMap.trains}
+              lineFilter={liveMap.lineFilter}
+              selectedTrainId={liveMap.selectedTrain?.id ?? null}
+              selectedStationCode={liveMap.selectedStation?.code ?? null}
+              preferredStationCode={preferredStationCode}
+              onSelectTrain={selectTrain}
+              onSelectStation={selectStation}
+              onUnavailable={showDiagram}
+            />
+          )}
+          {liveMap.selectedTrain ? (
+            <TrainDetails train={liveMap.selectedTrain} network={network} now={liveMap.now} onClose={closeDetails} />
           ) : null}
           {liveMap.selectedStation ? (
-            <StationDetails
-              station={liveMap.selectedStation}
-              network={network}
-              onClose={closeDetails}
-            />
+            <StationDetails station={liveMap.selectedStation} network={network} onClose={closeDetails} />
           ) : null}
         </div>
       </section>
@@ -147,53 +133,76 @@ export function NetworkMap({ network }: { network: NetworkConfig }) {
   );
 }
 
-function MapDashboard({ network, trainCount, loading, error, updatedAt }: {
+/** Troca para o diagrama quando o mapa 3D falha e volta a tentar se ele já tinha funcionado neste dispositivo. */
+function useMap3DFallback() {
+  const [isMap3DUnavailable, setIsMap3DUnavailable] = useState(false);
+  // Não volta a `false`: uma tentativa ainda sem rede não pode impedir as seguintes.
+  const [hasWorked, setHasWorked] = useState(false);
+  const showDiagram = useCallback((canRecover: boolean) => {
+    setIsMap3DUnavailable(true);
+    if (canRecover) setHasWorked(true);
+  }, []);
+  const canRecover = isMap3DUnavailable && hasWorked;
+
+  useEffect(() => {
+    if (!canRecover) {
+      return;
+    }
+    function retry() {
+      if (!document.hidden) {
+        setIsMap3DUnavailable(false);
+      }
+    }
+    document.addEventListener("visibilitychange", retry);
+    window.addEventListener("online", retry);
+    return () => {
+      document.removeEventListener("visibilitychange", retry);
+      window.removeEventListener("online", retry);
+    };
+  }, [canRecover]);
+
+  return { isMap3DUnavailable, showDiagram };
+}
+
+function DiagramMap({ network, liveMap, visibleTrains, preferredStationCode, onSelectTrain, onSelectStation }: {
   network: NetworkConfig;
-  trainCount: number;
-  loading: boolean;
-  error: boolean;
-  updatedAt: Date | null;
+  liveMap: ReturnType<typeof useLiveNetworkMap>;
+  visibleTrains: LiveTrain[];
+  preferredStationCode: string;
+  onSelectTrain: (train: LiveTrain) => void;
+  onSelectStation: (station: Station) => void;
 }) {
+  const projection = useMemo(() => createMapProjection(network), [network]);
+  const visibleLines = Object.entries(network.lineRoutes).filter(
+    ([line]) => lineIsVisible(line, liveMap.lineFilter),
+  );
+  const visibleStations = network.stations.filter((station) => (
+    projection.points[station.code]
+    && station.lines.some((line) => lineIsVisible(line, liveMap.lineFilter))
+  ));
+
   return (
-    <section className="map-dashboard" aria-label="Resumo operacional">
-      <article className="map-dashboard-card map-dashboard-card--primary">
-        <div className="map-dashboard-card__top">
-          <span className="map-dashboard-card__label">
-            <span className="map-live-dot" />
-            Em tempo real
-          </span>
-          <span className="map-dashboard-card__context">Agora</span>
-        </div>
-        <div className="map-live-metric">
-          <strong>{loading ? "–" : trainCount}</strong>
-          <span>comboios</span>
-        </div>
-        <span className="map-dashboard-card__meta">
-          {mapUpdateLabel(error, updatedAt)}
-        </span>
-      </article>
-
-      <ElevatorStatisticsCard />
-
-      <article className="map-dashboard-card map-dashboard-card--wide map-dashboard-card--frequency">
-        <div className="map-dashboard-card__top">
-          <span className="map-dashboard-card__label">
-            Frequência esperada
-          </span>
-        </div>
-        <div className="map-frequency-grid">
-          {network.statusLines.map((line) => (
-            <span className="map-frequency-pill" key={line}>
-              <span
-                className={`network-map__filter-dot ${network.lineClass[line] || ""}`}
-              />
-              <strong>{network.lineHeadwayMinutes[line]} m</strong>
-              <small>{line}</small>
-            </span>
-          ))}
-        </div>
-      </article>
-    </section>
+    <>
+      <NetworkMapDiagram
+        network={network}
+        projection={projection}
+        visibleLines={visibleLines}
+        visibleStations={visibleStations}
+        visibleTrains={visibleTrains}
+        selectedTrain={liveMap.selectedTrain}
+        selectedStationCode={liveMap.selectedStation?.code ?? null}
+        initialFocusPoint={projection.points[preferredStationCode] ?? null}
+        now={liveMap.now}
+        onSelectTrain={onSelectTrain}
+        onSelectStation={onSelectStation}
+      />
+      <p className="network-map__attribution">
+        Mapa ©{" "}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+          OpenStreetMap
+        </a>
+      </p>
+    </>
   );
 }
 
@@ -208,7 +217,7 @@ function MapStatus({ loading, error, visibleTrainCount }: {
   } else if (error) {
     message = "Não foi possível carregar os comboios em tempo real.";
   }
-  // Em mobile, o contador já aparece no resumo; o estado só ocupa o mapa quando há algo a dizer.
+  // O contador já aparece no resumo; o estado só ocupa o mapa quando há algo a dizer.
   const isIdle = !loading && !error;
 
   return (
@@ -248,79 +257,6 @@ function LineFilters({ network, selectedLine, onSelectLine }: {
   );
 }
 
-function TrainDetails({ train, network, projection, now, onClose }: {
-  train: LiveTrain;
-  network: NetworkConfig;
-  projection: Record<string, ProjectedPoint>;
-  now: number;
-  onClose: () => void;
-}) {
-  const position = liveTrainPosition(train, projection, now);
-  const station = network.stations.find(
-    (candidate) => candidate.code === position?.nextStationCode,
-  );
-
-  return (
-    <aside className="map-details" aria-label="Detalhes do metro">
-      <MapDetailsHeader title="Detalhes do metro" onClose={onClose} />
-      <dl>
-        <div>
-          <dt>Sentido</dt>
-          <dd>{train.direction}</dd>
-        </div>
-        <div>
-          <dt>Linha</dt>
-          <dd>{train.line}</dd>
-        </div>
-        <div>
-          <dt>Próxima estação</dt>
-          <dd>{station?.name}</dd>
-        </div>
-        <div>
-          <dt>Estado</dt>
-          <dd>{position?.stopped ? "Na estação" : "Em movimento"}</dd>
-        </div>
-      </dl>
-    </aside>
-  );
-}
-
-function StationDetails({ station, network, onClose }: {
-  station: Station;
-  network: NetworkConfig;
-  onClose: () => void;
-}) {
-  const stationUrl = (`/${network.slug}/estacoes/${stationSlug(station, network)}`) as Route;
-
-  return (
-    <aside className="map-details" aria-label={`Estação ${station.name}`}>
-      <MapDetailsHeader title={station.name} onClose={onClose} />
-      <ul className="map-details__lines" aria-label="Linhas">
-        {station.lines.map((line) => (
-          <li key={line}>
-            <span className={`network-map__filter-dot ${network.lineClass[line] || ""}`} />
-            {line}
-          </li>
-        ))}
-      </ul>
-      <Link className="map-details__action" href={stationUrl}>
-        Ver tempos de espera
-      </Link>
-    </aside>
-  );
-}
-
-function MapDetailsHeader({ title, onClose }: { title: string; onClose: () => void }) {
-  return (
-    <div className="map-details__top">
-      <strong>{title}</strong>
-      <button className="map-details__close" type="button" aria-label="Fechar detalhes" onClick={onClose}>
-        ×
-      </button>
-    </div>
-  );
-}
-
 function UnavailableMap() {
   return (
     <section id="mapView" className="view active">
@@ -341,16 +277,4 @@ function UnavailableMap() {
 
 function lineIsVisible(line: string, selectedLine: string): boolean {
   return selectedLine === "all" || line === selectedLine;
-}
-
-function mapUpdateLabel(error: boolean, updatedAt: Date | null): string {
-  if (error) {
-    return "Não foi possível atualizar";
-  }
-  if (!updatedAt) {
-    return "A ligar ao tempo real";
-  }
-
-  const time = updatedAt.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
-  return `Atualizado às ${time}`;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMapPanAndZoom } from "@/app/(metro)/[network]/mapa/hooks/useMapPanAndZoom";
+import { MapZoomControls } from "@/app/(metro)/[network]/mapa/ui/MapZoomControls";
 import {
   liveTrainPosition,
   type LiveTrain,
@@ -54,9 +55,9 @@ export function NetworkMapDiagram({
 
   return (
     <>
-      <ZoomControls
-        zoom={zoom}
-        minimumZoom={map.minimumZoom}
+      <MapZoomControls
+        canZoomIn={zoom < MAXIMUM_MAP_ZOOM}
+        canZoomOut={zoom > map.minimumZoom}
         onZoomIn={map.zoomIn}
         onZoomOut={map.zoomOut}
         onRecenter={map.recenterNetwork}
@@ -146,30 +147,6 @@ export function NetworkMapDiagram({
         </svg>
       </div>
     </>
-  );
-}
-
-function ZoomControls({ zoom, minimumZoom, onZoomIn, onZoomOut, onRecenter }: {
-  zoom: number;
-  minimumZoom: number;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onRecenter: () => void;
-}) {
-  return (
-    <div className="network-map__zoom" role="group" aria-label="Zoom do mapa">
-      <button type="button" aria-label="Aumentar zoom" disabled={zoom >= MAXIMUM_MAP_ZOOM} onClick={onZoomIn}>
-        +
-      </button>
-      <button type="button" aria-label="Diminuir zoom" disabled={zoom <= minimumZoom} onClick={onZoomOut}>
-        −
-      </button>
-      <button type="button" aria-label="Centrar a rede" title="Centrar a rede" onClick={onRecenter}>
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="network-map__zoom-icon">
-          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-        </svg>
-      </button>
-    </div>
   );
 }
 

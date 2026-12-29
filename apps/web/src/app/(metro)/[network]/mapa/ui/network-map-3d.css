@@ -1,0 +1,2 @@
+/* O CSS do MapLibre fica numa camada para os estilos da app lhe poderem ganhar. */
+@import "maplibre-gl/dist/maplibre-gl.css" layer(components);

@@ -34,7 +34,7 @@ Antes de criar um fundo, contorno ou sombra, escolher a superfície corresponden
 | Tab bar mobile (`.main-menu`) | `--glass-bg` | Cápsula (`999px`) | `--glass-filter` (e refração em Chromium) |
 | Filtros do mapa (`.network-map__filters`) | `--glass-bg` | `--glass-radius-bar` | `--glass-filter` |
 | Zoom do mapa (`.network-map__zoom`) | `--glass-bg` | Cápsula (`999px`) | `--glass-filter` |
-| Diálogo de favoritos, sugestões de destino e detalhes no mapa | `--glass-bg-thick` | `--glass-radius-card` (18 px) | `--glass-filter` |
+| Diálogo de favoritos, sugestões de destino, resumo e detalhes no mapa | `--glass-bg-thick` | `--glass-radius-card` (18 px) | `--glass-filter` |
 
 Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 
@@ -55,7 +55,7 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 ### Regras
 
 - `backdrop-filter` só nos elementos da tabela da camada flutuante. Um controlo novo por cima de conteúdo entra nessa tabela; um painel ou cartão nunca.
-- **Nunca vidro sobre vidro.** Dentro de uma superfície de vidro, os botões são transparentes (navegação e controlos do mapa) ou opacos com `--content-bg` (diálogos). Controlos agrupados partilham uma única cápsula. Vale também para superfícies irmãs que se sobrepõem: em ecrãs baixos, o zoom do mapa fica opaco enquanto os detalhes o cobrem.
+- **Nunca vidro sobre vidro.** Dentro de uma superfície de vidro, os botões são transparentes (navegação e controlos do mapa) ou opacos com `--content-bg` (diálogos). Controlos agrupados partilham uma única cápsula. Vale também para superfícies irmãs: o resumo, o zoom e os detalhes do mapa não se sobrepõem (num ecrã baixo, os detalhes passam para uma coluna à direita e os controlos encostam-se a ela), e o conteúdo dentro do resumo é transparente ou opaco.
 - **Raios concêntricos:** o raio interior é `calc(raio exterior - espaçamento)`, ou cápsula dentro de cápsula. Os contentores do mapa usam `--glass-padding` (4 px).
 - **Só `--glass-ink` sobre vidro** (preto puro no tema claro, branco puro no escuro). As superfícies de vidro redefinem `--ink`, `--muted`, `--subtle` e `--live-ink` para `var(--glass-ink)`; uma superfície nova tem de entrar nessa regra. Pontos de estado mantêm a cor.
 - Um elemento com `backdrop-filter` (ou `filter`, `transform`) passa a ser a referência dos descendentes `position: fixed`. Não o aplicar a um elemento que contenha diálogos ou menus fixos, e não o aplicar a nenhum antepassado de uma superfície de vidro (o desfoque deixaria de ver a página).
