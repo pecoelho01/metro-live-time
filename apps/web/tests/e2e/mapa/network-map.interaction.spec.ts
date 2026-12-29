@@ -233,7 +233,10 @@ test.describe("mapa da rede", () => {
     await page.touchscreen.tap(point.x, point.y);
     await page.touchscreen.tap(point.x, point.y);
 
-    await expect.poll(stationDistance).toBeGreaterThan(initialDistance * 1.5);
+    // Com a vista inclinada, a distância entre estações afastadas do ponto tocado cresce menos do dobro.
+    await expect.poll(stationDistance).toBeGreaterThan(initialDistance * 1.3);
+    await waitForCameraToStop(page, 0.5);
+    expect(await stationDistance()).toBeGreaterThan(initialDistance * 1.3);
     await expect(page.locator(".map-details")).toHaveCount(0);
   });
 
