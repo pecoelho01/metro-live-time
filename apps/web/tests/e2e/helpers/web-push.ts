@@ -72,10 +72,15 @@ export function lineNotificationFailure(page: Page, line: string) {
   });
 }
 
-/** Abre a página das linhas com notificações ativas e espera que os sinos fiquem disponíveis. */
-export async function openLinesWithActiveNotifications(page: Page) {
+/** Faz o browser já ter as notificações ativas, com alertas nas linhas de `ACTIVE_PREFERENCES`. */
+export async function seedActiveNotifications(page: Page) {
   await simulateWebPush(page, { permission: "granted", isSubscribed: true });
   await seedLocalStorage(page, { [WEB_PUSH_STORAGE_KEY]: JSON.stringify(ACTIVE_PREFERENCES) });
+}
+
+/** Abre a página das linhas com notificações ativas e espera que os sinos fiquem disponíveis. */
+export async function openLinesWithActiveNotifications(page: Page) {
+  await seedActiveNotifications(page);
   await page.goto("/lisboa/linhas");
   await expect(page.getByRole("button", { name: "Desativar alertas da Linha Azul" })).toBeEnabled();
 }

@@ -57,6 +57,21 @@ test.describe("estado das linhas (aspeto)", () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test("o sino fica centrado no botão, com os alertas da linha ativos ou não", async ({ page }) => {
+    await openLinesWithActiveNotifications(page);
+    await waitForStableRender(page);
+
+    for (const name of ["Desativar alertas da Linha Azul", "Ativar alertas da Linha Amarela"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      const buttonBox = await button.boundingBox();
+      const iconBox = await button.locator("svg").boundingBox();
+      if (!buttonBox || !iconBox) throw new Error(`O botão "${name}" tem de mostrar o sino.`);
+
+      expect(iconBox.x + iconBox.width / 2, name).toBeCloseTo(buttonBox.x + buttonBox.width / 2, 0);
+      expect(iconBox.y + iconBox.height / 2, name).toBeCloseTo(buttonBox.y + buttonBox.height / 2, 0);
+    }
+  });
+
   test("a falha dos alertas cabe no cartão, sem tapar o sino nem o estado", async ({ page }) => {
     await openLinesWithActiveNotifications(page);
     await waitForLineStatus(page);

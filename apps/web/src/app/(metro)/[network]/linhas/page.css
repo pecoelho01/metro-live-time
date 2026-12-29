@@ -67,7 +67,7 @@
   width: 18px;
 }
 
-.line-notification-button.selected {
+.line-notification-button[aria-pressed="true"] {
   background: var(--active);
   border-color: var(--active);
   color: var(--on-active);

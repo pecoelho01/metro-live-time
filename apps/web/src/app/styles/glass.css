@@ -210,7 +210,7 @@
   .journey-access article,
   .settings-card,
   .assistant-card,
-  .settings-line:not(.selected),
+  .settings-line:not([aria-pressed="true"]),
   .feedback-box {
     border: 1px solid var(--content-border);
   }

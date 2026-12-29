@@ -29,7 +29,7 @@ export function LineNotificationButton({ line }: { line: string }) {
   return (
     <>
       <button
-        className={`line-notification-button${selected ? " selected" : ""}`}
+        className="line-notification-button"
         type="button"
         aria-label={label}
         aria-pressed={selected}
