@@ -73,12 +73,17 @@ Deno.serve(async (request) => {
       observed_at: observedAt,
     });
     if (webPushConfigured()) {
-      await dispatchPendingWebPushNotifications({
+      const { failures, systemErrors } = await dispatchPendingWebPushNotifications({
         claimEvent: claimWebPushNotificationEvent,
         createClaimToken: () => crypto.randomUUID(),
         recordResult: recordWebPushNotificationDeliveryResult,
         sendBatch: sendWebPushBatch,
       });
+      if (Object.keys(failures).length > 0) console.warn("Web push delivery failures", failures);
+      if (systemErrors.length > 0) {
+        console.error("Web push dispatch errors", systemErrors);
+        return Response.json({ error: "monitor_failed" }, { status: 502 });
+      }
     }
 
     return Response.json({ ok: true, observedAt, lines: snapshot });
@@ -116,6 +121,7 @@ async function recordWebPushNotificationDeliveryResult(
     notification_invalid_installation_ids: deliveryResult.invalidInstallationIds,
     notification_temporary_installation_ids: deliveryResult.temporaryInstallationIds,
     notification_error: deliveryResult.error,
+    notification_rejected_installation_ids: deliveryResult.rejectedInstallationIds,
   });
 }
 

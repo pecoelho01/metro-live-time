@@ -7,6 +7,7 @@ const MIGRATIONS = [
   "20260711000000_global_interruption_history.sql",
   "20260826000000_web_push_notifications.sql",
   "20261228000000_web_push_resolved_only_when_normal.sql",
+  "20261229000000_web_push_delivery_isolation.sql",
 ];
 const MIGRATIONS_URL = new URL("../../../../supabase/migrations/", import.meta.url);
 
