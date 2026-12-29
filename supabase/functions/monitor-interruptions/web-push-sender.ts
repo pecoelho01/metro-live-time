@@ -1,6 +1,8 @@
 import { ApplicationServer, importVapidKeys, PushMessageError, Urgency } from "@negrel/webpush";
 import {
   createWebPushNotificationPayload,
+  decodeBase64Url,
+  hasValidSubscriptionKeys,
   webPushOutcomeForStatus,
   type ClaimedWebPushEvent,
   type WebPushAttemptResult,
@@ -8,6 +10,7 @@ import {
 } from "./web-push-dispatch.ts";
 
 const WEB_PUSH_TIMEOUT_MS = 12_000;
+const WEB_PUSH_TIMEOUT_MESSAGE = "Web push request timed out";
 const WEB_PUSH_TTL_SECONDS = 15 * 60;
 
 export async function sendWebPushBatch(
@@ -20,6 +23,9 @@ export async function sendWebPushBatch(
 
   return Promise.all(recipients.map(async (recipient) => {
     try {
+      if (!await hasValidSubscriptionKeys(recipient.p256dh, recipient.auth)) {
+        return { installationId: recipient.installation_id, outcome: "invalid", error: null };
+      }
       const subscriber = applicationServer.subscribe({
         endpoint: recipient.endpoint,
         keys: { auth: recipient.auth, p256dh: recipient.p256dh },
@@ -54,7 +60,7 @@ async function createApplicationServer(): Promise<ApplicationServer> {
 
   const publicKeyBytes = decodeBase64Url(publicKey);
   const privateKeyBytes = decodeBase64Url(privateKey);
-  if (publicKeyBytes.length !== 65 || publicKeyBytes[0] !== 4 || privateKeyBytes.length !== 32) {
+  if (publicKeyBytes?.length !== 65 || publicKeyBytes[0] !== 4 || privateKeyBytes?.length !== 32) {
     throw new Error("Web push VAPID keys are invalid");
   }
 
@@ -84,20 +90,13 @@ async function createApplicationServer(): Promise<ApplicationServer> {
 async function withTimeout(operation: Promise<void>): Promise<void> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timeoutId = setTimeout(() => reject(new Error("Web push request timed out")), WEB_PUSH_TIMEOUT_MS);
+    timeoutId = setTimeout(() => reject(new Error(WEB_PUSH_TIMEOUT_MESSAGE)), WEB_PUSH_TIMEOUT_MS);
   });
   try {
     await Promise.race([operation, timeout]);
   } finally {
     clearTimeout(timeoutId);
   }
-}
-
-function decodeBase64Url(value: string): Uint8Array {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("Web push VAPID key is invalid");
-  const padding = "=".repeat((4 - value.length % 4) % 4);
-  const decoded = atob((value + padding).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(decoded, (character) => character.charCodeAt(0));
 }
 
 function encodeBase64Url(value: Uint8Array): string {
@@ -108,7 +107,7 @@ function encodeBase64Url(value: Uint8Array): string {
 
 function webPushErrorMessage(error: unknown, responseStatus: number | null): string {
   if (responseStatus !== null) return `Web push HTTP ${responseStatus}`;
-  return error instanceof Error && error.message
-    ? error.message.slice(0, 500)
-    : "Unknown web push error";
+  // A mensagem original pode incluir o endereço do destinatário, que não deve ficar registado.
+  if (!(error instanceof Error)) return "Unknown web push error";
+  return error.message === WEB_PUSH_TIMEOUT_MESSAGE ? error.message : `Web push request failed (${error.name})`;
 }
