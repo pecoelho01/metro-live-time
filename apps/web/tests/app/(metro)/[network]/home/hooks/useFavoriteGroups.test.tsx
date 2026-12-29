@@ -174,6 +174,49 @@ describe.each(["lisbon", "porto"] as const)("useFavoriteGroups com dois separado
     }]);
   });
 
+  function storedDirection() {
+    return JSON.parse(storage.getItem(storageKey) || "null").groups[0].stationDirections[station.code];
+  }
+
+  it("mantém o sentido ao guardar sem sentido e substitui-o quando há um novo", () => {
+    const tab = openTab();
+    act(() => tab.current.saveStation(station, "my-favorites", "sentido"));
+
+    act(() => tab.current.saveStation(station, "my-favorites"));
+    expect(storedDirection()).toBe("sentido");
+
+    act(() => tab.current.saveStation(station, "my-favorites", "outro sentido"));
+    expect(storedDirection()).toBe("outro sentido");
+  });
+
+  it("guarda uma estação nova sem sentido com o sentido vazio", () => {
+    const tab = openTab();
+
+    act(() => tab.current.saveStation(station, "my-favorites"));
+
+    expect(storedDirection()).toBe("");
+  });
+
+  it("mantém o sentido gravado noutro separador ao guardar sem sentido", () => {
+    const firstTab = openTab();
+    const secondTab = openTab();
+    act(() => secondTab.current.saveStation(station, "my-favorites", "sentido"));
+
+    act(() => firstTab.current.saveStation(station, "my-favorites"));
+
+    expect(storedDirection()).toBe("sentido");
+  });
+
+  it("não recupera o sentido antigo depois de remover e voltar a guardar", () => {
+    const tab = openTab();
+    act(() => tab.current.saveStation(station, "my-favorites", "sentido"));
+    act(() => tab.current.toggleStation("my-favorites", station));
+
+    act(() => tab.current.saveStation(station, "my-favorites"));
+
+    expect(storedDirection()).toBe("");
+  });
+
   it("não volta a guardar uma estação já removida noutro separador", () => {
     const firstTab = openTab();
     act(() => firstTab.current.saveStation(station, "my-favorites"));

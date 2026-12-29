@@ -138,6 +138,8 @@ test.describe("teclado", () => {
       await expect(control).toBeFocused();
     }
     await page.keyboard.type("Casa");
+    // Enquanto os sentidos carregam, o Enter não submete.
+    await expect(saveDialog(page).getByRole("button", { name: "Criar e guardar" })).toBeEnabled();
     await page.keyboard.press("Enter");
 
     await expect(saveDialog(page)).toBeHidden();

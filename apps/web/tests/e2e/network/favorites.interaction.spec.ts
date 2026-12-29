@@ -124,6 +124,8 @@ test.describe("favoritos", () => {
 
     await page.locator(".results").getByRole("button", { name: "Guardar estação" }).click();
 
+    // Só depois do carregamento, para o botão não estar desativado por causa dos sentidos.
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Criar e guardar" })).toBeEnabled();
     await expect(page.getByRole("dialog").getByRole("button", { name: "Guardar no grupo" })).toBeDisabled();
   });
 
