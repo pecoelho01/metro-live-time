@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  liveTrainIdFromLink,
   liveTrainPosition,
   liveTrainsFromPayload,
 } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import { createMapProjection } from "@/app/(metro)/[network]/mapa/lib/map-projection";
 import { getNetworkById } from "@/app/lib/metro/config";
+import fullNetworkWaiting from "../../../../../e2e/fixtures/data/lisboa/waiting-rede-completa.json";
 
 describe("mapa em tempo real", () => {
   const network = getNetworkById("lisbon");
@@ -33,7 +35,7 @@ describe("mapa em tempo real", () => {
 
     expect(trains).toHaveLength(2);
     expect(trains[0]).toMatchObject({
-      id: "Amarela|toward-start|OD|1B",
+      id: "Amarela|1B",
       stationCode: "MP",
       anchorStationIndex: 11,
       directionSign: -1,
@@ -57,4 +59,55 @@ describe("mapa em tempo real", () => {
     expect(afterDeparture?.x).not.toBe(beforeArrival?.x);
     expect(afterDeparture?.y).not.toBe(beforeArrival?.y);
   });
+
+  const currentTripRecord = { stop_id: "MP", linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: 30 };
+  const returnTripRecord = { stop_id: "SA", linha: "Amarela", destino: "RA", comboio: "1A", tempoChegada1: 700 };
+
+  it.each([
+    ["primeiro", [currentTripRecord, returnTripRecord]],
+    ["depois", [returnTripRecord, currentTripRecord]],
+  ])("de cada veículo fica a viagem atual, com o registo dela %s", (_order, records) => {
+    const trains = liveTrainsFromPayload({ resposta: records }, network, { fetchedAt });
+
+    expect(trains).toHaveLength(1);
+    expect(trains[0]).toMatchObject({ id: "Amarela|1A", directionSign: -1, stationCode: "MP", seconds: 30 });
+  });
+
+  it("o mesmo número de veículo em linhas diferentes são comboios diferentes", () => {
+    const blueRecord = { stop_id: "MP", linha: "Azul", destino: "RB", comboio: "1A", tempoChegada1: 60 };
+
+    const trains = liveTrainsFromPayload({ resposta: [currentTripRecord, blueRecord] }, network, { fetchedAt });
+
+    expect(trains.map((train) => train.id)).toEqual(["Azul|1A", "Amarela|1A"]);
+  });
+
+  it("numa resposta real não repete veículos", () => {
+    const trains = liveTrainsFromPayload(fullNetworkWaiting, network, { fetchedAt });
+
+    expect(trains).toHaveLength(43);
+    expect(new Set(trains.map((train) => train.id)).size).toBe(43);
+    expect(trains.find((train) => train.vehicleId === "014A")?.direction).toBe("Santa Apolónia");
+  });
+
+  it("o comboio seguido fica ancorado na estação de onde veio o link", () => {
+    const trains = liveTrainsFromPayload(payload, network, {
+      fetchedAt,
+      followedTrainId: "Amarela|1B",
+      preferredStationCode: "PI",
+    });
+
+    expect(trains[0]).toMatchObject({ id: "Amarela|1B", stationCode: "PI", seconds: 89 });
+  });
+
+  it("converte o comboio de um endereço no id usado no mapa", () => {
+    expect(liveTrainIdFromLink("Amarela|toward-start|OD|1B")).toBe("Amarela|1B");
+    expect(liveTrainIdFromLink("Amarela|toward-end|RA|1B")).toBe("Amarela|1B");
+  });
+
+  it.each(["", "Amarela|1B", "Amarela|toward-start|OD|1B|x", "|toward-start|OD|1B", "Amarela|toward-start|OD|"])(
+    "ignora um comboio com formato inválido no endereço (%j)",
+    (link) => {
+      expect(liveTrainIdFromLink(link)).toBe("");
+    },
+  );
 });

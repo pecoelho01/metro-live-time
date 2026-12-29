@@ -11,6 +11,7 @@ import caboDaRocaDetails from "./data/lisboa/places-details-cabo-da-roca.json";
 import cacilhasDetails from "./data/lisboa/places-details-cacilhas.json";
 import lisbonOperationalStatus from "./data/lisboa/status-operational.json";
 import marquesDePombalWaiting from "./data/lisboa/waiting-marques-de-pombal.json";
+import fullNetworkWaiting from "./data/lisboa/waiting-rede-completa.json";
 import saldanhaWaiting from "./data/lisboa/waiting-saldanha.json";
 
 /**
@@ -188,6 +189,11 @@ export async function mockNearbyTrains(page: Page) {
 /** A rede passa a ter só dois comboios, a cruzarem-se. */
 export async function mockCrossingTrains(page: Page) {
   await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: CROSSING_WAITING_RESPONSE }));
+}
+
+/** A rede passa a ter a densidade de uma resposta real: 43 comboios, alguns já com a viagem de regresso prevista. */
+export async function mockDenseNetwork(page: Page) {
+  await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: fullNetworkWaiting }));
 }
 
 /** Marquês de Pombal passa a ter tempo real só no sentido Odivelas; os restantes são estimados. */

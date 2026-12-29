@@ -3,6 +3,11 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  liveDataStatus,
+  liveStatusMessage,
+  type LiveDataStatus,
+} from "@/app/(metro)/[network]/mapa/lib/live-data-status";
 import { liveTrainProgress, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import { createMapProjection } from "@/app/(metro)/[network]/mapa/lib/map-projection";
 import { useLiveNetworkMap } from "@/app/(metro)/[network]/mapa/hooks/useLiveNetworkMap";
@@ -48,7 +53,13 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
   const detailsOriginRef = useRef<Element | null>(null);
   const activeTrains = liveMap.trains.filter((train) => liveTrainProgress(train, liveMap.now) !== null);
   const visibleTrains = activeTrains.filter((train) => lineIsVisible(train.line, liveMap.lineFilter));
-  const { selectTrain: chooseTrain, selectStation: chooseStation } = liveMap;
+  const { selectTrain: chooseTrain, selectStation: chooseStation, loading, error, updatedAt } = liveMap;
+  const trainCount = activeTrains.length;
+  // Sem comboios, confirmar o horário percorre todas as estações: não se repete a cada passo da animação.
+  const dataStatus = useMemo(
+    () => liveDataStatus({ loading, error, updatedAt, trainCount, network }),
+    [loading, error, updatedAt, trainCount, network],
+  );
   const { isCompact, setOpen: setSummaryOpen } = summary;
 
   // Num ecrã pequeno, os detalhes e o resumo não cabem os dois.
@@ -88,14 +99,13 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
         </div>
 
         <div className={`network-map${isMap3DUnavailable ? " network-map--diagram" : " network-map--3d"}`}>
-          <MapStatus loading={liveMap.loading} error={liveMap.error} visibleTrainCount={visibleTrains.length} />
+          <MapStatus status={dataStatus} updatedAt={updatedAt} visibleTrainCount={visibleTrains.length} />
           <LineFilters network={network} selectedLine={liveMap.lineFilter} onSelectLine={liveMap.selectLine} />
           <MapSummary
             network={network}
-            trainCount={activeTrains.length}
-            loading={liveMap.loading}
-            error={liveMap.error}
-            updatedAt={liveMap.updatedAt}
+            trainCount={trainCount}
+            status={dataStatus}
+            updatedAt={updatedAt}
             isOpen={summary.isOpen}
             onToggle={toggleSummary}
           />
@@ -206,23 +216,17 @@ function DiagramMap({ network, liveMap, visibleTrains, preferredStationCode, onS
   );
 }
 
-function MapStatus({ loading, error, visibleTrainCount }: {
-  loading: boolean;
-  error: boolean;
+function MapStatus({ status, updatedAt, visibleTrainCount }: {
+  status: LiveDataStatus;
+  updatedAt: Date | null;
   visibleTrainCount: number;
 }) {
-  let message = `${visibleTrainCount} comboios visíveis`;
-  if (loading) {
-    message = "A carregar comboios em tempo real…";
-  } else if (error) {
-    message = "Não foi possível carregar os comboios em tempo real.";
-  }
   // O contador já aparece no resumo; o estado só ocupa o mapa quando há algo a dizer.
-  const isIdle = !loading && !error;
+  const isIdle = status === "live";
 
   return (
     <div className={`network-map__status${isIdle ? " network-map__status--idle" : ""}`} role="status">
-      {message}
+      {liveStatusMessage(status, updatedAt, visibleTrainCount)}
     </div>
   );
 }
@@ -250,7 +254,7 @@ function LineFilters({ network, selectedLine, onSelectLine }: {
               className={`network-map__filter-dot ${network.lineClass[line] || ""}`}
             />
           )}
-          <span>{line === "all" ? "Todos" : line}</span>
+          <span>{line === "all" ? "Todas" : line}</span>
         </button>
       ))}
     </div>

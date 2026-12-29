@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefO
 import { createPortal } from "react-dom";
 import type { LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import { stationCoordinate } from "@/app/(metro)/[network]/mapa/lib/map-network";
+import { mapStationLabelLevel } from "@/app/(metro)/[network]/mapa/lib/map-style";
+import { chooseMarkerTarget } from "@/app/(metro)/[network]/mapa/lib/marker-target";
 import type { Coordinate } from "@/app/(metro)/[network]/mapa/lib/track-geometry";
 import type { Station } from "@/app/lib/metro/types";
 
@@ -36,10 +38,42 @@ function MapMarker({ map, className, getCoordinate, markersRef, markerId, childr
   return createPortal(children, element);
 }
 
-/** O `mousedown` do MapLibre impede o foco no clique; é preciso para o devolver ao fechar os detalhes. */
-function focusAndSelect<T>(event: MouseEvent<HTMLButtonElement>, selection: T, onSelect: (selection: T) => void) {
+/**
+ * Com os alvos sobrepostos, um toque ou clique pode ser para outro marcador que não o de cima: esse é clicado e
+ * seleciona-se a si próprio. O teclado e as tecnologias de apoio (`detail` 0) ficam sempre com o seu botão.
+ * O `mousedown` do MapLibre impede o foco no clique; é preciso para o devolver ao fechar os detalhes.
+ */
+function focusAndSelect<T>({ event, map, selection, onSelect }: {
+  event: MouseEvent<HTMLButtonElement>;
+  map: MapLibreMap;
+  selection: T;
+  onSelect: (selection: T) => void;
+}) {
+  const target = event.detail > 0 ? tappedMarkerButton(event, map) : null;
+  if (target && target !== event.currentTarget) {
+    event.stopPropagation();
+    target.click();
+    return;
+  }
+
   event.currentTarget.focus({ preventScroll: true });
   onSelect(selection);
+}
+
+function tappedMarkerButton({ clientX, clientY }: MouseEvent, map: MapLibreMap): HTMLButtonElement | null {
+  const candidates = document.elementsFromPoint(clientX, clientY).flatMap((element) => {
+    if (!(element instanceof HTMLButtonElement) || !element.matches(".map-station, .map-train")) {
+      return [];
+    }
+
+    const bounds = element.getBoundingClientRect();
+    const distance = Math.hypot(clientX - bounds.x - bounds.width / 2, clientY - bounds.y - bounds.height / 2);
+    const kind = element.classList.contains("map-station") ? "station" as const : "train" as const;
+    return [{ button: element, kind, distance }];
+  });
+  const isZoomedOut = mapStationLabelLevel(map.getZoom()) !== "all";
+
+  return chooseMarkerTarget(candidates, isZoomedOut)?.button ?? null;
 }
 
 export function StationMarker({ map, station, selected, onSelect, onKeyboardFocus }: {
@@ -64,7 +98,7 @@ export function StationMarker({ map, station, selected, onSelect, onKeyboardFocu
         aria-label={`Estação ${station.name}`}
         aria-pressed={selected}
         title={station.name}
-        onClick={(event) => focusAndSelect(event, station, onSelect)}
+        onClick={(event) => focusAndSelect({ event, map, selection: station, onSelect })}
         onFocus={(event) => focusIfHidden(event.currentTarget, map, coordinate, onKeyboardFocus)}
       >
         <span className="map-station__dot" aria-hidden="true" />
@@ -90,7 +124,7 @@ export function TrainMarker({ map, train, selected, markersRef, getCoordinate, o
         className={`map-train${selected ? " map-train--selected" : ""}`}
         aria-label={`${train.line}, sentido ${train.direction}`}
         title={`${train.line} — ${train.direction}`}
-        onClick={(event) => focusAndSelect(event, train, onSelect)}
+        onClick={(event) => focusAndSelect({ event, map, selection: train, onSelect })}
         onFocus={(event) => focusIfHidden(event.currentTarget, map, getCoordinate(), onKeyboardFocus)}
       />
     </MapMarker>

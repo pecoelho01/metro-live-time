@@ -8,7 +8,8 @@ import type { NetworkId, Station } from "@/app/lib/metro/types";
 import { setTabHidden } from "../../../../../helpers/tab-visibility";
 
 const REFRESH_MS = 10_000;
-const FOLLOWED_TRAIN_ID = "Amarela|toward-start|OD|1A";
+const FOLLOWED_TRAIN_LINK = "Amarela|toward-start|OD|1A";
+const FOLLOWED_TRAIN_ID = "Amarela|1A";
 const EMPTY_PAYLOAD = { resposta: [] };
 const fetchMock = vi.fn(async () => Response.json(EMPTY_PAYLOAD));
 
@@ -25,6 +26,10 @@ async function renderMap(networkId: NetworkId) {
   const view = renderHook(() => useLiveNetworkMap(network, "", ""));
   await advance(0);
   return view;
+}
+
+function respondWith(payload: unknown) {
+  fetchMock.mockImplementation(async () => Response.json(payload));
 }
 
 beforeEach(() => {
@@ -90,10 +95,6 @@ describe("comboio indicado no endereço", () => {
     return { resposta: [{ stop_id: "MP", linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: seconds }] };
   }
 
-  function respondWith(payload: unknown) {
-    fetchMock.mockImplementation(async () => Response.json(payload));
-  }
-
   function lisbonStation(code: string): Station {
     const station = getNetworkById("lisbon").stations.find((candidate) => candidate.code === code);
     if (!station) throw new Error(`Estação ${code} em falta`);
@@ -104,7 +105,7 @@ describe("comboio indicado no endereço", () => {
     const network = getNetworkById("lisbon");
     const view = renderHook(
       ({ trainId }) => useLiveNetworkMap(network, trainId, "MP"),
-      { initialProps: { trainId: FOLLOWED_TRAIN_ID } },
+      { initialProps: { trainId: FOLLOWED_TRAIN_LINK } },
     );
     await advance(0);
     return view;
@@ -175,16 +176,117 @@ describe("comboio indicado no endereço", () => {
     expect(result.current.lineFilter).toBe("all");
   });
 
+  it("um link para a viagem de regresso segue o mesmo veículo na viagem atual", async () => {
+    const network = getNetworkById("lisbon");
+    const { result } = renderHook(() => useLiveNetworkMap(network, "Amarela|toward-end|RA|1A", ""));
+    await advance(0);
+
+    expect(result.current.selectedTrain).toMatchObject({ id: FOLLOWED_TRAIN_ID, directionSign: -1 });
+  });
+
+  it("mantém a seleção quando o comboio inverte a marcha no terminal", async () => {
+    const { result } = await renderFollowedTrain();
+
+    respondWith({ resposta: [{ stop_id: "OD", linha: "Amarela", destino: "RA", comboio: "1A", tempoChegada1: 40 }] });
+    await advance(REFRESH_MS);
+
+    expect(result.current.selectedTrain).toMatchObject({ id: FOLLOWED_TRAIN_ID, directionSign: 1 });
+  });
+
   it("um novo comboio no endereço fecha a estação aberta", async () => {
     const { result, rerender } = await renderFollowedTrain();
     rerender({ trainId: "" });
     await advance(0);
     act(() => result.current.selectStation(lisbonStation("AM")));
 
-    rerender({ trainId: FOLLOWED_TRAIN_ID });
+    rerender({ trainId: FOLLOWED_TRAIN_LINK });
     await advance(0);
 
     expect(result.current.selectedTrain?.id).toBe(FOLLOWED_TRAIN_ID);
     expect(result.current.selectedStation).toBeNull();
+  });
+});
+
+describe("falhas do tempo real no mapa", () => {
+  const TIMEOUT_MS = 9_000;
+  const trainPayload = { resposta: [{ stop_id: "MP", linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: 60 }] };
+
+  /** Só termina quando o pedido é abortado, como uma ligação que não responde. */
+  function respondNever() {
+    fetchMock.mockImplementation((_url?: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("Abortado", "AbortError")));
+    }));
+  }
+
+  afterEach(() => respondWith(EMPTY_PAYLOAD));
+
+  it("antes de haver dados fica em erro e sem hora de atualização", async () => {
+    fetchMock.mockImplementation(async () => Response.json({ error: "x" }, { status: 503 }));
+
+    const { result } = await renderMap("lisbon");
+
+    expect(result.current).toMatchObject({ error: true, loading: false, updatedAt: null, trains: [] });
+  });
+
+  it("depois de haver dados mantém os comboios e a hora, e recupera", async () => {
+    respondWith(trainPayload);
+    const { result } = await renderMap("lisbon");
+    const firstUpdate = result.current.updatedAt;
+
+    fetchMock.mockImplementation(async () => { throw new TypeError("Sem rede"); });
+    await advance(REFRESH_MS);
+    expect(result.current.error).toBe(true);
+    expect(result.current.updatedAt).toBe(firstUpdate);
+    expect(result.current.trains).toHaveLength(1);
+
+    respondWith(trainPayload);
+    await advance(REFRESH_MS);
+    expect(result.current.error).toBe(false);
+  });
+
+  it.each([{}, { resposta: "indisponível" }, { resposta: [null] }])(
+    "trata uma resposta 200 sem lista de tempos como falha (%j)",
+    async (payload) => {
+      respondWith(payload);
+
+      const { result } = await renderMap("lisbon");
+
+      expect(result.current).toMatchObject({ error: true, updatedAt: null });
+    },
+  );
+
+  it("um pedido pendurado conta como falha ao fim do prazo", async () => {
+    respondNever();
+    const { result } = await renderMap("lisbon");
+
+    await advance(TIMEOUT_MS - 1);
+    expect(result.current).toMatchObject({ error: false, loading: true });
+    await advance(1);
+    expect(result.current).toMatchObject({ error: true, loading: false });
+  });
+
+  it("mudar de comboio seguido a meio de um pedido não conta como falha", async () => {
+    respondNever();
+    const network = getNetworkById("lisbon");
+    const { result, rerender } = renderHook(
+      ({ trainId }) => useLiveNetworkMap(network, trainId, ""),
+      { initialProps: { trainId: "" } },
+    );
+
+    rerender({ trainId: FOLLOWED_TRAIN_LINK });
+    await advance(0);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current).toMatchObject({ error: false, loading: true });
+  });
+
+  it("ao sair da página aborta o pedido em curso", async () => {
+    respondNever();
+    const { unmount } = await renderMap("lisbon");
+    const signal = vi.mocked<typeof fetch>(fetchMock).mock.calls[0]?.[1]?.signal;
+
+    unmount();
+
+    expect(signal?.aborted).toBe(true);
   });
 });

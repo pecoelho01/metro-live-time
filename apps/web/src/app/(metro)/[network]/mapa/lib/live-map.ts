@@ -23,6 +23,8 @@ interface TrainSample {
 
 interface GroupedTrain {
   id: string;
+  /** Uma viagem do veículo: linha, sentido, terminal e veículo. */
+  tripKey: string;
   vehicleId: string;
   line: string;
   route: string[];
@@ -88,22 +90,33 @@ export function liveTrainsFromPayload(
         continue;
       }
 
-      const existingTrain = trains.get(train.id);
+      const existingTrain = trains.get(train.tripKey);
       if (existingTrain) {
         existingTrain.samples.push(...train.samples);
       } else {
-        trains.set(train.id, train);
+        trains.set(train.tripKey, train);
       }
     }
   }
 
-  return [...trains.values()]
+  return currentTrips([...trains.values()])
     .map((train) => finalizeTrain(train, fetchedAt, options))
     .sort((left, right) => (
       network.statusLines.indexOf(left.line)
       - network.statusLines.indexOf(right.line)
       || left.anchorArrivalAt - right.anchorArrivalAt
     ));
+}
+
+/**
+ * Converte o comboio indicado no endereço (`linha|lado|terminal|veículo`, de `liveMapTrainId`) no `id` usado no
+ * mapa; devolve "" se não tiver esse formato. Um link para a viagem de regresso segue o mesmo veículo na atual.
+ */
+export function liveTrainIdFromLink(link: string): string {
+  const parts = link.split("|");
+  const [line, , , vehicleId] = parts;
+
+  return parts.length === 4 && line && vehicleId ? liveTrainId(line, vehicleId) : "";
 }
 
 export function liveTrainProgress(train: LiveTrain, now = Date.now()): LiveTrainProgress | null {
@@ -224,7 +237,8 @@ function createGroupedTrain(
   }
 
   return {
-    id: `${line}|${side}|${terminalCode}|${prediction.vehicleId}`,
+    id: liveTrainId(line, prediction.vehicleId),
+    tripKey: `${line}|${side}|${terminalCode}|${prediction.vehicleId}`,
     vehicleId: prediction.vehicleId,
     line,
     route,
@@ -233,6 +247,28 @@ function createGroupedTrain(
     destinationCode: terminalCode,
     samples: [{ seconds: prediction.seconds, stationCode: station.code, stationIndex }],
   };
+}
+
+/** Sem o sentido, para o comboio que inverte a marcha no terminal continuar a ser o mesmo marcador e seleção. */
+function liveTrainId(line: string, vehicleId: string): string {
+  return `${line}|${vehicleId}`;
+}
+
+/** A API prevê também a viagem de regresso: de cada veículo só conta a viagem com a previsão mais próxima. */
+function currentTrips(trips: GroupedTrain[]): GroupedTrain[] {
+  const currentTripsById = new Map<string, GroupedTrain>();
+  for (const trip of trips) {
+    const currentTrip = currentTripsById.get(trip.id);
+    if (!currentTrip || secondsToNextStation(trip) < secondsToNextStation(currentTrip)) {
+      currentTripsById.set(trip.id, trip);
+    }
+  }
+
+  return [...currentTripsById.values()];
+}
+
+function secondsToNextStation(train: GroupedTrain): number {
+  return Math.min(...train.samples.map((sample) => sample.seconds));
 }
 
 function finalizeTrain(
@@ -258,7 +294,7 @@ function finalizeTrain(
     stationCode: anchor.stationCode,
     anchorStationIndex: anchor.stationIndex,
     anchorArrivalAt: fetchedAt + anchor.seconds * 1_000,
-    seconds: Math.min(...train.samples.map((sample) => sample.seconds)),
+    seconds: secondsToNextStation(train),
   };
 }
 

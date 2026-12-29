@@ -254,6 +254,8 @@
   font-weight: 800;
   letter-spacing: 0.04em;
   padding: 8px 10px;
+  /* Só informa: num ecrã pequeno pode ficar por cima de estações, que têm de continuar a receber toques. */
+  pointer-events: none;
   position: absolute;
   text-transform: uppercase;
   z-index: 2;
@@ -620,7 +622,7 @@
     padding: 12px 8px 8px;
   }
 
-  /* As quatro linhas e "Todos" cabem em 320 px sem deslizar. */
+  /* As quatro linhas e "Todas" cabem em 320 px sem deslizar. */
   .network-map__filters button {
     font-size: clamp(9px, 2.9vw, 11px);
     gap: 4px;
@@ -824,6 +826,15 @@
   width: 6px;
 }
 
+/* Sem tempo real a chegar, o ponto fica vazio: a diferença é também de forma, não só de cor. */
+.map-live-dot--off {
+  background: transparent;
+  border: 2px solid var(--muted);
+  box-shadow: none;
+  height: 9px;
+  width: 9px;
+}
+
 .map-live-metric {
   align-items: baseline;
   display: flex;
@@ -927,7 +938,15 @@
   white-space: nowrap;
 }
 
-/* Estações e comboios sobre o mapa 3D: alvos de 44 px, com o comboio por cima. */
+/*
+ * Estações e comboios sobre o mapa 3D: alvos redondos de 44 px; o quadrado do marcador não apanha toques. Com os
+ * alvos sobrepostos, quem é escolhido decide-se em marker-target.ts. Ao perto os comboios ficam por cima das
+ * estações; ao longe ficam por baixo, para os pontos das estações se verem.
+ */
+.map-marker {
+  pointer-events: none;
+}
+
 .map-marker--station {
   z-index: 1;
 }
@@ -946,6 +965,10 @@
   z-index: 4;
 }
 
+:is([data-labels="none"], [data-labels="interchanges"]) .map-marker--train:not(:has(.map-train--selected), :focus-within) {
+  z-index: 0;
+}
+
 .map-marker[hidden] {
   display: none;
 }
@@ -960,6 +983,7 @@
   height: 44px;
   padding: 0;
   place-items: center;
+  pointer-events: auto;
   width: 44px;
 }
 

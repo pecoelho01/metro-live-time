@@ -44,6 +44,7 @@ import caboDaRocaDetails from "./data/lisboa/places-details-cabo-da-roca.json";
 import cacilhasDetails from "./data/lisboa/places-details-cacilhas.json";
 import operationalStatus from "./data/lisboa/status-operational.json";
 import marquesDePombalWaiting from "./data/lisboa/waiting-marques-de-pombal.json";
+import fullNetworkWaiting from "./data/lisboa/waiting-rede-completa.json";
 import saldanhaWaiting from "./data/lisboa/waiting-saldanha.json";
 import { defaultFavoriteGroup, favoriteGroupsStorageKey, homeFavoriteGroup, lisbonFavoriteGroups } from "./storage";
 
@@ -74,6 +75,7 @@ const CONTRACT_CHECKS: Record<string, () => void | Promise<void>> = {
   "lisboa/places-details-cacilhas.json": () => expectPlaceDetails(cacilhasDetails),
   "lisboa/status-operational.json": () => expectOperationalStatus(operationalStatus),
   "lisboa/waiting-marques-de-pombal.json": () => expectLiveWaitingTimes(marquesDePombalWaiting),
+  "lisboa/waiting-rede-completa.json": () => expectFullNetworkWaitingTimes(fullNetworkWaiting),
   "lisboa/waiting-saldanha.json": () => expectSaldanhaWaitingTimes(saldanhaWaiting),
 };
 
@@ -178,6 +180,13 @@ function expectLiveWaitingTimes(payload: unknown) {
     });
   }
   expect(liveTrainsFromPayload(payload, lisbon)).toHaveLength(MOCKED_TRAIN_COUNT);
+}
+
+function expectFullNetworkWaitingTimes(payload: unknown) {
+  expect(isWaitingPayload(payload)).toBe(true);
+  const trains = liveTrainsFromPayload(payload, lisbon);
+  expect(trains).toHaveLength(43);
+  expect(new Set(trains.map((train) => train.line))).toEqual(new Set(lisbon.statusLines));
 }
 
 /** Só um sentido tem tempos reais; a aplicação completa os outros com estimativas. */
