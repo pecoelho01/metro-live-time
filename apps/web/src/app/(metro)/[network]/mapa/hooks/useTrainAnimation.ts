@@ -40,9 +40,12 @@ export function useTrainAnimation(animation: TrainAnimation) {
     const loadedMap = map;
     let sentTrainCount: number | null = null;
     let reportedTrainCount: number | null = null;
+    function hasPendingTrains() {
+      return sentTrainCount !== null && sentTrainCount !== reportedTrainCount;
+    }
+
     function reportLoadedTrains() {
-      const isPending = sentTrainCount !== null && sentTrainCount !== reportedTrainCount;
-      if (!isPending || !loadedMap.getSource(TRAINS_SOURCE) || !loadedMap.isSourceLoaded(TRAINS_SOURCE)) {
+      if (!hasPendingTrains() || !loadedMap.getSource(TRAINS_SOURCE) || !loadedMap.isSourceLoaded(TRAINS_SOURCE)) {
         return;
       }
       reportedTrainCount = sentTrainCount;
@@ -90,6 +93,11 @@ export function useTrainAnimation(animation: TrainAnimation) {
       // Sem movimento nem mudança de zoom, os dados ficam como estão e o mapa pode parar de desenhar.
       const signature = `${scale.toFixed(2)}|${visibleTrains.map(({ train, distance }) => `${train.id}:${distance.toFixed(1)}`).join()}`;
       if (signature === lastSignature) {
+        return;
+      }
+      // Num dispositivo lento, um envio por fotograma nunca deixaria acabar de carregar os comboios que entraram.
+      reportLoadedTrains();
+      if (hasPendingTrains()) {
         return;
       }
       lastSignature = signature;

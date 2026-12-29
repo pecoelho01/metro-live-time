@@ -2,6 +2,7 @@ import { MAP_STYLES_URL, mockApiFailure, mockCrossingTrains, mockMapStyleFailure
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import {
   countMapPixels,
+  delayWorkerMessages,
   diagramTrains,
   disableWebGL,
   distance,
@@ -132,7 +133,7 @@ test.describe("mapa da rede (comboio seguido)", () => {
     await expect(trainDetails(page)).toContainText("Em movimento");
     const train = page.locator(".map-train--selected");
     const station = stationButton(page, "Marquês de Pombal");
-    await waitForCameraToStop(page);
+    await waitForCameraToStop(page, 2, train);
 
     const followedTrainStart = await elementCenter(train);
     const stationStart = await elementCenter(station);
@@ -153,6 +154,18 @@ test.describe("mapa da rede (comboio seguido)", () => {
       .toBeGreaterThan(8);
     expect(distance(await elementCenter(station), freeStationStart)).toBeLessThan(2);
     await expect(trainDetails(page)).toBeVisible();
+  });
+});
+
+test.describe("mapa da rede (dispositivo lento)", () => {
+  test.use({ hasFixedClock: false });
+
+  test("acaba de carregar os comboios mesmo que cada envio demore mais do que um fotograma", async ({ page }) => {
+    await delayWorkerMessages(page, 60);
+
+    await openMap3D(page, FOLLOWED_TRAIN_PATH);
+
+    await expect(trainDetails(page)).toContainText("Em movimento");
   });
 });
 

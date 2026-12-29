@@ -24,12 +24,14 @@ export async function waitForMap3D(page: Page) {
   await expect(page.locator('.network-map__canvas[data-ready="true"]')).toBeVisible({ timeout: 15_000 });
 }
 
-/** A aproximação dura 1,2 s; a câmara parou quando uma estação deixa de saltar entre duas leituras. */
-export async function waitForCameraToStop(page: Page, tolerancePx = 6) {
-  const station = stationButton(page, "Marquês de Pombal");
+/**
+ * A aproximação dura 1,2 s; a câmara parou quando a referência deixa de saltar entre duas leituras. Ao seguir um
+ * comboio, a referência tem de ser ele, porque são as estações que se deslocam no ecrã.
+ */
+export async function waitForCameraToStop(page: Page, tolerancePx = 6, reference = stationButton(page, "Marquês de Pombal")) {
   let previous: { x: number; y: number } | null = null;
   await expect.poll(async () => {
-    const current = await elementCenter(station);
+    const current = await elementCenter(reference);
     const movement = previous ? distance(current, previous) : Infinity;
     previous = current;
     return movement;
@@ -137,6 +139,19 @@ export async function disableWebGL(page: Page) {
       },
     });
   });
+}
+
+/** Atrasa as respostas dos workers, como num dispositivo com pouco CPU. */
+export async function delayWorkerMessages(page: Page, delayMs: number) {
+  await page.addInitScript((delay) => {
+    const addEventListener = Worker.prototype.addEventListener;
+    Object.defineProperty(Worker.prototype, "addEventListener", {
+      value(this: Worker, type: string, listener: EventListener, options?: AddEventListenerOptions) {
+        const delayedListener = (event: Event) => window.setTimeout(() => listener.call(this, event), delay);
+        Reflect.apply(addEventListener, this, [type, type === "message" ? delayedListener : listener, options]);
+      },
+    });
+  }, delayMs);
 }
 
 export async function openDiagram(page: Page, path = "/lisboa/mapa") {
