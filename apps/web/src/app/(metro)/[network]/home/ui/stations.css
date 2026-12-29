@@ -418,6 +418,7 @@
 
 .favorite-group {
   border-top: 1px solid var(--line);
+  container-type: inline-size;
   display: grid;
   gap: 8px;
   padding-top: 10px;
@@ -499,6 +500,7 @@
   color: var(--ink);
   display: inline-flex;
   flex: 1 1 100%;
+  flex-wrap: wrap;
   gap: 5px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -560,18 +562,17 @@
   border-top: 3px solid var(--favorite-line-color);
 }
 
+/* Base 0 sem `min-width: 0`: o destino encolhe até à palavra mais comprida e, se nem essa couber
+   ao lado do tempo, é o tempo que passa para a linha de baixo. */
 .favorite-direction-time__destination {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 1 1 0;
   line-height: 1.15;
-  max-height: 2.3em;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .favorite-direction-time strong {
   flex: 0 0 auto;
+  margin-left: auto;
   white-space: nowrap;
 }
 
@@ -1943,6 +1944,21 @@
 
     .favorite-save-select {
       background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+    }
+  }
+
+  /* Nos cartões estreitos, os tempos passam para uma segunda fila a toda a largura, para o nome do
+     destino caber inteiro. Fica depois do bloco anterior para prevalecer sobre as suas colunas. */
+  @container (max-width: 300px) {
+    .favorite-station-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    /* Sem tempos ou enquanto carregam, o bloco dos tempos é filho direto da fila, sem as secções. */
+    .favorite-times-sections,
+    .favorite-station-row > .favorite-times {
+      grid-column: 1 / -1;
+      grid-row: 2;
     }
   }
 }

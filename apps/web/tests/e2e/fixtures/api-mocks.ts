@@ -66,6 +66,19 @@ export const NEARBY_WAITING_RESPONSE = {
   codigo: "200",
 };
 
+/** Tempos com 7 caracteres ("11m 29s"). */
+export const LONG_WAITING_RESPONSE = {
+  resposta: ["OD", "RA", "RB", "SP"].map((destino) => ({
+    stop_id: "MP",
+    linha: destino === "OD" || destino === "RA" ? "Amarela" : "Azul",
+    destino,
+    tempoChegada1: "689",
+    tempoChegada2: "1289",
+    tempoChegada3: "1889",
+  })),
+  codigo: "200",
+};
+
 /** Só o sentido Odivelas tem tempo; a API devolve "--" nos sentidos sem previsão. */
 export const PARTIAL_WAITING_RESPONSE = {
   resposta: [
@@ -148,6 +161,11 @@ export async function mockCrossingTrains(page: Page) {
 /** Marquês de Pombal passa a ter tempo real só no sentido Odivelas; os restantes são estimados. */
 export async function mockPartialWaitingTimes(page: Page) {
   await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: PARTIAL_WAITING_RESPONSE }));
+}
+
+/** Marquês de Pombal passa a ter todos os tempos com mais de 10 minutos. */
+export async function mockLongWaitingTimes(page: Page) {
+  await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: LONG_WAITING_RESPONSE }));
 }
 
 /** O endpoint passa a responder 503, como quando o fornecedor está em baixo. */

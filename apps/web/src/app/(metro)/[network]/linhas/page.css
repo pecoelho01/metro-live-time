@@ -35,6 +35,8 @@
   cursor: pointer;
   display: grid;
   gap: 10px;
+  /* Sem isto, a coluna cresce com o nome e o estado da linha e sai do cartão nos ecrãs estreitos. */
+  grid-template-columns: minmax(0, 1fr);
   padding: 18px 64px 18px 20px;
   text-align: left;
   width: 100%;
@@ -67,7 +69,7 @@
   width: 18px;
 }
 
-.line-notification-button.selected {
+.line-notification-button[aria-pressed="true"] {
   background: var(--active);
   border-color: var(--active);
   color: var(--on-active);
@@ -132,7 +134,7 @@
 
 .status-card .status-code {
   color: var(--ink);
-  font-size: 21px;
+  font-size: clamp(18px, 5.4vw, 21px);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -251,6 +253,8 @@
 .status-card__toggle .status-state,
 .status-card__toggle .status-detail {
   margin-left: 62px;
+  /* Abaixo do sino, usam também o espaço que o botão lhe reserva à direita. */
+  margin-right: -44px;
 }
 
 .status-state strong {
@@ -264,6 +268,7 @@
   border-radius: 999px;
   box-shadow: 0 0 0 4px rgba(0, 163, 122, 0.12);
   display: inline-block;
+  flex: 0 0 auto;
   height: 9px;
   width: 9px;
 }
@@ -381,7 +386,7 @@
 
 
 .status-state strong {
-  font-size: 23px;
+  font-size: clamp(18px, 5.9vw, 23px);
 }
 
 

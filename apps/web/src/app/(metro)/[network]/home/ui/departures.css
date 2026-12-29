@@ -497,6 +497,29 @@
     transform: none;
   }
 
+  /* Com dois cartões lado a lado, um tempo com 7 caracteres, como "11m 29s", só cabe na coluna se
+     acompanhar a largura do cartão. */
+  @media (min-width: 761px) {
+    #homeView .train-times {
+      container-type: inline-size;
+    }
+
+    #homeView .time {
+      font-size: clamp(16px, 6cqi, 24px);
+    }
+
+    /* Abaixo de 311px o tempo fica com menos de 18.66px e precisa de 4.5:1, como no bloco de 480px. */
+    @container (max-width: 311px) {
+      #homeView .time.now {
+        color: var(--live-ink);
+      }
+
+      #homeView .time.soon {
+        color: var(--notice-ink);
+      }
+    }
+  }
+
   @media (max-width: 760px) {
     #homeView .trains {
       grid-template-columns: 1fr;

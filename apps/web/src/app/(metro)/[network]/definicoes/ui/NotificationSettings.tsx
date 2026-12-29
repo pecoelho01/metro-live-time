@@ -100,7 +100,7 @@ export function NotificationSettings({ network }: { network: NetworkConfig }) {
             return (
               <button
                 key={line}
-                className={`settings-line${selected ? " selected" : ""}`}
+                className="settings-line"
                 type="button"
                 aria-pressed={selected}
                 onClick={() => void toggleLine(line)}

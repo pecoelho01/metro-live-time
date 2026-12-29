@@ -167,11 +167,11 @@
     text-transform: uppercase;
   }
 
-  .settings-line.selected {
+  .settings-line[aria-pressed="true"] {
     border-color: var(--ok);
   }
 
-  .settings-line.selected strong {
+  .settings-line[aria-pressed="true"] strong {
     color: var(--live-ink);
   }
 
