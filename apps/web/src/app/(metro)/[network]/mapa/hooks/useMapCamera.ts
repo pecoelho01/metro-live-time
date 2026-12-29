@@ -198,8 +198,10 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
       setIsTilted(pitch >= TILTED_MINIMUM_PITCH);
     }
     function handleResize() {
-      if (map && isNetworkFramedRef.current) {
-        map.jumpTo(networkCamera(map.getContainer(), targetAnglesRef.current ?? currentAngles(map)));
+      const container = map?.getContainer();
+      // Escondido ou já retirado da página, o mapa não tem tamanho e não há câmara que enquadre a rede.
+      if (map && container?.clientWidth && container.clientHeight && isNetworkFramedRef.current) {
+        map.jumpTo(networkCamera(container, targetAnglesRef.current ?? currentAngles(map)));
       }
     }
 

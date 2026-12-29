@@ -233,8 +233,23 @@ test.describe("mapa da rede", () => {
     await page.touchscreen.tap(point.x, point.y);
     await page.touchscreen.tap(point.x, point.y);
 
-    await expect.poll(stationDistance).toBeGreaterThan(initialDistance * 1.5);
+    // Com a vista inclinada, a distância entre estações afastadas do ponto tocado cresce menos do dobro.
+    await expect.poll(stationDistance).toBeGreaterThan(initialDistance * 1.3);
+    await waitForCameraToStop(page, 0.5);
+    expect(await stationDistance()).toBeGreaterThan(initialDistance * 1.3);
     await expect(page.locator(".map-details")).toHaveCount(0);
+  });
+
+  test("a rede continua enquadrada depois de o mapa ficar escondido e voltar", async ({ page }) => {
+    await openMap3D(page);
+    const canvas = page.locator(".network-map__canvas");
+
+    await canvas.evaluate((element) => { element.style.display = "none"; });
+    await waitForMapResize(page);
+    await canvas.evaluate((element) => { element.style.removeProperty("display"); });
+    await waitForMapResize(page);
+
+    await expectWholeNetworkVisible(page);
   });
 
   test("centrar a rede a meio da mudança para 2D acaba mesmo em 2D", async ({ page }) => {
@@ -494,6 +509,11 @@ test.describe("roda do rato e trackpad no mapa", () => {
 
 /** Com o mapa ampliado e centrado, há espaço para o deslocar em todas as direções. */
 /** Ponto do mapa 3D longe das estações, dos comboios e dos controlos. */
+/** O MapLibre só reage à mudança de tamanho até 50 ms depois de o browser o avisar. */
+async function waitForMapResize(page: Page) {
+  await page.evaluate(() => new Promise((resolve) => { window.setTimeout(resolve, 200); }));
+}
+
 async function emptyMapPoint(page: Page) {
   const point = await page.evaluate(() => {
     const margin = 40;
