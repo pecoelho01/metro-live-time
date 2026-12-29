@@ -49,6 +49,6 @@ test.describe("detalhes da estação", () => {
     await page.getByRole("link", { name: "Seguir comboio" }).first().click();
 
     await expect(page).toHaveURL(/\/lisboa\/mapa\?comboio=.+&estacao=MP$/);
-    await expect(page.getByText("Detalhes do metro")).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Detalhes do metro" })).toBeVisible();
   });
 });

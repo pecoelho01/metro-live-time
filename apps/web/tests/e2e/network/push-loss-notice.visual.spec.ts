@@ -1,20 +1,7 @@
-import type { Locator } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
-import { expectNoHorizontalScroll, expectTargetsOfMinimumSize } from "../helpers/layout";
+import { expectNoHorizontalScroll, expectTargetsOfMinimumSize, expectNoOverlap } from "../helpers/layout";
 import { waitForStableRender } from "../helpers/visual";
 import { openWithLostNotifications, pushLossNotice } from "../helpers/web-push";
-
-async function expectNoOverlap(firstElement: Locator, secondElement: Locator) {
-  const firstBox = await firstElement.boundingBox();
-  const secondBox = await secondElement.boundingBox();
-  if (!firstBox || !secondBox) throw new Error("Os dois elementos têm de estar visíveis para comparar as posições.");
-
-  const isOverlapping = firstBox.x < secondBox.x + secondBox.width
-    && secondBox.x < firstBox.x + firstBox.width
-    && firstBox.y < secondBox.y + secondBox.height
-    && secondBox.y < firstBox.y + firstBox.height;
-  expect(isOverlapping).toBe(false);
-}
 
 test.describe("aviso de notificações desativadas (aspeto)", () => {
   for (const permission of ["granted", "denied"] as const) {
@@ -37,6 +24,7 @@ test.describe("aviso de notificações desativadas (aspeto)", () => {
     await expectNoOverlap(pushLossNotice(page), page.getByRole("navigation", { name: "Menu principal" }));
     await expectNoOverlap(pushLossNotice(page), zoomControls);
     await expectNoOverlap(pushLossNotice(page), page.locator(".network-map__filters"));
+    await expectNoOverlap(pushLossNotice(page), page.getByRole("region", { name: "Resumo operacional" }));
     // Em ecrãs largos, como o iPad, o cabeçalho faz parte do menu principal e este fica escondido.
     const mobileHeader = page.locator(".mobile-app-header");
     if (await mobileHeader.isVisible()) await expectNoOverlap(pushLossNotice(page), mobileHeader);
