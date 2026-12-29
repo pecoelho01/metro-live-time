@@ -40,7 +40,7 @@
 .assistant-guide a {
   color: var(--ink);
   overflow-wrap: anywhere;
-  padding-block: 13px;
+  padding-block: 14px;
   text-underline-offset: 4px;
 }
 
@@ -99,6 +99,29 @@
   position: absolute;
   white-space: nowrap;
   width: 1px;
+}
+
+@media (max-width: 760px) {
+  .assistant-guide {
+    font-size: 15px;
+  }
+
+  .assistant-guide h3 {
+    font-size: 17px;
+  }
+
+  .assistant-guide p {
+    color: var(--muted);
+  }
+
+  /* O aviso de que a cópia falhou não é texto secundário. */
+  .assistant-guide [role="status"] p {
+    color: var(--ink);
+  }
+
+  .assistant-tabs button {
+    font-size: 13px;
+  }
 }
 
 @media (min-width: 960px) {
