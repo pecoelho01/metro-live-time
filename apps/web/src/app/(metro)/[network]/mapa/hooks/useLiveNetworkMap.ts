@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
 import { liveTrainsFromPayload, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
@@ -98,28 +98,29 @@ export function useLiveNetworkMap(
     };
   }, [followedTrainId, network, preferredStationCode, supportsLiveMap]);
 
-  function selectLine(line: string) {
+  // Estáveis, para o mapa 3D não voltar a renderizar com o relógio da animação.
+  const selectLine = useCallback((line: string) => {
     shouldFollowTrainRef.current = false;
     setLineFilter(line);
-  }
+  }, []);
 
-  function selectTrain(train: LiveTrain) {
+  const selectTrain = useCallback((train: LiveTrain) => {
     shouldFollowTrainRef.current = false;
     setSelectedStation(null);
     setSelectedTrain(train);
-  }
+  }, []);
 
-  function selectStation(station: Station) {
+  const selectStation = useCallback((station: Station) => {
     shouldFollowTrainRef.current = false;
     setSelectedTrain(null);
     setSelectedStation(station);
-  }
+  }, []);
 
-  function clearSelection() {
+  const clearSelection = useCallback(() => {
     shouldFollowTrainRef.current = false;
     setSelectedTrain(null);
     setSelectedStation(null);
-  }
+  }, []);
 
   return {
     lineFilter,

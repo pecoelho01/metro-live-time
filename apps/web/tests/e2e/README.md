@@ -29,14 +29,14 @@ Os testes que dependem de detalhes internos do router do Next (por exemplo, os c
 
 ## Esperas
 
-`page.goto` e `page.reload` esperam pelo `load` (ou pelo `waitUntil` pedido) e depois pela hidratação: o React já ligou o `<body>` e todos os `a[href]`, `button`, `input`, `select` e `textarea` da página, e já não existe o ecrã de espera (`.page-loading`). Não esperam pelos dados pedidos pelo cliente nem por componentes carregados depois (por exemplo, o diagrama do mapa). Um teste que dependa deles tem de os esperar com uma asserção que repete (`toContainText`, `toHaveCount`, ...), sobretudo antes de medir o layout ou de comparar capturas.
+`page.goto` e `page.reload` esperam pelo `load` (ou pelo `waitUntil` pedido) e depois pela hidratação: o React já ligou o `<body>` e todos os `a[href]`, `button`, `input`, `select` e `textarea` da página, e já não existe o ecrã de espera (`.page-loading`). Não esperam pelos dados pedidos pelo cliente nem por componentes carregados depois (por exemplo, o mapa 3D ou o diagrama que o substitui). Um teste que dependa deles tem de os esperar com uma asserção que repete (`toContainText`, `toHaveCount`, ...), sobretudo antes de medir o layout ou de comparar capturas.
 
 A rede parada (`networkidle`) só se usa em dois casos:
 
 - na fluidez, através de `openPageWhenIdle` (`helpers/perf.ts`), para não medir durante o carregamento;
 - para provar que um pedido não acontece (por exemplo, o Porto não pede tempos reais).
 
-Para testar o que muda com o tempo, como a atualização a cada 10 ou 30 segundos, chamar `page.clock.install({ time: SERVICE_HOURS_INSTANT })` antes do `goto` e avançar com `page.clock.runFor(...)`, como em `network/live-refresh.logic.spec.ts`. Nunca esperar em tempo real.
+Para testar o que muda com o tempo, como a atualização a cada 10 ou 30 segundos, chamar `page.clock.install({ time: SERVICE_HOURS_INSTANT })` antes do `goto` e avançar com `page.clock.runFor(...)`, como em `network/live-refresh.logic.spec.ts`. Nunca esperar em tempo real. No mapa 3D, usar `page.clock.fastForward`: o `runFor` desenharia todos os fotogramas desse tempo.
 
 ## Acessibilidade
 
@@ -132,7 +132,7 @@ Enquanto o planeador está em manutenção, `/viagem` mostra o guia para ligar u
 
 ## Dados de teste
 
-As respostas fixas estão em `fixtures/data/` e os pedidos externos (Google Maps, mosaicos do OpenStreetMap) são bloqueados. As imagens externas (mosaicos do mapa) recebem um PNG transparente e os restantes pedidos externos são cancelados, por isso o iframe da localização e o fundo do mapa aparecem vazios nas capturas.
+As respostas fixas estão em `fixtures/data/` e os pedidos externos (Google Maps, mosaicos do OpenStreetMap) são bloqueados. O mapa 3D recebe um estilo mínimo local em vez do OpenFreeMap, com mosaicos vazios; os projetos Chromium ativam o WebGL por software, para correr sem GPU. As imagens externas (mosaicos do mapa) recebem um PNG transparente e os restantes pedidos externos são cancelados, por isso o iframe da localização e o fundo do mapa aparecem vazios nas capturas. No mapa 3D, `helpers/map.ts` espera que as linhas e os comboios estejam carregados no WebGL (`openMap3D`) e força o diagrama alternativo (`openDiagram`).
 
 `fixtures/mock-data.test.ts` (Vitest) compara os ficheiros de `fixtures/data/` e as respostas construídas em `fixtures/` com os mappers e parsers da aplicação, para um mock desatualizado falhar sem browser. Corre com o `pnpm test` ou sozinho:
 

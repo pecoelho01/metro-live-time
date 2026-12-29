@@ -31,3 +31,15 @@ export async function expectTargetsOfMinimumSize(scope: Locator, isTouchScreen: 
 
   expect(smallTargets, `alvos abaixo de ${minimumSizePx} px`).toEqual([]);
 }
+
+export async function expectNoOverlap(firstElement: Locator, secondElement: Locator) {
+  const firstBox = await firstElement.boundingBox();
+  const secondBox = await secondElement.boundingBox();
+  if (!firstBox || !secondBox) throw new Error("Os dois elementos têm de estar visíveis para comparar as posições.");
+
+  const isOverlapping = firstBox.x < secondBox.x + secondBox.width
+    && secondBox.x < firstBox.x + firstBox.width
+    && firstBox.y < secondBox.y + secondBox.height
+    && secondBox.y < firstBox.y + firstBox.height;
+  expect(isOverlapping).toBe(false);
+}

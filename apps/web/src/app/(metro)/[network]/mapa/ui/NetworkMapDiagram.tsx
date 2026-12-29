@@ -1,6 +1,7 @@
 "use client";
 
 import { useMapPanAndZoom } from "@/app/(metro)/[network]/mapa/hooks/useMapPanAndZoom";
+import { MapZoomControls } from "@/app/(metro)/[network]/mapa/ui/MapZoomControls";
 import {
   liveTrainPosition,
   type LiveTrain,
@@ -21,6 +22,9 @@ import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 // Os nomes mantêm este tamanho no ecrã seja qual for o zoom.
 const STATION_LABEL_SIZE_PX = 13;
 const STATION_LABEL_OUTLINE_PX = 4;
+/** Do eixo da linha a cada via: meia altura do comboio, com o contorno, e uma folga. */
+const LANE_OFFSET = 12;
+const RAIL_WIDTH = 7;
 
 export function NetworkMapDiagram({
   network,
@@ -54,9 +58,9 @@ export function NetworkMapDiagram({
 
   return (
     <>
-      <ZoomControls
-        zoom={zoom}
-        minimumZoom={map.minimumZoom}
+      <MapZoomControls
+        canZoomIn={zoom < MAXIMUM_MAP_ZOOM}
+        canZoomOut={zoom > map.minimumZoom}
         onZoomIn={map.zoomIn}
         onZoomOut={map.zoomOut}
         onRecenter={map.recenterNetwork}
@@ -103,11 +107,18 @@ export function NetworkMapDiagram({
           </g>
           <g className="metro-map-lines">
             {visibleLines.map(([line, route]) => (
-              <polyline
-                className={`metro-map-line ${network.lineClass[line] || ""}`}
-                points={routePoints(route, projection.points)}
-                key={line}
-              />
+              <g key={line}>
+                <polyline
+                  className={`metro-map-line ${network.lineClass[line] || ""}`}
+                  points={routePoints(route, projection.points)}
+                  style={{ strokeWidth: (2 * LANE_OFFSET + RAIL_WIDTH) * markerScale }}
+                />
+                <polyline
+                  className="metro-map-line-gap"
+                  points={routePoints(route, projection.points)}
+                  style={{ strokeWidth: (2 * LANE_OFFSET - RAIL_WIDTH) * markerScale }}
+                />
+              </g>
             ))}
           </g>
           <g className="metro-map-stations">
@@ -146,30 +157,6 @@ export function NetworkMapDiagram({
         </svg>
       </div>
     </>
-  );
-}
-
-function ZoomControls({ zoom, minimumZoom, onZoomIn, onZoomOut, onRecenter }: {
-  zoom: number;
-  minimumZoom: number;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onRecenter: () => void;
-}) {
-  return (
-    <div className="network-map__zoom" role="group" aria-label="Zoom do mapa">
-      <button type="button" aria-label="Aumentar zoom" disabled={zoom >= MAXIMUM_MAP_ZOOM} onClick={onZoomIn}>
-        +
-      </button>
-      <button type="button" aria-label="Diminuir zoom" disabled={zoom <= minimumZoom} onClick={onZoomOut}>
-        −
-      </button>
-      <button type="button" aria-label="Centrar a rede" title="Centrar a rede" onClick={onRecenter}>
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="network-map__zoom-icon">
-          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-        </svg>
-      </button>
-    </div>
   );
 }
 
@@ -271,6 +258,8 @@ function MapTrain({ train, position, selected, markerScale, lineClass, onSelect 
         `translate(${position.x.toFixed(1)} ${position.y.toFixed(1)})`,
         `rotate(${position.angle.toFixed(1)})`,
         `scale(${markerScale})`,
+        // À esquerda do sentido da marcha, como circula o Metro de Lisboa.
+        `translate(0 ${-LANE_OFFSET})`,
       ].join(" ")}
       role="button"
       tabIndex={0}

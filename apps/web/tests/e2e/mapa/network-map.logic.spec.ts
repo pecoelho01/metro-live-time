@@ -1,10 +1,26 @@
-import { mockApiFailure } from "../fixtures/api-mocks";
+import { MAP_STYLES_URL, mockApiFailure, mockCrossingTrains, mockMapStyleFailure } from "../fixtures/api-mocks";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
-import { stationDetails, stationHitArea, trainDetails } from "../helpers/map";
+import {
+  countMapPixels,
+  diagramTrains,
+  disableWebGL,
+  distance,
+  elementCenter,
+  mapTrains,
+  openDiagram,
+  openMap3D,
+  stationButton,
+  stationDetails,
+  trainDetails,
+  waitForCameraToStop,
+  waitForMap3D,
+} from "../helpers/map";
 
 const FOLLOWED_TRAIN_PATH = "/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C1A&estacao=MP";
 const ONE_MINUTE_MS = 60_000;
-/** Larguras de tablet entre os breakpoints de 760 e 860 px, em que o resumo passa a duas colunas. */
+// A centragem numa estação não é exata: o mapa está inclinado e o alvo tem 44 px.
+const CENTERING_TOLERANCE_PX = 30;
+/** Larguras de tablet logo acima do breakpoint de 760 px, com o resumo aberto ao abrir a página. */
 const TABLET_WIDTHS_PX = [761, 768, 820, 860];
 const TABLET_HEIGHT_PX = 1024;
 
@@ -34,7 +50,7 @@ test.describe("mapa da rede (dados)", () => {
   }
 
   test("expõe as estações e os comboios num grupo com nome", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
+    await openMap3D(page);
 
     const map = page.getByRole("group", { name: "Mapa do metro em tempo real" });
     await expect(map.getByRole("button", { name: "Estação Alameda" })).toBeVisible();
@@ -53,20 +69,34 @@ test.describe("mapa da rede (dados)", () => {
     await page.clock.install({ time: SERVICE_HOURS_INSTANT });
     await page.goto(FOLLOWED_TRAIN_PATH);
     await expect(trainDetails(page)).toBeVisible();
+    await waitForMap3D(page);
 
     await page.getByRole("button", { name: "Fechar detalhes" }).click();
     const allLinesFilter = page.locator(".network-map__filters").getByRole("button", { name: "Todos" });
     await allLinesFilter.click();
-    await stationHitArea(page, "Alameda").click();
+    // A câmara está junto ao comboio que seguiu: voltar à rede para a estação ficar no ecrã.
+    await page.getByRole("button", { name: "Centrar a rede" }).click();
+    await stationButton(page, "Alameda").click();
     await expect(stationDetails(page, "Alameda")).toBeVisible();
 
     const dashboard = page.getByRole("region", { name: "Resumo operacional" });
-    await page.clock.runFor(ONE_MINUTE_MS);
+    // `fastForward` e não `runFor`, que desenharia todos os fotogramas do mapa 3D durante um minuto.
+    await page.clock.fastForward(ONE_MINUTE_MS);
     await expect(dashboard).toContainText("Atualizado às 12:01");
 
     await expect(trainDetails(page)).toBeHidden();
     await expect(stationDetails(page, "Alameda")).toBeVisible();
     await expect(allLinesFilter).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("centra o mapa na estação indicada no endereço", async ({ page }) => {
+    await openMap3D(page, "/lisboa/mapa?estacao=AM");
+
+    const viewport = page.viewportSize() ?? { width: 0, height: 0 };
+    const center = await elementCenter(stationButton(page, "Alameda"));
+
+    expect(Math.abs(center.x - viewport.width / 2)).toBeLessThan(CENTERING_TOLERANCE_PX);
+    expect(Math.abs(center.y - viewport.height / 2)).toBeLessThan(CENTERING_TOLERANCE_PX);
   });
 
   test("avisa quando os comboios em tempo real não estão disponíveis", async ({ page }) => {
@@ -90,5 +120,188 @@ test.describe("mapa da rede (dados)", () => {
     await page.goto("/porto/mapa");
 
     await expect(page.getByText("O mapa em tempo real está disponível apenas para o Metro de Lisboa.")).toBeVisible();
+  });
+});
+
+test.describe("mapa da rede (comboio seguido)", () => {
+  // O relógio real faz os comboios avançarem, para se ver quem a câmara acompanha.
+  test.use({ hasFixedClock: false });
+
+  test("a câmara segue o comboio até o utilizador arrastar o mapa", async ({ page }) => {
+    await openMap3D(page, FOLLOWED_TRAIN_PATH);
+    await expect(trainDetails(page)).toContainText("Em movimento");
+    const train = page.locator(".map-train--selected");
+    const station = stationButton(page, "Marquês de Pombal");
+    await waitForCameraToStop(page);
+
+    const followedTrainStart = await elementCenter(train);
+    const stationStart = await elementCenter(station);
+    await expect.poll(async () => distance(await elementCenter(station), stationStart), { timeout: 15_000 })
+      .toBeGreaterThan(8);
+    expect(distance(await elementCenter(train), followedTrainStart)).toBeLessThan(4);
+
+    await page.mouse.move(700, 300);
+    await page.mouse.down();
+    await page.mouse.move(760, 340, { steps: 5 });
+    await page.mouse.up();
+    // Sem seguir ninguém, a câmara tem de ficar mesmo parada, incluindo o embalo do arrasto.
+    await waitForCameraToStop(page, 0.5);
+    const freeTrainStart = await elementCenter(train);
+    const freeStationStart = await elementCenter(station);
+
+    await expect.poll(async () => distance(await elementCenter(train), freeTrainStart), { timeout: 15_000 })
+      .toBeGreaterThan(8);
+    expect(distance(await elementCenter(station), freeStationStart)).toBeLessThan(2);
+    await expect(trainDetails(page)).toBeVisible();
+  });
+});
+
+test.describe("mapa da rede (desenho)", () => {
+  const LINE_TOKENS = ["--blue", "--yellow", "--green", "--red"];
+  // Muito menos do que ocupa o traçado de uma linha, muito mais do que o ruído dos contornos.
+  const DRAWN_LINE_PIXELS = 300;
+  // Ao seguir um comboio, cada um tem cerca de 13 px de largura.
+  const MINIMUM_CROSSING_DISTANCE_PX = 14;
+
+  test("desenha as quatro linhas e os comboios no WebGL", async ({ page }) => {
+    await openMap3D(page);
+
+    await expect(page.locator(".network-map__canvas")).toHaveAttribute("data-trains", "12");
+    for (const token of LINE_TOKENS) {
+      await expect.poll(() => countMapPixels(page, token), { message: token }).toBeGreaterThan(DRAWN_LINE_PIXELS);
+    }
+  });
+
+  test("dois comboios em sentidos opostos cruzam-se em vias separadas", async ({ page }) => {
+    await mockCrossingTrains(page);
+    await openMap3D(page);
+    await expect(mapTrains(page)).toHaveCount(2);
+
+    await mapTrains(page).first().focus();
+    await page.keyboard.press("Enter");
+    await waitForCameraToStop(page, 1);
+
+    const [first, second] = await Promise.all([0, 1].map((index) => elementCenter(mapTrains(page).nth(index))));
+    expect(distance(first, second)).toBeGreaterThan(MINIMUM_CROSSING_DISTANCE_PX);
+  });
+
+  test("no diagrama, dois comboios em sentidos opostos não se sobrepõem", async ({ page }) => {
+    await mockCrossingTrains(page);
+    await openDiagram(page);
+    await expect(diagramTrains(page)).toHaveCount(2);
+
+    // As distâncias medem-se no referencial de um dos comboios, em que ele tem a altura do seu retângulo.
+    const gap = await diagramTrains(page).evaluateAll(([first, second]) => {
+      const [firstBody, secondBody] = [first, second]
+        .map((train) => train.querySelector<SVGRectElement>(".metro-map-train__body")!);
+      const secondToFirst = firstBody.getScreenCTM()!.inverse().multiply(secondBody.getScreenCTM()!);
+      return Math.abs(secondToFirst.f) - firstBody.height.baseVal.value;
+    });
+    expect(gap).toBeGreaterThan(0);
+  });
+
+  test("volta a desenhar as linhas, com o filtro, depois de mudar o tema", async ({ page }) => {
+    await openMap3D(page);
+    await page.locator(".network-map__filters").getByRole("button", { name: "Azul" }).click();
+    const darkStyle = page.waitForRequest("https://tiles.openfreemap.org/styles/dark");
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await darkStyle;
+    await waitForMap3D(page);
+
+    await expect(page.locator(".network-map__canvas")).toHaveAttribute("data-trains", "6");
+    await expect.poll(() => countMapPixels(page, "--blue")).toBeGreaterThan(DRAWN_LINE_PIXELS);
+    await expect.poll(() => countMapPixels(page, "--yellow")).toBeLessThan(DRAWN_LINE_PIXELS);
+  });
+});
+
+test.describe("mapa da rede (teclado)", () => {
+  test("traz para o ecrã o comboio que recebe o foco, sem abrir os detalhes", async ({ page }) => {
+    await openMap3D(page, "/lisboa/mapa?estacao=AP");
+    const train = page.getByRole("button", { name: "Amarela, sentido Odivelas" }).first();
+    await expect(train).not.toBeInViewport();
+
+    await train.focus();
+
+    await expect(train).toBeInViewport();
+    await expect(trainDetails(page)).toBeHidden();
+    const scrolled = await page.locator(".network-map__gl, .maplibregl-canvas-container").evaluateAll((containers) => (
+      containers.filter((container) => container.scrollLeft !== 0 || container.scrollTop !== 0).length
+    ));
+    expect(scrolled, "o browser não deve deslocar o mapa para mostrar o foco").toBe(0);
+  });
+});
+
+test.describe("mapa da rede (alternativa)", () => {
+  test("volta ao mapa 3D, ao regressar a rede, se o diagrama só apareceu por uma falha a meio", async ({ page }) => {
+    await openMap3D(page);
+    await mockMapStyleFailure(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(diagramTrains(page)).toHaveCount(12);
+
+    // Uma tentativa ainda sem rede não impede a seguinte.
+    const failedRetry = page.waitForResponse(MAP_STYLES_URL);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await failedRetry;
+    await expect(diagramTrains(page)).toHaveCount(12);
+
+    await page.unroute(MAP_STYLES_URL);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+
+    await waitForMap3D(page);
+    await expect(page.locator(".network-map__svg")).toHaveCount(0);
+  });
+
+  test("mostra o diagrama quando o estilo do mapa 3D falha", async ({ page }) => {
+    await mockMapStyleFailure(page);
+
+    await page.goto("/lisboa/mapa");
+
+    await expect(diagramTrains(page)).toHaveCount(12);
+    await expect(page.locator(".network-map__canvas")).toHaveCount(0);
+  });
+
+  test("mostra o diagrama quando não há WebGL", async ({ page }) => {
+    await disableWebGL(page);
+
+    await page.goto("/lisboa/mapa");
+
+    await expect(diagramTrains(page)).toHaveCount(12);
+    await expect(page.locator(".network-map__canvas")).toHaveCount(0);
+
+    // Neste dispositivo o 3D nunca funcionou: voltar a ter rede não o vai tentar outra vez.
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(diagramTrains(page)).toHaveCount(12);
+    await expect(page.locator(".network-map__canvas, .map-3d-loading")).toHaveCount(0);
+  });
+
+  test("mostra o diagrama quando o worker do mapa 3D falha", async ({ page }) => {
+    await page.context().route("**/maplibre-gl-worker*", (route) => route.abort());
+
+    await page.goto("/lisboa/mapa");
+
+    // As linhas nunca ficam carregadas, por isso o diagrama só aparece no fim do prazo do mapa.
+    await expect(diagramTrains(page)).toHaveCount(12, { timeout: 20_000 });
+    await expect(page.locator(".network-map__canvas")).toHaveCount(0);
+  });
+
+  test("mantém o mapa 3D quando só falham os mosaicos", async ({ page }) => {
+    await page.route("https://tiles.openfreemap.org/e2e/**", (route) => route.fulfill({ status: 500 }));
+
+    await openMap3D(page);
+
+    await expect(mapTrains(page)).toHaveCount(12);
+    await expect(page.locator(".network-map__svg")).toHaveCount(0);
+  });
+
+  test("troca o estilo do mapa com o tema e mantém os comboios", async ({ page }) => {
+    await openMap3D(page);
+    const darkStyle = page.waitForRequest("https://tiles.openfreemap.org/styles/dark");
+
+    await page.emulateMedia({ colorScheme: "dark" });
+
+    await darkStyle;
+    await expect(mapTrains(page)).toHaveCount(12);
+    await expect(page.locator(".network-map__svg")).toHaveCount(0);
   });
 });

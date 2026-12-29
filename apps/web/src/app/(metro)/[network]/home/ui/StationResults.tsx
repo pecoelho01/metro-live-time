@@ -9,7 +9,11 @@ import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 import type { FavoriteGroup } from "@/app/(metro)/[network]/home/lib/favorite-groups";
 import { getStationDisruptions } from "@/app/(metro)/[network]/home/lib/line-disruptions";
 import type { LineStatus } from "@/app/(metro)/[network]/lib/status-utils";
-import { LineDisruptionWarning, SaveStationMenu } from "@/app/(metro)/[network]/home/ui/StationPicker";
+import {
+  areDirectionsLoading,
+  LineDisruptionWarning,
+  SaveStationMenu,
+} from "@/app/(metro)/[network]/home/ui/StationPicker";
 
 export function StationResults({
   network,
@@ -48,6 +52,7 @@ export function StationResults({
             favoriteGroups={favoriteGroups}
             onSaveStation={onSaveStation}
             departureGroups={departures.groups}
+            isLoadingDirections={areDirectionsLoading(departures)}
             onAddGroupAndSave={onAddGroupAndSave}
           />
           <LineDisruptionWarning
@@ -97,6 +102,7 @@ function SelectedStationHeader({
   favoriteGroups,
   onSaveStation,
   departureGroups,
+  isLoadingDirections,
   onAddGroupAndSave,
 }: {
   station: Station;
@@ -108,6 +114,7 @@ function SelectedStationHeader({
   favoriteGroups: FavoriteGroup[];
   onSaveStation: (station: Station, groupId: string, direction?: string) => void;
   departureGroups: DepartureGroup[];
+  isLoadingDirections: boolean;
   onAddGroupAndSave: (name: string, station: Station, direction?: string) => string | null;
 }) {
   return (
@@ -141,6 +148,7 @@ function SelectedStationHeader({
           onToggle={onToggleFavorite}
           onSave={onSaveStation}
           departureGroups={departureGroups}
+          isLoadingDirections={isLoadingDirections}
           idPrefix="station-results"
           onAddGroupAndSave={onAddGroupAndSave}
         />

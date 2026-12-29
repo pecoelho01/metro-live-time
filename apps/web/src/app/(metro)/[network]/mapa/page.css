@@ -57,118 +57,6 @@
   overflow: hidden;
 }
 
-.map-dashboard {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: minmax(210px, 1.35fr) repeat(3, minmax(0, 1fr));
-  margin-bottom: 12px;
-}
-
-.map-dashboard-card {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--surface) 86%, transparent), color-mix(in srgb, var(--panel) 96%, transparent)),
-    var(--surface);
-  border: 1px solid var(--line);
-  display: grid;
-  gap: 8px;
-  min-height: 118px;
-  overflow: hidden;
-  padding: 14px;
-  position: relative;
-}
-
-.map-dashboard-card::before {
-  background: linear-gradient(90deg, var(--blue), var(--green), var(--yellow), var(--red));
-  content: "";
-  height: 2px;
-  left: 0;
-  opacity: 0.74;
-  position: absolute;
-  right: 0;
-  top: 0;
-}
-
-.map-dashboard-card--primary {
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--ink) 7%, transparent), transparent 58%),
-    var(--surface);
-  border-color: var(--line-strong);
-}
-
-.map-dashboard-card--wide {
-  grid-column: 1 / -1;
-  min-height: 0;
-}
-
-.map-dashboard-card__top {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-
-.map-dashboard-card__label,
-.map-dashboard-card__meta {
-  color: var(--subtle);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  line-height: 1.35;
-  text-transform: uppercase;
-}
-
-.map-dashboard-card strong {
-  align-self: end;
-  color: var(--ink);
-  font-feature-settings: "tnum";
-  font-size: 44px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  letter-spacing: 0;
-  line-height: 0.95;
-}
-
-.map-dashboard-card__meta {
-  align-self: end;
-  color: var(--muted);
-}
-
-.map-frequency-grid {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.map-frequency-pill {
-  align-items: center;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  display: grid;
-  gap: 6px;
-  grid-template-columns: auto 1fr auto;
-  min-height: 58px;
-  padding: 10px;
-}
-
-.map-frequency-pill .selected-line {
-  grid-row: span 2;
-}
-
-.map-frequency-pill strong {
-  font-size: 22px;
-  justify-self: end;
-}
-
-.map-frequency-pill small {
-  color: var(--muted);
-  font-feature-settings: "tnum";
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  grid-column: 2 / -1;
-  text-transform: uppercase;
-}
-
 /* A altura vem da área do mapa (.network-map__scroller); um mínimo aqui deixava uma faixa
    vazia por baixo do mapa quando o ecrã é mais baixo. */
 .network-map {
@@ -179,7 +67,7 @@
 
 .network-map__scroller {
   cursor: grab;
-  height: min(68vh, 720px);
+  height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 10px;
@@ -232,6 +120,14 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 8;
+}
+
+/* O intervalo entre as duas vias, uma para cada sentido. */
+.metro-map-line-gap {
+  fill: none;
+  stroke: #edf3f5;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
 }
 
 .metro-map-line.blue {
@@ -356,12 +252,10 @@
   color: var(--muted);
   font-size: 11px;
   font-weight: 800;
-  left: 18px;
   letter-spacing: 0.04em;
   padding: 8px 10px;
   position: absolute;
   text-transform: uppercase;
-  top: 18px;
   z-index: 2;
 }
 
@@ -369,10 +263,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  left: 18px;
-  max-width: calc(100% - 92px);
   position: absolute;
-  top: 58px;
   z-index: 2;
 }
 
@@ -403,8 +294,6 @@
   display: grid;
   gap: 6px;
   position: absolute;
-  right: 18px;
-  top: 18px;
   z-index: 2;
 }
 
@@ -481,11 +370,9 @@
 .network-map__attribution {
   background: var(--chrome);
   border: 1px solid var(--line);
-  bottom: 18px;
   color: var(--muted);
   font-size: 10px;
   font-weight: 800;
-  left: 18px;
   margin: 0;
   padding: 5px 7px;
   position: absolute;
@@ -495,13 +382,11 @@
 .map-details {
   background: var(--chrome);
   border: 1px solid var(--line);
-  bottom: 18px;
   box-shadow: 0 18px 50px rgba(11, 18, 21, 0.16);
   color: var(--ink);
-  max-width: min(320px, calc(100% - 36px));
   padding: 14px;
   position: absolute;
-  right: 18px;
+  width: min(320px, 100%);
   z-index: 3;
 }
 
@@ -517,7 +402,7 @@
 }
 
 .map-details__top strong {
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 800;
 }
 
@@ -534,32 +419,21 @@
   width: 28px;
 }
 
-.map-details dl {
+.map-details__title {
   display: grid;
-  gap: 10px;
-  margin: 12px 0 0;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
 }
 
-.map-details dl div {
-  display: grid;
-  gap: 3px;
+.map-details__line {
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.map-details dt {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.map-details dd {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 800;
-  margin: 0;
+.map-details__state {
+  font-size: 14px;
+  margin: 8px 0 0;
 }
 
 .map-details__lines {
@@ -651,7 +525,6 @@
 }
 
 .network-map__scroller {
-  height: min(72vh, 780px);
   padding: 0;
 }
 
@@ -660,31 +533,6 @@
 .map-details {
   border-radius: var(--radius);
   box-shadow: var(--shadow-tight);
-}
-
-.network-map__status {
-  left: 16px;
-  top: 16px;
-}
-
-.network-map__filters {
-  left: 16px;
-  top: 56px;
-}
-
-.network-map__zoom {
-  right: 16px;
-  top: 16px;
-}
-
-.network-map__attribution {
-  bottom: 16px;
-  left: 16px;
-}
-
-.map-details {
-  bottom: 16px;
-  right: 16px;
 }
 
 .network-map__background {
@@ -717,20 +565,9 @@
 
 @media (max-width: 760px) {
 
-  /* O mapa ocupa o ecrã entre o título e a tab bar; o resumo passa para baixo dele. */
-  #mapView {
-    /* Altura ocupada à volta do mapa: cabeçalho, título, tab bar e margens. */
-    --map-mobile-chrome: 230px;
-  }
-
   #mapView .map-results {
     display: flex;
     flex-direction: column;
-  }
-
-  #mapView .map-dashboard {
-    margin: 12px 0 0;
-    order: 1;
   }
 
   #mapView .section-heading .eyebrow {
@@ -741,32 +578,10 @@
     font-size: 20px;
   }
 
-
-  .map-dashboard-card {
-    min-height: 104px;
-    padding: 12px;
-  }
-
-  .map-dashboard-card strong {
-    font-size: 36px;
-  }
-
-  .map-dashboard-card .map-frequency-pill strong {
-    font-size: 22px;
-  }
-
-  .network-map__scroller {
-    height: max(320px, calc(100dvh - var(--map-mobile-chrome) - env(safe-area-inset-bottom)));
-  }
-
   .network-map__filters {
     flex-wrap: nowrap;
-    left: 10px;
-    max-width: none;
     overflow-x: auto;
-    right: 10px;
     scrollbar-width: none;
-    top: 10px;
   }
 
   .network-map__filters::-webkit-scrollbar {
@@ -774,43 +589,17 @@
   }
 
   .network-map__filters button {
-    flex: 0 0 auto;
+    flex: 1 0 auto;
     font-size: 11px;
     min-height: 44px;
-    padding: 0 14px;
-  }
-
-  .network-map__zoom {
-    right: 10px;
-    top: 64px;
+    min-width: 44px;
+    padding: 0 8px;
   }
 
   .network-map__zoom button,
   .map-details__close {
     height: 44px;
     width: 44px;
-  }
-
-  .network-map__status {
-    left: 10px;
-    right: 64px;
-    top: 64px;
-  }
-
-  .network-map__status--idle {
-    display: none;
-  }
-
-  .network-map__attribution {
-    bottom: 10px;
-    left: 10px;
-  }
-
-  .map-details {
-    bottom: 10px;
-    left: 10px;
-    max-width: none;
-    right: 10px;
   }
 
   .shell:has(#mapView.active) {
@@ -831,123 +620,200 @@
     padding: 12px 8px 8px;
   }
 
-  .map-dashboard {
-    gap: 8px;
-    grid-template-columns: 1fr 1fr;
+  /* As quatro linhas e "Todos" cabem em 320 px sem deslizar. */
+  .network-map__filters button {
+    font-size: clamp(9px, 2.9vw, 11px);
+    gap: 4px;
+    letter-spacing: 0;
+    min-width: 0;
+    padding: 0 clamp(3px, calc(3.2vw - 7.5px), 8px);
   }
-
-  .map-dashboard-card--primary {
-    grid-column: 1 / -1;
-  }
-
-  .map-frequency-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .map-frequency-pill {
-    min-height: 54px;
-  }
-
 }
 
 #mapView .section-heading {
   margin-bottom: 4px;
 }
 
-#mapView .map-dashboard {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-tight);
-  gap: 0;
-  display: grid;
-  grid-template-columns:
-    minmax(210px, 0.7fr)
-    minmax(210px, 0.7fr)
-    minmax(0, 1.8fr);
-  margin-bottom: 14px;
-  overflow: hidden;
+/*
+ * Mapa de Lisboa em ecrã inteiro. A página não faz scroll: o mapa 3D ocupa a janela toda, por trás da
+ * navegação, e os controlos ficam na área livre entre o topo e a barra de separadores.
+ */
+.shell:has(#mapView.map-full) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
 }
 
-#mapView .map-dashboard-card {
-  background: transparent;
+.shell:has(#mapView.map-full) > :is(.mobile-app-header, .push-loss-notice) {
+  position: relative;
+  z-index: 10;
+}
+
+#mapView.map-full {
+  --map-inset: 0px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#mapView.map-full .map-results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+  max-width: none;
+  min-height: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+/* O título continua disponível para os leitores de ecrã. */
+#mapView.map-full .section-heading {
   border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  display: grid;
-  gap: 14px;
-  min-height: 136px;
-  padding: 18px 20px;
+  clip-path: inset(50%);
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
 }
 
-#mapView .map-dashboard-card::before {
+.map-full .network-map {
+  flex: 1;
+  min-height: 0;
+}
+
+.map-full .network-map--3d {
+  overflow: visible;
+}
+
+.map-full .network-map--diagram {
+  --map-inset: 10px;
+}
+
+.network-map__canvas,
+.map-3d-loading {
+  inset: 0;
+  position: fixed;
+  z-index: 0;
+}
+
+.map-3d-loading {
+  color: var(--muted);
+  display: grid;
+  font-size: 13px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.network-map__gl {
+  height: 100%;
+  width: 100%;
+}
+
+.network-map__filters {
+  left: var(--map-inset);
+  max-width: var(--map-filters-max-width, calc(100% - 2 * var(--map-inset)));
+  top: var(--map-inset);
+}
+
+.network-map__zoom {
+  right: var(--map-inset);
+  top: var(--map-inset);
+}
+
+.network-map__tilt[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.network-map__zoom .network-map__tilt {
+  font-size: 13px;
+}
+
+.network-map__status {
+  bottom: calc(var(--map-inset) + 32px);
+  left: var(--map-inset);
+  max-width: min(300px, calc(100% - 2 * var(--map-inset)));
+}
+
+/* O número de comboios já aparece no resumo; o estado só ocupa o mapa quando há algo a dizer. */
+.network-map__status--idle {
   display: none;
 }
 
-#mapView .map-dashboard-card--primary {
-  background:
-    radial-gradient(circle at 100% 0%, rgba(71, 220, 191, 0.16), transparent 40%),
-    linear-gradient(135deg, #112328, #0b1519);
-  color: #f4fbfb;
+.network-map__attribution {
+  bottom: var(--map-inset);
+  left: var(--map-inset);
+  max-width: calc(100% - 2 * var(--map-inset));
 }
 
-#mapView .map-dashboard-card--primary .map-dashboard-card__label,
-#mapView .map-dashboard-card--primary .map-dashboard-card__context,
-#mapView .map-dashboard-card--primary .map-dashboard-card__meta {
-  color: rgba(232, 249, 247, 0.7);
+.network-map__attribution--3d p {
+  margin: 0;
 }
 
-#mapView .map-dashboard-card--primary strong {
-  color: #ffffff;
+.network-map__attribution--3d button {
+  display: none;
 }
 
-#mapView .map-dashboard-card--wide {
-  border-left: 1px solid var(--line);
-  grid-column: auto;
-  min-height: 0;
-  padding-bottom: 16px;
-  padding-top: 16px;
+.map-details {
+  bottom: var(--map-inset);
+  max-height: calc(100% - 2 * var(--map-inset));
+  overflow: auto;
+  right: var(--map-inset);
 }
 
-#mapView .map-dashboard-card--elevators {
-  border-left: 1px solid var(--line);
-}
-
-#mapView .map-dashboard-card__top {
-  align-items: center;
+.map-summary {
   display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  min-height: 14px;
+  flex-direction: column;
+  left: var(--map-inset);
+  /* Abaixo dos filtros e acima do estado e da atribuição. */
+  max-height: calc(100% - var(--map-inset) - 136px);
+  position: absolute;
+  top: calc(var(--map-inset) + 64px);
+  z-index: 2;
 }
 
-#mapView .map-dashboard-card__label,
-#mapView .map-dashboard-card__context,
-#mapView .map-dashboard-card__meta {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  line-height: 1.25;
-  text-transform: uppercase;
+.map-summary:has(.map-summary__content:not([hidden])) {
+  width: min(300px, calc(100% - 2 * var(--map-inset)));
 }
 
-#mapView .map-dashboard-card__label {
+.map-summary__toggle {
   align-items: center;
-  color: var(--subtle);
-  display: inline-flex;
-  gap: 7px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
 }
 
-#mapView .map-dashboard-card__context {
-  color: var(--subtle);
-  font-size: 9px;
+.map-summary__chevron {
+  margin-left: auto;
 }
 
-#mapView .map-dashboard-card__meta {
-  align-self: end;
-  color: var(--muted);
-  letter-spacing: 0.04em;
-  text-transform: none;
+.map-summary__content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px 8px;
+}
+
+.map-summary__content[hidden] {
+  display: none;
+}
+
+.map-summary__meta {
+  font-size: 12px;
+  font-weight: 700;
+  margin: 0 0 8px;
 }
 
 .map-live-dot {
@@ -961,20 +827,44 @@
 .map-live-metric {
   align-items: baseline;
   display: flex;
-  gap: 8px;
-}
-
-#mapView .map-live-metric strong {
-  font-feature-settings: "tnum";
-  font-size: 52px;
-  font-variant-numeric: tabular-nums;
-  line-height: 0.85;
-}
-
-.map-live-metric span {
-  color: rgba(232, 249, 247, 0.76);
+  gap: 6px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
+}
+
+.map-live-metric strong {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.map-dashboard-card {
+  border-top: 1px solid var(--content-border);
+  display: grid;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.map-dashboard-card__top {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.map-dashboard-card__label,
+.map-dashboard-card__context,
+.map-dashboard-card__meta {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.map-dashboard-card__meta {
+  letter-spacing: 0.04em;
+  text-transform: none;
 }
 
 .map-elevator-metric {
@@ -983,8 +873,9 @@
   gap: 10px;
 }
 
-#mapView .map-elevator-metric strong {
-  font-size: 38px;
+.map-elevator-metric strong {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
   line-height: 0.95;
 }
 
@@ -992,7 +883,6 @@
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 999px;
-  color: var(--muted);
   font-size: 12px;
   font-weight: 800;
   padding: 4px 7px;
@@ -1012,104 +902,344 @@
   color: var(--notice-ink);
 }
 
-#mapView .map-frequency-grid {
+.map-frequency-grid {
   display: grid;
-  gap: 0;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-#mapView .map-frequency-pill {
+.map-frequency-pill {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.map-frequency-pill small {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.map-frequency-pill strong {
+  font-size: 15px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Estações e comboios sobre o mapa 3D: alvos de 44 px, com o comboio por cima. */
+.map-marker--station {
+  z-index: 1;
+}
+
+/* Ao longe os alvos tocam-se: as correspondências ficam acima das outras estações. */
+.map-marker--station:has(.map-station--interchange) {
+  z-index: 2;
+}
+
+.map-marker--station:has([aria-pressed="true"]),
+.map-marker--station:focus-within {
+  z-index: 3;
+}
+
+.map-marker--train {
+  z-index: 4;
+}
+
+.map-marker[hidden] {
+  display: none;
+}
+
+.map-station,
+.map-train {
   background: transparent;
   border: 0;
-  border-radius: 0;
+  border-radius: 999px;
+  cursor: pointer;
   display: grid;
-  gap: 3px 8px;
-  grid-template-columns: auto 1fr auto;
-  min-height: 52px;
-  padding: 0 16px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  width: 44px;
 }
 
-#mapView .map-frequency-pill + .map-frequency-pill {
-  border-left: 1px solid var(--line);
+.map-station__dot {
+  background: var(--surface);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  height: 13px;
+  width: 13px;
 }
 
-#mapView .map-frequency-pill:first-child {
-  padding-left: 0;
+.map-station--interchange .map-station__dot {
+  border-width: 4px;
+  height: 18px;
+  width: 18px;
 }
 
-#mapView .map-frequency-pill:last-child {
-  padding-right: 0;
+.map-station[aria-pressed="true"] .map-station__dot {
+  background: var(--active);
+  box-shadow: 0 0 0 3px var(--surface);
 }
 
-#mapView .map-frequency-pill .selected-line {
-  border-radius: 99px;
-  height: 7px;
-  width: 7px;
+.map-station__label {
+  color: var(--ink);
+  display: none;
+  font-size: 12px;
+  font-weight: 800;
+  left: 34px;
+  pointer-events: none;
+  position: absolute;
+  text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface), 0 0 4px var(--surface);
+  white-space: nowrap;
 }
 
-#mapView .map-frequency-pill strong {
-  font-size: 26px;
-  line-height: 1;
+/* Com a rede toda num telemóvel, pontos mais pequenos deixam ver as linhas; o alvo de toque não muda. */
+[data-labels="none"] .map-station__dot {
+  border-width: 2px;
+  height: 9px;
+  width: 9px;
 }
 
-#mapView .map-frequency-pill small {
-  font-size: 9px;
-  letter-spacing: 0.04em;
+[data-labels="none"] .map-station--interchange .map-station__dot {
+  border-width: 3px;
+  height: 13px;
+  width: 13px;
 }
 
-/* Comboios e elevadores lado a lado; as frequências ocupam a linha de baixo. */
-@media (max-width: 860px) {
-  #mapView .map-dashboard {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+[data-labels="interchanges"] .map-station--interchange .map-station__label,
+[data-labels="all"] .map-station__label,
+.map-station[aria-pressed="true"] .map-station__label,
+.map-station:focus-visible .map-station__label {
+  display: block;
+}
 
-  #mapView .map-dashboard-card--wide {
-    grid-column: 1 / -1;
-  }
+.map-train--selected {
+  border: 3px solid var(--active);
+  box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 2px var(--surface);
 }
 
 @media (max-width: 760px) {
-  #mapView .map-dashboard {
+  .shell:has(#mapView.map-full) {
+    padding: 10px 10px calc(82px + env(safe-area-inset-bottom));
+  }
+
+  .map-full .network-map__zoom,
+  .map-summary {
+    top: calc(var(--map-inset) + 62px);
+  }
+
+  .map-summary {
+    max-height: calc(100% - var(--map-inset) - 62px);
+  }
+
+  .map-summary:has(.map-summary__content:not([hidden])) {
+    width: calc(100% - 2 * var(--map-inset) - var(--map-zoom-width) - 8px);
+  }
+
+  .map-summary__content {
+    padding: 0 12px 6px;
+  }
+
+  .map-frequency-grid {
     grid-template-columns: 1fr;
   }
 
-  #mapView .map-dashboard-card {
-    min-height: 124px;
-    padding: 16px;
+  .network-map__status {
+    bottom: auto;
+    top: calc(var(--map-inset) + 126px);
   }
 
-  #mapView .map-dashboard-card--wide {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    grid-column: 1 / -1;
-    padding-bottom: 14px;
-    padding-top: 14px;
+  .map-details {
+    left: var(--map-inset);
+    padding: 12px 12px 14px 16px;
+    right: var(--map-inset);
+    width: auto;
   }
 
-  #mapView .map-dashboard-card--elevators {
-    border-left: 0;
-    border-top: 1px solid var(--line);
+  /* No fundo só cabem os detalhes; os créditos voltam ao fechá-los. */
+  .network-map--3d:has(.map-details) .network-map__attribution {
+    display: none;
   }
 
-  #mapView .map-frequency-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .map-details__action {
+    margin-top: 10px;
+  }
+}
+
+/* Telemóvel, ao alto ou deitado: só os controlos essenciais, porque a pinça e o duplo toque já fazem zoom. */
+@media (max-width: 760px), (max-height: 500px) {
+  .map-full .network-map {
+    --map-zoom-width: 104px;
   }
 
-  #mapView .map-frequency-pill {
-    padding: 10px 12px;
+  .map-full .network-map--diagram {
+    --map-zoom-width: 154px;
   }
 
-  #mapView .map-frequency-pill:nth-child(odd) {
-    border-left: 0;
-    padding-left: 0;
+  .map-full .network-map__zoom {
+    display: flex;
   }
 
-  #mapView .map-frequency-pill:nth-child(even) {
-    padding-right: 0;
+  .map-full .network-map__zoom button {
+    flex: 0 0 44px;
+    height: 44px;
   }
 
-  #mapView .map-frequency-pill:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
+  .network-map--3d .network-map__zoom-step {
+    display: none;
+  }
+
+  /* O resumo aberto vai até ao fundo do mapa. */
+  .network-map:has(.map-summary__content:not([hidden])) :is(.network-map__status, .network-map__attribution) {
+    display: none;
+  }
+
+  .map-details__close {
+    flex: 0 0 44px;
+    height: 44px;
+  }
+
+  .map-summary__toggle {
+    gap: 8px;
+    min-height: 52px;
+    padding: 0 14px;
+  }
+
+  .map-live-metric strong {
+    font-size: 22px;
+  }
+
+  .network-map__attribution--3d {
+    align-items: center;
+    display: flex;
+    font-size: 10px;
+    padding: 0 8px 0 0;
+  }
+
+  .network-map__attribution--3d:not(.is-open) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .network-map__attribution--3d:not(.is-open) p {
+    display: none;
+  }
+
+  .network-map__attribution--3d button {
+    background: transparent;
+    border: 0;
+    color: var(--ink);
+    cursor: pointer;
+    display: grid;
+    flex: 0 0 44px;
+    height: 44px;
+    padding: 0;
+    place-items: center;
+  }
+
+  .network-map__attribution--3d button span {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    height: 22px;
+    line-height: 20px;
+    width: 22px;
+  }
+}
+
+/* Ecrã baixo (telemóvel deitado): todos os controlos numa fila, e os detalhes numa coluna à direita com scroll
+   próprio. A consulta é a mesma de useMapCamera. */
+@media (max-height: 500px) {
+  .map-full .network-map {
+    --map-details-width: min(260px, 40%);
+    --map-controls-right: var(--map-inset);
+    --map-filters-max-width: calc(100% - var(--map-controls-right) - var(--map-inset) - var(--map-zoom-width) - var(--map-summary-width, 160px));
+  }
+
+  .map-full .network-map:has(.map-details) {
+    --map-controls-right: calc(var(--map-details-width) + var(--map-inset) + 8px);
+    --map-filters-max-width: calc(100% - var(--map-controls-right) - var(--map-inset) - var(--map-zoom-width) - 8px);
+  }
+
+  .network-map__filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .network-map__filters button {
+    flex: 1 0 auto;
+    min-height: 44px;
+  }
+
+  .map-full .network-map__zoom {
+    right: var(--map-controls-right);
+    top: var(--map-inset);
+  }
+
+  .map-full .map-summary {
+    left: auto;
+    max-height: calc(100% - 2 * var(--map-inset));
+    right: calc(var(--map-controls-right) + var(--map-zoom-width) + 8px);
+    top: var(--map-inset);
+  }
+
+  .map-full .map-summary:has(.map-summary__content:not([hidden])) {
+    width: 300px;
+  }
+
+  /* Ao lado dos detalhes só cabem os filtros e a câmara. */
+  .map-full .network-map:has(.map-details) .map-summary {
+    display: none;
+  }
+
+  .map-full .network-map__status {
+    bottom: auto;
+    left: auto;
+    right: var(--map-controls-right);
+    top: calc(var(--map-inset) + 64px);
+  }
+
+  .map-full .map-details {
+    bottom: auto;
+    left: auto;
+    max-height: calc(100% - 2 * var(--map-inset));
+    overscroll-behavior: contain;
+    right: var(--map-inset);
+    top: var(--map-inset);
+    width: var(--map-details-width);
+  }
+
+  .map-full .network-map:has(.map-details) .network-map__attribution {
+    display: flex;
+  }
+
+  .map-full .network-map:has(.map-details) :is(.network-map__attribution, .network-map__status) {
+    max-width: calc(100% - var(--map-controls-right) - var(--map-inset));
+  }
+}
+
+/* Deitado e estreito: fica só o número de comboios, para as linhas caberem todas nos filtros. */
+@media (max-height: 500px) and (max-width: 760px) {
+  .map-full .network-map {
+    --map-summary-width: 100px;
+  }
+
+  .network-map__filters button {
+    font-size: 10px;
+    gap: 4px;
+    letter-spacing: 0;
+    padding: 0 6px;
+  }
+
+  .map-summary:not(:has(.map-summary__content:not([hidden]))) .map-live-metric > span {
+    clip-path: inset(50%);
+    position: absolute;
   }
 }
 }

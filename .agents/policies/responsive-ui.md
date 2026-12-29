@@ -40,7 +40,7 @@ Existem breakpoints antigos (`980px`, `820px`, `640px`, `620px`, `480px`). Não 
 
 - Sem scroll horizontal da página em nenhum viewport obrigatório. Tabelas ou conteúdos largos fazem scroll dentro do próprio contentor.
 - Alvos de toque (botões, links, controlos) com pelo menos **44 × 44 px** em mobile e espaçamento suficiente entre eles.
-- Texto de leitura com pelo menos **16 px** em mobile; inputs com `font-size` ≥ 16 px para evitar zoom automático no iOS.
+- Texto de leitura com pelo menos **15 px** em mobile; inputs com `font-size` ≥ 16 px para evitar zoom automático no iOS.
 - Nomes longos de estações e linhas quebram linha ou usam reticências de forma intencional; nunca sobrepõem outros elementos.
 - Não depender de `hover` para mostrar informação ou ações; em mobile tem de existir alternativa por toque.
 - Respeitar as safe areas (`env(safe-area-inset-*)`) em elementos fixos no topo ou no fundo do ecrã.

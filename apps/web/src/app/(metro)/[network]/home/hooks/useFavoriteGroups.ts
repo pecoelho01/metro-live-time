@@ -170,15 +170,16 @@ function saveStationInGroups(
   ));
 }
 
-/** Acrescenta a estação se ainda não existir e atualiza sempre a direção guardada. */
+/** Acrescenta a estação se ainda não existir. Uma direção vazia mantém a que já estava guardada. */
 function saveStationInGroup(group: FavoriteGroup, stationCode: string, direction: string): FavoriteGroup {
   const stationCodes = group.stationCodes.includes(stationCode)
     ? group.stationCodes
     : [...group.stationCodes, stationCode];
+  const savedDirection = direction || group.stationDirections?.[stationCode] || "";
   return {
     ...group,
     stationCodes,
-    stationDirections: { ...(group.stationDirections || {}), [stationCode]: direction },
+    stationDirections: { ...(group.stationDirections || {}), [stationCode]: savedDirection },
   };
 }
 

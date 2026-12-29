@@ -187,7 +187,6 @@
   .favorites-card,
   #homeView .favorites-card,
   .status-card,
-  .map-dashboard-card,
   .network-map,
   .journey-transit-card,
   .journey-access article,
@@ -204,7 +203,6 @@
   .network-option,
   #homeView .direction,
   .station-quick-fact.station-quick-fact--shortcut,
-  .map-dashboard-card:not(.map-dashboard-card--primary),
   .network-map,
   .journey-transit-card,
   .journey-access article,
@@ -230,17 +228,13 @@
     box-shadow: inset 3px 0 0 var(--warn), var(--content-shadow-tight);
   }
 
-  .map-dashboard-card--primary {
-    background-color: transparent;
-  }
-
-  /* O resumo do mapa passa de bloco único a cartões separados. */
-  #mapView .map-dashboard {
+  /* No mapa em ecrã inteiro não há painel à volta: o mapa 3D ocupa a janela e os controlos flutuam. */
+  #mapView.map-full .map-results,
+  #mapView.map-full .network-map--3d {
     background: transparent;
     border: 0;
     box-shadow: none;
-    gap: 10px;
-    overflow: visible;
+    isolation: auto;
   }
 
   #homeView .direction {
@@ -416,9 +410,10 @@
     box-shadow: var(--glass-highlight), var(--glass-shadow);
   }
 
-  /* Vidro espesso: diálogo de favoritos, sugestões de destino e detalhes por cima do mapa. */
+  /* Vidro espesso: diálogo de favoritos, sugestões de destino, resumo e detalhes por cima do mapa. */
   .favorite-save-popup,
   .journey-destination-options,
+  .map-summary,
   .map-details {
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
@@ -443,6 +438,7 @@
   .network-map__zoom,
   .favorite-save-popup,
   .journey-destination-options,
+  .map-summary,
   .map-details {
     --ink: var(--glass-ink);
     --muted: var(--glass-ink);
@@ -704,6 +700,11 @@
       padding-bottom: calc(90px + env(safe-area-inset-bottom));
     }
 
+    /* No mapa em ecrã inteiro, a própria página reserva o espaço da barra, sem scroll. */
+    body:has(#mapView.map-full) {
+      padding-bottom: 0;
+    }
+
     /*
      * No Safari do iOS, os elementos fixos são cortados no topo da barra flutuante e
      * por trás dela só se vê a grelha. Os brilhos desvanecem antes desse limite para
@@ -720,23 +721,6 @@
 
     .mobile-app-header .network-switch {
       border-radius: 999px;
-    }
-
-    /* Os filtros fazem scroll horizontal: a cápsula só ocupa a largura de que precisa. */
-    .network-map__filters {
-      max-width: calc(100% - 20px);
-      right: auto;
-    }
-
-    /* Abaixo da cápsula dos filtros (10 + 54 px). */
-    .network-map__zoom,
-    .network-map__status {
-      top: 72px;
-    }
-
-    /* Largura da cápsula do zoom e folga. */
-    .network-map__status {
-      right: 74px;
     }
 
     /* Tab bar flutuante em cápsula. */
@@ -787,16 +771,6 @@
     .station-detail-tabs button {
       font-size: 10px;
       padding: 0 8px;
-    }
-  }
-
-  /* Em ecrãs baixos os detalhes do mapa cobrem parte do zoom: enquanto estão abertos, o zoom
-     fica opaco para não haver vidro sobre vidro. */
-  @media (max-width: 760px) and (max-height: 700px), (max-height: 500px) {
-    .network-map:has(.map-details) .network-map__zoom {
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      background: var(--content-bg);
     }
   }
 

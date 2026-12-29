@@ -8,7 +8,7 @@ import {
   openLinesWithActiveNotifications,
   openWithLostNotifications,
 } from "../helpers/web-push";
-import { mapTrains } from "../helpers/map";
+import { mapTrains, openMap3D } from "../helpers/map";
 import { waitForStableRender } from "../helpers/visual";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
@@ -29,6 +29,12 @@ interface KnownViolation {
 
 /** Falhas conhecidas, ignoradas só nestes elementos. Cada uma tem um `test.fail` que avisa quando for corrigida. */
 const KNOWN_VIOLATIONS: KnownViolation[] = [];
+
+/**
+ * Estações e comboios do mapa. O WCAG 2.5.8 abre exceção aos marcadores de um mapa: a posição de cada um é
+ * essencial e, ao ver a rede toda, os alvos vizinhos tocam-se. Os botões têm 44 px e aproximar afasta-os.
+ */
+const MAP_MARKER_TARGET = /^(button\[aria-label="Estação |\.map-marker)/;
 
 interface Screen {
   name: string;
@@ -132,7 +138,7 @@ const APP_SCREENS: Screen[] = [
   {
     name: "mapa com comboios",
     open: async (page) => {
-      await page.goto("/lisboa/mapa");
+      await openMap3D(page);
       await expect(mapTrains(page).first()).toBeVisible();
     },
   },
@@ -154,6 +160,10 @@ async function findViolations(page: Page) {
   ));
 }
 
+function isMapMarkerSpacing(violation: { rule: string; target: string }, path: string) {
+  return path === "/lisboa/mapa" && violation.rule === "target-size" && MAP_MARKER_TARGET.test(violation.target);
+}
+
 function isKnownViolation(violation: { rule: string; target: string }) {
   return KNOWN_VIOLATIONS.some(({ rule, target }) => violation.rule === rule && violation.target.includes(target));
 }
@@ -168,7 +178,10 @@ async function waitForAnimationsToFinish(page: Page) {
 async function expectNoNewViolations(page: Page) {
   await waitForStableRender(page);
   await waitForAnimationsToFinish(page);
-  const newViolations = (await findViolations(page)).filter((violation) => !isKnownViolation(violation));
+  const { pathname } = new URL(page.url());
+  const newViolations = (await findViolations(page)).filter(
+    (violation) => !isKnownViolation(violation) && !isMapMarkerSpacing(violation, pathname),
+  );
   expect(newViolations).toEqual([]);
 }
 

@@ -1,5 +1,6 @@
 import { directionSide } from "@/app/(metro)/[network]/lib/departures";
 import type { ProjectedPoint } from "@/app/(metro)/[network]/mapa/lib/map-projection";
+import type { Track } from "@/app/(metro)/[network]/mapa/lib/track-geometry";
 import { normalizeText } from "@/app/lib/text";
 import {
   destinationLineOptions,
@@ -51,6 +52,22 @@ export interface LiveTrainPosition extends ProjectedPoint {
   stopped: boolean;
 }
 
+export interface LiveTrainProgress {
+  fromIndex: number;
+  /** Índice da estação seguinte; sai da rota quando o comboio está parado no terminal. */
+  toIndex: number;
+  /** De 0 (estação de origem) a 1 (estação seguinte). */
+  progress: number;
+  stopped: boolean;
+}
+
+export interface LiveTrainTrackPosition {
+  /** Metros desde o início do traçado da linha. */
+  distance: number;
+  /** 1 quando o comboio avança no sentido do traçado. */
+  direction: 1 | -1;
+}
+
 export function liveTrainsFromPayload(
   payload: unknown,
   network: NetworkConfig,
@@ -89,18 +106,48 @@ export function liveTrainsFromPayload(
     ));
 }
 
+export function liveTrainProgress(train: LiveTrain, now = Date.now()): LiveTrainProgress | null {
+  const secondsToAnchor = (train.anchorArrivalAt - now) / 1_000;
+
+  if (secondsToAnchor > 0) {
+    return progressBeforeAnchor(train, secondsToAnchor);
+  }
+
+  return progressAfterAnchor(train, Math.abs(secondsToAnchor));
+}
+
 export function liveTrainPosition(
   train: LiveTrain,
   projection: Record<string, ProjectedPoint>,
   now = Date.now(),
 ): LiveTrainPosition | null {
-  const secondsToAnchor = (train.anchorArrivalAt - now) / 1_000;
-
-  if (secondsToAnchor > 0) {
-    return positionBeforeAnchor(train, secondsToAnchor, projection);
+  const progress = liveTrainProgress(train, now);
+  if (!progress) {
+    return null;
   }
 
-  return positionAfterAnchor(train, Math.abs(secondsToAnchor), projection);
+  return progress.stopped
+    ? stationPosition(train, progress.fromIndex, projection)
+    : betweenStationsPosition(train, progress, projection);
+}
+
+export function liveTrainTrackPosition(
+  train: LiveTrain,
+  track: Track,
+  now = Date.now(),
+): LiveTrainTrackPosition | null {
+  const progress = liveTrainProgress(train, now);
+  if (!progress) {
+    return null;
+  }
+
+  const from = track.stopDistances[train.route[progress.fromIndex]];
+  const to = progress.stopped ? from : track.stopDistances[train.route[progress.toIndex]];
+  if (from === undefined || to === undefined) {
+    return null;
+  }
+
+  return { distance: from + (to - from) * progress.progress, direction: train.directionSign };
 }
 
 function recordsFromPayload(payload: unknown): DataRecord[] {
@@ -281,28 +328,24 @@ function destinationLabel(value: unknown, network: NetworkConfig): string {
   return officialName ?? stationName ?? destinationKey;
 }
 
-function positionBeforeAnchor(
-  train: LiveTrain,
-  secondsToAnchor: number,
-  projection: Record<string, ProjectedPoint>,
-): LiveTrainPosition | null {
+function progressBeforeAnchor(train: LiveTrain, secondsToAnchor: number): LiveTrainProgress | null {
   let currentIndex = train.anchorStationIndex;
   let remainingSeconds = Math.max(0, secondsToAnchor);
 
   while (currentIndex >= 0 && currentIndex < train.route.length) {
     const previousIndex = currentIndex - train.directionSign;
     if (previousIndex < 0 || previousIndex >= train.route.length) {
-      return stationPosition(train, currentIndex, projection);
+      return stoppedProgress(train, currentIndex);
     }
 
     if (remainingSeconds <= BETWEEN_STATIONS_SECONDS) {
       const progress = 1 - clamp(remainingSeconds / BETWEEN_STATIONS_SECONDS, 0, 1);
-      return betweenStationsPosition(train, previousIndex, currentIndex, progress, projection);
+      return { fromIndex: previousIndex, toIndex: currentIndex, progress, stopped: false };
     }
 
     remainingSeconds -= BETWEEN_STATIONS_SECONDS;
     if (remainingSeconds <= STATION_DWELL_SECONDS) {
-      return stationPosition(train, previousIndex, projection);
+      return stoppedProgress(train, previousIndex);
     }
 
     remainingSeconds -= STATION_DWELL_SECONDS;
@@ -312,44 +355,39 @@ function positionBeforeAnchor(
   return null;
 }
 
-function positionAfterAnchor(
-  train: LiveTrain,
-  secondsSinceAnchor: number,
-  projection: Record<string, ProjectedPoint>,
-): LiveTrainPosition | null {
+function progressAfterAnchor(train: LiveTrain, secondsSinceAnchor: number): LiveTrainProgress | null {
   let currentIndex = train.anchorStationIndex;
   let elapsedSeconds = Math.max(0, secondsSinceAnchor);
 
   if (elapsedSeconds <= STATION_DWELL_SECONDS) {
-    return stationPosition(train, currentIndex, projection);
+    return stoppedProgress(train, currentIndex);
   }
   elapsedSeconds -= STATION_DWELL_SECONDS;
 
   while (currentIndex >= 0 && currentIndex < train.route.length) {
     const nextIndex = currentIndex + train.directionSign;
     if (nextIndex < 0 || nextIndex >= train.route.length) {
-      return stationPosition(train, currentIndex, projection);
+      return stoppedProgress(train, currentIndex);
     }
 
     if (elapsedSeconds <= BETWEEN_STATIONS_SECONDS) {
-      return betweenStationsPosition(
-        train,
-        currentIndex,
-        nextIndex,
-        clamp(elapsedSeconds / BETWEEN_STATIONS_SECONDS, 0, 1),
-        projection,
-      );
+      const progress = clamp(elapsedSeconds / BETWEEN_STATIONS_SECONDS, 0, 1);
+      return { fromIndex: currentIndex, toIndex: nextIndex, progress, stopped: false };
     }
 
     elapsedSeconds -= BETWEEN_STATIONS_SECONDS;
     currentIndex = nextIndex;
     if (elapsedSeconds <= STATION_DWELL_SECONDS) {
-      return stationPosition(train, currentIndex, projection);
+      return stoppedProgress(train, currentIndex);
     }
     elapsedSeconds -= STATION_DWELL_SECONDS;
   }
 
   return null;
+}
+
+function stoppedProgress(train: LiveTrain, stationIndex: number): LiveTrainProgress {
+  return { fromIndex: stationIndex, toIndex: stationIndex + train.directionSign, progress: 0, stopped: true };
 }
 
 function stationPosition(
@@ -378,9 +416,7 @@ function stationPosition(
 
 function betweenStationsPosition(
   train: LiveTrain,
-  fromIndex: number,
-  toIndex: number,
-  progress: number,
+  { fromIndex, toIndex, progress }: LiveTrainProgress,
   projection: Record<string, ProjectedPoint>,
 ): LiveTrainPosition | null {
   const from = projection[train.route[fromIndex]];

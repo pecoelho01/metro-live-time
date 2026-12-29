@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { readFavoriteGroups } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
-import { openTrainDetailsWithKeyboard, stationDetails, trainDetails } from "../helpers/map";
+import { openTrainDetailsWithKeyboard, stationDetails, trainDetails, openMap3D } from "../helpers/map";
 
 // Só em `logic` (Chromium): no Safari, o Tab só percorre as ligações com uma opção do sistema ativa.
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
@@ -138,6 +138,8 @@ test.describe("teclado", () => {
       await expect(control).toBeFocused();
     }
     await page.keyboard.type("Casa");
+    // Enquanto os sentidos carregam, o Enter não submete.
+    await expect(saveDialog(page).getByRole("button", { name: "Criar e guardar" })).toBeEnabled();
     await page.keyboard.press("Enter");
 
     await expect(saveDialog(page)).toBeHidden();
@@ -169,7 +171,7 @@ test.describe("teclado", () => {
   }
 
   test("fechar os detalhes do mapa devolve o foco à estação", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
+    await openMap3D(page);
     const station = page.getByRole("button", { name: "Estação Marquês de Pombal" });
     await station.focus();
     await page.keyboard.press("Enter");
@@ -181,7 +183,7 @@ test.describe("teclado", () => {
   });
 
   test("fechar os detalhes do mapa devolve o foco ao comboio", async ({ page }) => {
-    await page.goto("/lisboa/mapa");
+    await openMap3D(page);
     await openTrainDetailsWithKeyboard(page);
 
     await trainDetails(page).getByRole("button", { name: "Fechar detalhes" }).press("Enter");
