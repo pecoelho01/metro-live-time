@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { mockInterruptedLines, mockLongWaitingTimes, mockPartialWaitingTimes } from "../fixtures/api-mocks";
-import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
+import { defaultFavoriteGroup, lisbonFavoriteGroups, networkFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import { expectNoHorizontalScroll, expectTargetsOfMinimumSize } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
@@ -55,6 +55,30 @@ function overflowingTimes(times: Locator) {
     const isOverflowing = textBounds.left < contentLeft - 0.5 || textBounds.right > contentRight + 0.5;
     return isOverflowing ? [`${element.textContent}: ${textBounds.width} px em ${contentRight - contentLeft} px`] : [];
   }));
+}
+
+/** Os destinos com o texto cortado ou com uma palavra partida por duas linhas. */
+function brokenDestinations(destinations: Locator) {
+  return destinations.evaluateAll((elements) => elements.flatMap((element) => {
+    const text = element.firstChild;
+    const isCut = element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth;
+    const hasSplitWord = Array.from((text?.textContent ?? "").matchAll(/\S+/g)).some((word) => {
+      const wordRange = document.createRange();
+      wordRange.setStart(text as Node, word.index);
+      wordRange.setEnd(text as Node, word.index + word[0].length);
+      return wordRange.getClientRects().length > 1;
+    });
+    return isCut || hasSplitWord ? [element.textContent] : [];
+  }));
+}
+
+async function expectRemoveButtonBesideStation(page: Page) {
+  const stationBox = await page.locator(".favorite-station-row .favorite-item").boundingBox();
+  const removeBox = await page.getByRole("button", { name: "Remover Marquês de Pombal do grupo" }).boundingBox();
+  if (!stationBox || !removeBox) throw new Error("O favorito tem de mostrar a estação e o botão de remover.");
+
+  expect(removeBox.y + removeBox.height / 2).toBeCloseTo(stationBox.y + stationBox.height / 2, 0);
+  expect(removeBox.x + removeBox.width / 2).toBeGreaterThan(stationBox.x + stationBox.width);
 }
 
 test.describe("início da rede (aspeto)", () => {
@@ -178,6 +202,43 @@ test.describe("início da rede (aspeto)", () => {
       await page.setViewportSize({ width, height: 800 });
       expect(await overflowingTimes(times), `a ${width} px`).toEqual([]);
     }
+  });
+
+  for (const { network, path, networkId, stationCode } of [
+    { network: "Lisboa", path: "/lisboa", networkId: "lisbon", stationCode: "MP" },
+    { network: "Porto", path: "/porto", networkId: "porto", stationCode: "P5726" },
+  ] as const) {
+    test(`os destinos dos favoritos de ${network} mostram-se por inteiro`, async ({ page }) => {
+      // De madrugada, o Porto tem esperas com mais de 10 minutos, que deixam menos largura ao destino.
+      await page.clock.setFixedTime(new Date("2026-01-15T06:16:00Z"));
+      await seedLocalStorage(page, networkFavoriteGroups(networkId, [defaultFavoriteGroup([stationCode])]));
+      await page.goto(path);
+      const destinations = page.locator(".favorite-direction-time__destination");
+      await expect(destinations.first()).toBeVisible();
+      await waitForStableRender(page);
+
+      expect(await brokenDestinations(destinations)).toEqual([]);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  test("o botão de remover fica na fila do nome enquanto os tempos carregam e depois", async ({ page }) => {
+    let releaseWaitingTimes = () => {};
+    const waitingTimesReleased = new Promise<void>((resolve) => { releaseWaitingTimes = resolve; });
+    await page.route("**/api/waiting/*", async (route) => {
+      await waitingTimesReleased;
+      await route.fallback();
+    });
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+    await page.goto("/lisboa");
+    await expect(page.locator(".favorite-times")).toContainText("…");
+    await waitForStableRender(page);
+
+    await expectRemoveButtonBesideStation(page);
+
+    releaseWaitingTimes();
+    await waitForFavoriteTimes(page);
+    await expectRemoveButtonBesideStation(page);
   });
 
   test("alvos do início com o tamanho mínimo", async ({ page, isMobile }) => {
