@@ -20,6 +20,9 @@ const SCREENS = [
   { name: "desktop", viewport: { width: 1280, height: 800 } },
 ];
 const WAITING_REFRESH_MS = 10_000;
+// Acima dos 4 s em que os favoritos desistiam do pedido (#241).
+const SLOW_RESPONSE_MS = 5_000;
+const FAVORITES_TIMEOUT_MS = 9_000;
 const STATUS_REFRESH_MS = 30_000;
 const ONE_MINUTE_MS = 60_000;
 // O primeiro comboio para Odivelas passa de 89 s ("1m 29s") para 209 s ("3m 29s").
@@ -112,6 +115,37 @@ test.describe("atualização automática", () => {
     await page.clock.runFor(WAITING_REFRESH_MS);
 
     await expect(favoriteTimes).toContainText(DELAYED_WAIT);
+  });
+
+  test("os favoritos usam uma resposta válida que demora 5 segundos", async ({ page }) => {
+    let respond = () => {};
+    const responseReleased = new Promise<void>((resolve) => { respond = resolve; });
+    await page.route("**/api/waiting/*", async (route) => {
+      await responseReleased;
+      await route.fulfill({ json: marquesDePombalWaiting });
+    });
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+    const waitingRequest = page.waitForRequest("**/api/waiting/*");
+    await page.goto("/lisboa");
+    await waitingRequest;
+
+    await page.clock.runFor(SLOW_RESPONSE_MS);
+    await expect(page.locator(".favorite-times")).toContainText("…");
+    respond();
+
+    await expect(page.getByLabel("Tempos em tempo real")).toContainText(INITIAL_WAIT);
+  });
+
+  test("os favoritos passam de tempos reais para estimativas quando a API deixa de responder", async ({ page }) => {
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+    await page.goto("/lisboa");
+    await expect(page.getByLabel("Tempos em tempo real")).toContainText(INITIAL_WAIT);
+
+    // Sem `fulfill`, o pedido fica sem resposta até a aplicação o cancelar.
+    await page.route("**/api/waiting/*", () => {});
+    await page.clock.runFor(WAITING_REFRESH_MS + FAVORITES_TIMEOUT_MS);
+
+    await expect(page.getByLabel("Tempos estimados")).toContainText("Estimado");
   });
 
   test("o mapa atualiza a hora dos dados", async ({ page }) => {
@@ -242,8 +276,6 @@ test.describe("estado das linhas só onde é mostrado", () => {
 
   for (const path of ["/lisboa/mapa", "/lisboa/viagem", "/lisboa/sobre", "/lisboa/definicoes"]) {
     test(`não pede o estado das linhas numa página que não o mostra (${path})`, async ({ page }) => {
-      // Durante a manutenção, a página da viagem leva ao início, que mostra o estado.
-      test.skip(path === "/lisboa/viagem", PLANNER_MAINTENANCE_REASON);
       const liveRequests = trackLiveRequests(page);
       await page.goto(path);
 

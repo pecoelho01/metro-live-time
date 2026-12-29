@@ -17,6 +17,12 @@ function chunkLoadError() {
   return error;
 }
 
+function mockReload() {
+  const reload = vi.fn();
+  Object.defineProperty(window, "location", { configurable: true, value: { reload } });
+  return reload;
+}
+
 function renderError(error: Error) {
   const reset = vi.fn();
   const view = render(<GlobalError error={error} reset={reset} />);
@@ -37,8 +43,7 @@ describe("página de erro", () => {
   });
 
   it("sem ligação, avisa que falta um ficheiro e Tentar novamente recarrega a página", () => {
-    const reload = vi.fn();
-    Object.defineProperty(window, "location", { configurable: true, value: { reload } });
+    const reload = mockReload();
     setOnline(false);
     const { reset } = renderError(chunkLoadError());
 
@@ -61,17 +66,33 @@ describe("página de erro", () => {
     expect(screen.getByRole("heading", { name: OFFLINE_HEADING })).toBeDefined();
   });
 
+  it("com ligação e um ficheiro em falta, mostra o erro genérico e só recarrega ao carregar em Tentar novamente", () => {
+    const reload = mockReload();
+    setOnline(true);
+    const { reset } = renderError(chunkLoadError());
+
+    expect(screen.getByRole("heading", { name: GENERIC_HEADING })).toBeDefined();
+    expect(screen.queryByRole("heading", { name: OFFLINE_HEADING })).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    retry();
+
+    expect(reload).toHaveBeenCalledOnce();
+    expect(reset).not.toHaveBeenCalled();
+  });
+
   it.each([
-    { name: "um ficheiro em falta com ligação", isOnline: true, error: chunkLoadError() },
-    { name: "outro erro sem ligação", isOnline: false, error: new Error("falha ao desenhar") },
-  ])("com $name, mostra o erro genérico e chama reset", ({ isOnline, error }) => {
+    { name: "com ligação", isOnline: true },
+    { name: "sem ligação", isOnline: false },
+  ])("com outro erro, $name, mostra o erro genérico e chama reset", ({ isOnline }) => {
+    const reload = mockReload();
     setOnline(isOnline);
-    const { reset } = renderError(error);
+    const { reset } = renderError(new Error("falha ao desenhar"));
 
     expect(screen.getByRole("heading", { name: GENERIC_HEADING })).toBeDefined();
     expect(screen.queryByRole("heading", { name: OFFLINE_HEADING })).toBeNull();
     retry();
 
     expect(reset).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
   });
 });

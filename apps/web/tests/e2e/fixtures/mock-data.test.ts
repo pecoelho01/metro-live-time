@@ -28,6 +28,7 @@ import {
   lisbonStatusWithInterruptions,
   NEARBY_WAITING_RESPONSE,
   NETWORK_WAITING_RESPONSE,
+  PARTIAL_WAITING_RESPONSE,
   PLACES_NOT_CONFIGURED_RESPONSE,
   stationExitsNear,
   WEB_NOTIFICATIONS_RESPONSE,
@@ -233,6 +234,17 @@ describe("dados de mock dos testes e2e", () => {
       ["Amarela", "Odivelas", "now"],
       ["Amarela", "Rato", "soon"],
       ["Azul", "Reboleira", ""],
+    ]);
+  });
+
+  it("os tempos parciais só têm um sentido real; os restantes são estimados", () => {
+    const groups = createDepartureGroups(PARTIAL_WAITING_RESPONSE, marquesDePombal, lisbon, NOON_IN_LISBON);
+
+    expect(groups.map(({ destination, source }) => [destination, source])).toEqual([
+      ["Odivelas", "live"],
+      ["Reboleira", "estimated"],
+      ["Santa Apolónia", "estimated"],
+      ["Rato", "estimated"],
     ]);
   });
 

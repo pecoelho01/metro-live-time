@@ -40,6 +40,7 @@ próximo metro, sem conta nem registo.
 | **Estado das linhas** | Estado atual e interrupções nas últimas 24 horas, 7 dias e 30 dias |
 | **Alertas** | Notificações por linha, mesmo com o site fechado |
 | **Mapa** | Comboios em circulação, filtro por linha e detalhes de cada comboio |
+| **Assistentes de IA** | [Servidor MCP](docs/mcp.md) para consultar tempos, estações e estado das linhas |
 | **Aparência** | Tema claro, escuro ou do sistema e opacidade do vidro |
 
 ### Mapa em tempo real
@@ -121,17 +122,19 @@ Formatos, restrições e segurança: [Configuração e deploy](docs/configuracao
 | `/{rede}/estacoes/{slug}` | Detalhe da estação, por exemplo `/lisboa/estacoes/marques-de-pombal` |
 | `/{rede}/linhas` | Estado das linhas |
 | `/{rede}/mapa` | Mapa da rede |
-| `/{rede}/viagem` | Planeador, em manutenção |
+| `/{rede}/viagem` | Como ligar o ChatGPT ou o Claude para perguntar percursos (planeador em manutenção) |
 | `/{rede}/definicoes` | Aparência e notificações |
 | `/{rede}/sobre` | Informação do projeto |
 | `/privacidade` e `/termos` | Informação legal |
 | `/admin/status` | Diagnóstico protegido por PIN |
+| `/mcp` | Servidor MCP, apenas `POST` |
 
 ## Documentação
 
 | Documento | Conteúdo |
 | --- | --- |
 | [Configuração e deploy](docs/configuracao.md) | Variáveis, Web Push, Google Places, Supabase e Vercel |
+| [Servidor MCP](docs/mcp.md) | Tools, ligação de clientes e limites |
 | [Desenvolvimento](docs/desenvolvimento.md) | Estrutura, convenções, checks dos PRs e worktrees |
 | [Testes e2e](apps/web/tests/e2e/README.md) | Organização, dispositivos, capturas e CI |
 

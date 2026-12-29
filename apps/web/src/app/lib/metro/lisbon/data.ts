@@ -114,7 +114,7 @@ export const destinationNames: Record<string, string> = {
   33: "Reboleira",
   34: "Amadora Este",
   35: "Pontinha",
-  36: "Colégio Militar/Luz",
+  36: "Colégio Militar / Luz",
   37: "Laranjeiras",
   38: "São Sebastião",
   39: "Avenida",

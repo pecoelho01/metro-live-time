@@ -14,7 +14,7 @@ export default function PrivacyPage() {
         </div>
 
         <div className="legal-copy">
-          <p>Última atualização: 6 de setembro de 2026.</p>
+          <p>Última atualização: 28 de dezembro de 2026.</p>
 
           <section>
             <h2>Notificações do site e PWA</h2>
@@ -47,10 +47,24 @@ export default function PrivacyPage() {
           </section>
 
           <section>
+            <h2>Assistentes de IA</h2>
+            <p>
+              Quando consultas o MetroLiveTime através de um assistente de IA,
+              como o ChatGPT ou o Claude, o nosso servidor recebe os dados da
+              consulta, como a estação, a rede ou a linha. O MetroLiveTime não
+              mantém um histórico destas consultas.
+            </p>
+            <p>
+              A conversa com o assistente é tratada pelo respetivo fornecedor,
+              segundo a sua própria política de privacidade.
+            </p>
+          </section>
+
+          <section>
             <h2>Segurança e prevenção de abuso</h2>
             <p>
               O endereço de rede associado ao pedido pode ser processado
-              temporariamente em memória para limitar o número de pesquisas.
+              temporariamente em memória para limitar o número de pedidos.
               Este controlo expira automaticamente e não é usado para criar um
               perfil do utilizador.
             </p>

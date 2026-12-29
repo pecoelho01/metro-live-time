@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createWebPushNotificationPayload,
   dispatchPendingWebPushNotifications,
+  hasValidSubscriptionKeys,
   isSupportedPushServiceEndpoint as isDispatcherPushServiceEndpoint,
   parseWebPushAttempts,
   webPushOutcomeForStatus,
@@ -57,7 +58,7 @@ describe("dispatcher Web Push", () => {
     await expect(Promise.all([
       dispatchPendingWebPushNotifications(dependencies({ claimEvent, recordResult, sendBatch })),
       dispatchPendingWebPushNotifications(dependencies({ claimEvent, recordResult, sendBatch })),
-    ])).resolves.toEqual(expect.arrayContaining([0, 2]));
+    ])).resolves.toEqual(expect.arrayContaining([summary(0), summary(2)]));
     expect(sendBatch).toHaveBeenCalledOnce();
   });
 
@@ -70,12 +71,13 @@ describe("dispatcher Web Push", () => {
     await expect(dispatchPendingWebPushNotifications(
       dependencies({ recordResult, sendBatch }),
       { batchSize: 1 },
-    )).resolves.toBe(2);
+    )).resolves.toEqual(summary(2));
 
     expect(recordResult).toHaveBeenNthCalledWith(1, 81, "claim-1", {
       successfulInstallationIds: [recipients[0].installation_id],
       invalidInstallationIds: [],
       temporaryInstallationIds: [],
+      rejectedInstallationIds: [],
       error: null,
     });
   });
@@ -89,28 +91,32 @@ describe("dispatcher Web Push", () => {
       claimEvent: vi.fn().mockResolvedValueOnce(eventWithoutRecipients).mockResolvedValue(null),
       recordResult,
       sendBatch,
-    }))).resolves.toBe(0);
+    }))).resolves.toEqual(summary(0));
 
     expect(sendBatch).not.toHaveBeenCalled();
     expect(recordResult).toHaveBeenCalledWith(81, "claim-1", emptyDeliveryResult());
   });
 
-  it("rejeita endpoints fora dos serviços Push suportados antes do envio", async () => {
-    const sendBatch = vi.fn();
-    const recordResult = vi.fn();
-    const unsafeEvent = {
+  it("recusa um destinatário com endpoint não suportado e envia aos restantes", async () => {
+    const sendBatch = vi.fn().mockResolvedValue([successfulAttempt(recipients[1].installation_id)]);
+    const recordResult = vi.fn().mockResolvedValue(undefined);
+    const mixedEvent = {
       ...notificationEvent,
-      recipients: [{ ...recipients[0], endpoint: "https://attacker.example/push" }],
+      recipients: [{ ...recipients[0], endpoint: "https://attacker.example/push" }, recipients[1]],
     };
 
     await expect(dispatchPendingWebPushNotifications(dependencies({
-      claimEvent: vi.fn().mockResolvedValueOnce(unsafeEvent),
+      claimEvent: vi.fn().mockResolvedValueOnce(mixedEvent).mockResolvedValue(null),
       recordResult,
       sendBatch,
-    }))).rejects.toThrow("notification event is invalid");
+    }))).resolves.toEqual(summary(1, { "Web push recipient is invalid": 1 }));
 
-    expect(sendBatch).not.toHaveBeenCalled();
-    expect(recordResult).not.toHaveBeenCalled();
+    expect(sendBatch).toHaveBeenCalledWith(expect.anything(), [recipients[1]]);
+    expect(recordResult).toHaveBeenNthCalledWith(1, 81, "claim-1", {
+      ...emptyDeliveryResult(),
+      rejectedInstallationIds: [recipients[0].installation_id],
+      error: "Web push recipient is invalid",
+    });
   });
 
   it("mantém falhas temporárias pendentes e permite retry", async () => {
@@ -141,11 +147,11 @@ describe("dispatcher Web Push", () => {
     await expect(dispatchPendingWebPushNotifications(
       dependencies({ claimEvent, recordResult, sendBatch }),
       { maxEvents: 1 },
-    )).rejects.toThrow("web push notification events failed");
+    )).resolves.toEqual(summary(1, { "Web push HTTP 503": 1 }));
     await expect(dispatchPendingWebPushNotifications(
       dependencies({ claimEvent, recordResult, sendBatch }),
       { maxEvents: 1 },
-    )).resolves.toBe(1);
+    )).resolves.toEqual(summary(1));
 
     expect(sendBatch).toHaveBeenNthCalledWith(
       2,
@@ -154,16 +160,137 @@ describe("dispatcher Web Push", () => {
     );
   });
 
-  it("não reclama outro evento depois de uma falha temporária na mesma execução", async () => {
+  it("continua os lotes e os eventos quando o envio de um lote falha, e devolve o erro", async () => {
     const claimEvent = vi.fn()
       .mockResolvedValueOnce(notificationEvent)
-      .mockResolvedValueOnce({ ...notificationEvent, id: 82 });
+      .mockResolvedValueOnce({ ...notificationEvent, id: 82 })
+      .mockResolvedValue(null);
     const recordResult = vi.fn().mockResolvedValue(undefined);
-    const sendBatch = vi.fn().mockRejectedValue(new Error("Push service indisponível"));
+    const sendBatch = vi.fn(successfulBatch).mockRejectedValueOnce(new Error("Push service indisponível"));
 
     await expect(dispatchPendingWebPushNotifications(
       dependencies({ claimEvent, recordResult, sendBatch }),
-    )).rejects.toThrow("web push notification events failed");
+      { batchSize: 1 },
+    )).resolves.toEqual(summary(3, {}, ["Push service indisponível"]));
+
+    expect(sendBatch).toHaveBeenCalledTimes(4);
+    expect(recordResult).toHaveBeenCalledTimes(4);
+    expect(recordResult).toHaveBeenNthCalledWith(1, 81, "claim-1", {
+      ...emptyDeliveryResult(),
+      temporaryInstallationIds: [recipients[0].installation_id],
+      error: "Push service indisponível",
+    });
+  });
+
+  it("não envia quando o registo dos destinatários recusados falha", async () => {
+    const claimEvent = vi.fn().mockResolvedValue({
+      ...notificationEvent,
+      recipients: [{ ...recipients[0], endpoint: "https://push.example/id" }, recipients[1]],
+    });
+    const sendBatch = vi.fn();
+
+    const result = await dispatchPendingWebPushNotifications(dependencies({
+      claimEvent,
+      recordResult: vi.fn().mockRejectedValue(new Error("Sem base de dados")),
+      sendBatch,
+    }));
+
+    expect(result.systemErrors).toEqual(["Sem base de dados"]);
+    expect(sendBatch).not.toHaveBeenCalled();
+  });
+
+  it("repete o registo de um resultado uma vez", async () => {
+    const recordResult = vi.fn().mockResolvedValue(undefined).mockRejectedValueOnce(new Error("Sem base de dados"));
+
+    await expect(dispatchPendingWebPushNotifications(
+      dependencies({ recordResult, sendBatch: vi.fn().mockResolvedValue(successfulAttempts()) }),
+    )).resolves.toEqual(summary(2));
+
+    expect(recordResult).toHaveBeenCalledTimes(2);
+    expect(recordResult.mock.calls[1]).toEqual(recordResult.mock.calls[0]);
+  });
+
+  it("para os lotes e os eventos quando o registo volta a falhar", async () => {
+    const claimEvent = vi.fn().mockResolvedValue(notificationEvent);
+    const recordResult = vi.fn().mockRejectedValue(new Error("Sem base de dados"));
+    const sendBatch = vi.fn(successfulBatch);
+
+    await expect(dispatchPendingWebPushNotifications(
+      dependencies({ claimEvent, recordResult, sendBatch }),
+      { batchSize: 1 },
+    )).resolves.toEqual(summary(0, {}, ["Sem base de dados"]));
+
+    expect(recordResult).toHaveBeenCalledTimes(2);
+    expect(sendBatch).toHaveBeenCalledOnce();
+    expect(claimEvent).toHaveBeenCalledOnce();
+  });
+
+  it("um evento inválido não impede os seguintes", async () => {
+    const claimEvent = vi.fn()
+      .mockResolvedValueOnce({ ...notificationEvent, line: "Roxa" })
+      .mockResolvedValueOnce({ ...notificationEvent, id: 82 })
+      .mockResolvedValue(null);
+    const sendBatch = vi.fn().mockResolvedValue(successfulAttempts());
+
+    await expect(dispatchPendingWebPushNotifications(
+      dependencies({ claimEvent, recordResult: vi.fn().mockResolvedValue(undefined), sendBatch }),
+    )).resolves.toEqual(summary(2, {}, ["Pending web push notification event is invalid"]));
+
+    expect(sendBatch).toHaveBeenCalledOnce();
+  });
+
+  it("mantém o resumo quando a reclamação de um evento falha", async () => {
+    const claimEvent = vi.fn()
+      .mockResolvedValueOnce(notificationEvent)
+      .mockRejectedValue(new Error("Sem base de dados"));
+
+    await expect(dispatchPendingWebPushNotifications(dependencies({
+      claimEvent,
+      recordResult: vi.fn().mockResolvedValue(undefined),
+      sendBatch: vi.fn().mockResolvedValue(successfulAttempts()),
+    }))).resolves.toEqual(summary(2, {}, ["Sem base de dados"]));
+
+    expect(claimEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it("devolve no máximo 10 erros diferentes", async () => {
+    let failureNumber = 0;
+    const sendBatch = vi.fn(async () => {
+      failureNumber += 1;
+      throw new Error(`Falha ${Math.ceil(failureNumber / 2)}`);
+    });
+
+    const { systemErrors } = await dispatchPendingWebPushNotifications(dependencies({
+      claimEvent: vi.fn().mockResolvedValue(notificationEvent),
+      recordResult: vi.fn().mockResolvedValue(undefined),
+      sendBatch,
+    }), { maxEvents: 30 });
+
+    expect(systemErrors).toEqual(Array.from({ length: 10 }, (_, index) => `Falha ${index + 1}`));
+  });
+
+  it("aceita um texto de estado com mais de 1000 caracteres", async () => {
+    const longEvent = { ...notificationEvent, status_text: "a".repeat(1_500) };
+
+    await expect(dispatchPendingWebPushNotifications(dependencies({
+      claimEvent: vi.fn().mockResolvedValueOnce(longEvent).mockResolvedValue(null),
+      recordResult: vi.fn().mockResolvedValue(undefined),
+      sendBatch: vi.fn().mockResolvedValue(successfulAttempts()),
+    }))).resolves.toEqual(summary(2));
+  });
+
+  it("não reclama mais eventos depois do limite de tempo, sem abandonar os já reclamados", async () => {
+    let elapsed = 0;
+    const claimEvent = vi.fn().mockResolvedValue(notificationEvent);
+    const sendBatch = vi.fn(async (_event: ClaimedWebPushEvent, batch: WebPushRecipient[]) => {
+      elapsed += 30_000;
+      return batch.map(({ installation_id }) => successfulAttempt(installation_id));
+    });
+
+    await expect(dispatchPendingWebPushNotifications(
+      dependencies({ claimEvent, recordResult: vi.fn().mockResolvedValue(undefined), sendBatch }),
+      { batchSize: 1, now: () => elapsed },
+    )).resolves.toEqual(summary(2));
 
     expect(claimEvent).toHaveBeenCalledOnce();
   });
@@ -178,12 +305,21 @@ describe("dispatcher Web Push", () => {
       successfulInstallationIds: [],
       invalidInstallationIds: [recipients[0].installation_id],
       temporaryInstallationIds: [],
+      rejectedInstallationIds: [],
       error: null,
     });
   });
 
-  it.each([408, 429, 500, 503])("classifica HTTP %s como falha temporária", (status) => {
+  it.each([406, 408, 425, 429, 500, 503, 302])("classifica HTTP %s como falha temporária", (status) => {
     expect(webPushOutcomeForStatus(status)).toBe("temporary");
+  });
+
+  it.each([400, 401, 403, 413])("classifica HTTP %s como pedido recusado", (status) => {
+    expect(webPushOutcomeForStatus(status)).toBe("rejected");
+  });
+
+  it.each([200, 201])("classifica HTTP %s como sucesso", (status) => {
+    expect(webPushOutcomeForStatus(status)).toBe("success");
   });
 
   it("regista respostas malformadas para retry", () => {
@@ -191,8 +327,28 @@ describe("dispatcher Web Push", () => {
       successfulInstallationIds: [],
       invalidInstallationIds: [],
       temporaryInstallationIds: recipients.map(({ installation_id }) => installation_id),
+      rejectedInstallationIds: [],
       error: "Web push response is invalid",
     });
+  });
+});
+
+describe("chaves das subscrições Web Push", () => {
+  const publicKey = "BJxIebjoqe-gQB7z0G2teteLzWPoGW7s_oE6v7rJPlVMJIgFfAhO9kQDjkEn6POoWHaWoP7l-NklRYugmfdlwZI";
+  const auth = "dK_uvhhIMt5wp8j_M2GkRQ";
+
+  it("aceita um ponto P-256 não comprimido e um segredo de 16 bytes", async () => {
+    await expect(hasValidSubscriptionKeys(publicKey, auth)).resolves.toBe(true);
+  });
+
+  it.each([
+    ["ponto fora da curva", "BJxIebjoqe-gQB7z0G2teteLzWPoGW7s_oE6v7rJPlVMJIgFfAhO9kQDjkEn6POoWHaWoP7l-NklRYugmfdlwZM", auth],
+    ["ponto comprimido", "ApxIebjoqe-gQB7z0G2teteLzWPoGW7s_oE6v7rJPlVM", auth],
+    ["codificação inválida", "***", auth],
+    ["segredo curto", publicKey, "a".repeat(20)],
+    ["segredo longo", publicKey, "a".repeat(24)],
+  ])("rejeita %s", async (_description, p256dh, secret) => {
+    await expect(hasValidSubscriptionKeys(p256dh, secret)).resolves.toBe(false);
   });
 });
 
@@ -251,6 +407,10 @@ function recipient(uuid: string): WebPushRecipient {
   };
 }
 
+async function successfulBatch(_event: ClaimedWebPushEvent, batch: WebPushRecipient[]) {
+  return batch.map(({ installation_id }) => successfulAttempt(installation_id));
+}
+
 function successfulAttempts(): WebPushAttemptResult[] {
   return recipients.map(({ installation_id }) => successfulAttempt(installation_id));
 }
@@ -268,6 +428,11 @@ function emptyDeliveryResult(): WebPushDeliveryResult {
     successfulInstallationIds: [],
     invalidInstallationIds: [],
     temporaryInstallationIds: [],
+    rejectedInstallationIds: [],
     error: null,
   };
+}
+
+function summary(delivered: number, failures: Record<string, number> = {}, systemErrors: string[] = []) {
+  return { delivered, failures, systemErrors };
 }

@@ -128,7 +128,7 @@ De momento não há falhas conhecidas.
 
 ### Planeador em manutenção
 
-Enquanto `/viagem` mostra o ecrã de manutenção, os testes que precisam do planeador são ignorados com `PLANNER_MAINTENANCE_REASON` (`helpers/journey.ts`). Ao repor o planeador, reverter a alteração que o pôs em manutenção: remove os `test.skip` e repõe o ecrã "viagem com transbordo" em `acessibilidade/axe.logic.spec.ts`.
+Enquanto o planeador está em manutenção, `/viagem` mostra o guia para ligar um assistente de IA (`viagem/assistant-guide.*.spec.ts`) e os testes que precisam do planeador são ignorados com `PLANNER_MAINTENANCE_REASON` (`helpers/journey.ts`). Ao repor o planeador, reverter a alteração que o pôs em manutenção: remove os `test.skip`, substitui os testes do guia e repõe o ecrã "viagem com transbordo" em `acessibilidade/axe.logic.spec.ts`.
 
 ## Dados de teste
 

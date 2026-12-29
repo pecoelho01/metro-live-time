@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
-import { getInterruptionSummary } from "@/server/features/interruptions/interruptions.service";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  CachedInterruptionSummary,
+  getInterruptionSummary,
+  type InterruptionSummary,
+} from "@/server/features/interruptions/interruptions.service";
 import { readHttpError, type TextResponse } from "@/server/http";
 
 const configuredEnvironment: NodeJS.ProcessEnv = {
@@ -115,5 +119,54 @@ describe("resumo de interrupções", () => {
       },
       updatedAt: "2026-08-09T09:00:00Z",
     });
+  });
+});
+
+describe("cache do resumo de interrupções", () => {
+  const summary: InterruptionSummary = {
+    last24Hours: 1,
+    last7Days: 2,
+    last30Days: 3,
+    lines: {},
+    updatedAt: null,
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reutiliza o resumo durante 5 minutos e renova-o depois", async () => {
+    vi.useFakeTimers();
+    const loadSummary = vi.fn().mockResolvedValue(summary);
+    const cache = new CachedInterruptionSummary(loadSummary);
+
+    await cache.getSummary();
+    vi.advanceTimersByTime(5 * 60_000 - 1);
+    await expect(cache.getSummary()).resolves.toBe(summary);
+    expect(loadSummary).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1);
+    await cache.getSummary();
+    expect(loadSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it("partilha o pedido em curso", async () => {
+    const loadSummary = vi.fn().mockResolvedValue(summary);
+    const cache = new CachedInterruptionSummary(loadSummary);
+
+    await Promise.all([cache.getSummary(), cache.getSummary()]);
+
+    expect(loadSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("não guarda erros", async () => {
+    const loadSummary = vi.fn()
+      .mockRejectedValueOnce(new Error("indisponível"))
+      .mockResolvedValue(summary);
+    const cache = new CachedInterruptionSummary(loadSummary);
+
+    await expect(cache.getSummary()).rejects.toThrow("indisponível");
+    await expect(cache.getSummary()).resolves.toBe(summary);
+    expect(loadSummary).toHaveBeenCalledTimes(2);
   });
 });

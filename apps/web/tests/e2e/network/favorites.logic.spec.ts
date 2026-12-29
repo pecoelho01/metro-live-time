@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { mockApiFailure, mockMetroApi, mockNearbyTrains } from "../fixtures/api-mocks";
+import { mockApiFailure, mockMetroApi, mockNearbyTrains, mockPartialWaitingTimes } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import {
   blockFavoriteWrites,
@@ -103,6 +103,22 @@ test.describe("favoritos (dados)", () => {
     const favoriteTimes = page.getByLabel("Tempos em tempo real");
     await expect(favoriteTimes).toContainText("Tempo real");
     await expect(favoriteTimes).toContainText("1m 29s");
+  });
+
+  test("separa os tempos reais dos estimados no mesmo favorito", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-01-15T12:00:00Z"));
+    await mockPartialWaitingTimes(page);
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+
+    await page.goto("/lisboa");
+
+    const liveTimes = page.getByLabel("Tempos em tempo real");
+    await expect(liveTimes).toContainText("Tempo real");
+    await expect(liveTimes.locator(".favorite-direction-time")).toHaveText([/Odivelas.*8m 00s/]);
+    const estimatedTimes = page.getByLabel("Tempos estimados");
+    await expect(estimatedTimes).toContainText("Estimado");
+    await expect(estimatedTimes.locator(".favorite-direction-time")).toHaveCount(2);
+    await expect(estimatedTimes).not.toContainText("Odivelas");
   });
 
   test("distingue os tempos próximos também sem depender da cor", async ({ page }) => {

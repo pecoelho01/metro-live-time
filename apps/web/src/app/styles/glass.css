@@ -192,6 +192,7 @@
   .journey-transit-card,
   .journey-access article,
   .settings-card,
+  .assistant-card,
   .settings-line,
   .feedback-box,
   .outage-panel {
@@ -208,6 +209,7 @@
   .journey-transit-card,
   .journey-access article,
   .settings-card,
+  .assistant-card,
   .settings-line:not(.selected),
   .feedback-box {
     border: 1px solid var(--content-border);
@@ -294,6 +296,7 @@
   .station-favorite-toggle,
   .favorite-toggle,
   .journey-submit,
+  .assistant-address button,
   .icon-button,
   .network-switch,
   .follow-train-button,
@@ -309,7 +312,8 @@
   .nearest-button,
   #homeView .nearest-button,
   .push-loss-notice__primary,
-  .journey-submit {
+  .journey-submit,
+  .assistant-address button {
     background: var(--glass-active-bg);
     border-color: var(--glass-active-border);
     box-shadow: var(--glass-active-shadow);
@@ -356,8 +360,9 @@
     border-color: var(--content-border);
   }
 
-  /* Cápsula segmentada: separadores da estação e escolha do tema nas Definições. */
+  /* Cápsula segmentada: separadores da estação e dos assistentes, e escolha do tema nas Definições. */
   .station-detail-tabs,
+  .assistant-tabs,
   .settings-theme__options {
     background: var(--content-bg-soft);
     border: 1px solid var(--content-border);
@@ -368,6 +373,7 @@
   }
 
   .station-detail-tabs button,
+  .assistant-tabs button,
   .settings-theme__options label,
   .settings-theme__options span {
     border-radius: 999px;
@@ -378,17 +384,20 @@
   }
 
   .station-detail-tabs button.active,
+  .assistant-tabs button.active,
   .settings-theme__options input:checked + span {
     background: var(--glass-active-bg);
     box-shadow: var(--glass-active-shadow);
   }
 
+  .assistant-tabs button.active,
   .settings-theme__options input:checked + span {
     color: var(--on-active);
   }
 
-  /* Com cores forçadas (alto contraste do Windows), o browser apaga o fundo que marca o tema escolhido. */
+  /* Com cores forçadas (alto contraste do Windows), o browser apaga o fundo que marca a opção escolhida. */
   @media (forced-colors: active) {
+    .assistant-tabs button.active,
     .settings-theme__options input:checked + span {
       background: Highlight;
       color: HighlightText;

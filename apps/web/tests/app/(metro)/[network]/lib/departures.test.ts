@@ -95,6 +95,19 @@ describe("partidas", () => {
     expect(liveMapTrainId(liveGroup.trains[0], station, network)).toBe("Amarela|toward-start|OD|1B");
   });
 
+  it("junta um comboio que termina no Colégio Militar ao sentido da Reboleira", () => {
+    const network = getNetworkById("lisbon");
+    const station = network.stations.find((item) => item.code === "AV")!;
+    const payload = { resposta: [{ stop_id: "AV", comboio: "1A", tempoChegada1: 60, destino: "36" }] };
+
+    const groups = createDepartureGroups(payload, station, network, SERVICE_HOURS_INSTANT);
+
+    expect(groups.map(({ directionKey, destination, source }) => ({ directionKey, destination, source }))).toEqual([
+      { directionKey: "Azul toward-start", destination: "Colégio Militar / Luz", source: "live" },
+      { directionKey: "Azul toward-end", destination: "Santa Apolónia", source: "estimated" },
+    ]);
+  });
+
   it("não cria um sentido impossível numa estação terminal", () => {
     withServiceHoursClock(() => {
       for (const networkId of ["lisbon", "porto"] as const) {
