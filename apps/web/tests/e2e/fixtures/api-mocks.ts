@@ -1,4 +1,5 @@
 import type { Page, Request, Route } from "@playwright/test";
+import type { HealthPayload } from "@/app/admin/status/lib/types";
 import type { StationExit } from "@/server/features/station-exits/station-exits.types";
 import lisbonElevators from "./data/lisboa/elevators.json";
 import lisbonInterruptions from "./data/lisboa/interruptions.json";
@@ -99,6 +100,31 @@ const CROSSING_WAITING_RESPONSE = {
   codigo: "200",
 };
 
+/** Um serviço em cada estado, com nomes, diagnósticos e latências de larguras diferentes. */
+const ADMIN_HEALTH_RESPONSE = {
+  status: "degraded",
+  checkedAt: "2026-01-15T12:00:00.000Z",
+  checks: [
+    { id: "line-status", name: "Estado das linhas", status: "available", latencyMs: 8, detail: "4 linhas." },
+    {
+      id: "waiting-times",
+      name: "Tempos em tempo real",
+      status: "degraded",
+      latencyMs: 1204,
+      detail: "Resposta sem tempos em algumas estações.",
+    },
+    {
+      id: "interruptions",
+      name: "Histórico de interrupções",
+      status: "unavailable",
+      latencyMs: 30_000,
+      detail: "A fonte não respondeu.",
+      statusCode: 504,
+    },
+  ],
+  configuration: { metroCredentials: true, interruptionHistory: false },
+} satisfies HealthPayload;
+
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 const MAP_TILES_HOST = "tiles.openfreemap.org";
 export const MAP_STYLES_URL = `https://${MAP_TILES_HOST}/styles/**`;
@@ -141,6 +167,12 @@ export async function mockMetroApi(page: Page, onUnmockedRequest: (request: Requ
   await page.route(API_ROUTES.placesAutocomplete, (route) => route.fulfill({ json: placesAutocomplete }));
   await page.route(API_ROUTES.placesDetails, (route) => route.fulfill({ json: placesDetails }));
   await page.route(API_ROUTES.webNotifications, (route) => route.fulfill({ json: WEB_NOTIFICATIONS_RESPONSE }));
+}
+
+/** As APIs da área reservada não são mockadas por defeito: só os testes do admin as usam. */
+export async function mockAdminApi(page: Page, { isSessionActive }: { isSessionActive: boolean }) {
+  await page.route("**/api/admin-auth", (route) => route.fulfill({ json: { authenticated: isSessionActive } }));
+  await page.route("**/api/admin-health", (route) => route.fulfill({ json: ADMIN_HEALTH_RESPONSE }));
 }
 
 export async function mockInterruptedLines(page: Page, interruptedLines: LisbonLineName[]) {

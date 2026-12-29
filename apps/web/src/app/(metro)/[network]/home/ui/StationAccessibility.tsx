@@ -34,7 +34,7 @@ export function StationAccessibility({ station, network }: {
   const details = useMemo(() => getAccessibilityDetails(station, network), [network, station]);
 
   return (
-    <div>
+    <div className="station-accessibility">
       <AccessibilitySummary details={details} />
       <dl className="accessibility-list">
         <div>

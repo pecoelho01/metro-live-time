@@ -24,6 +24,23 @@ test.describe("definições (aspeto)", () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test("as duas caixas do estado dos alertas não se encostam", async ({ page }) => {
+    await page.goto("/lisboa/definicoes");
+    await expect(page.getByText("A atualizar…")).toBeHidden();
+    const boxes = page.locator(".settings-status > div");
+    await expect(boxes).toHaveCount(2);
+    await waitForStableRender(page);
+
+    const firstBox = await boxes.first().boundingBox();
+    const secondBox = await boxes.last().boundingBox();
+    if (!firstBox || !secondBox) throw new Error("O estado dos alertas tem de mostrar as duas caixas.");
+
+    // Lado a lado em ecrãs largos, empilhadas em mobile.
+    const horizontalGap = secondBox.x - (firstBox.x + firstBox.width);
+    const verticalGap = secondBox.y - (firstBox.y + firstBox.height);
+    expect(Math.max(horizontalGap, verticalGap)).toBeGreaterThanOrEqual(8);
+  });
+
   test("as linhas com e sem alertas têm a mesma forma e o conteúdo centrado", async ({ page }) => {
     await seedActiveNotifications(page);
     await page.goto("/lisboa/definicoes");

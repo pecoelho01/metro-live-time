@@ -150,9 +150,11 @@
 .station-suggestions {
   background: var(--panel);
   border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
   display: grid;
   list-style: none;
-  margin: -7px 0 0;
+  margin: 0;
+  overflow: hidden;
   padding: 0;
 }
 
@@ -635,7 +637,8 @@
 .favorite-group-form button {
   background: var(--active);
   color: var(--on-active);
-  padding: 7px 9px;
+  padding: 7px 14px;
+  white-space: nowrap;
 }
 
 .favorite-item {
@@ -1429,6 +1432,7 @@
     padding: 0;
   }
 
+  .station-accessibility,
   .station-location {
     display: grid;
     gap: 10px;
@@ -1517,13 +1521,7 @@
       color: var(--muted);
       display: flex;
       font-size: 10px;
-      gap: 9px;
-    }
-
-    .shell:has(#homeView) .mobile-app-header .icon-button,
-    .shell:has(#homeView) .mobile-app-header .network-switch {
-      height: 30px;
-      width: 30px;
+      gap: 10px;
     }
 
     .shell:has(#homeView) .main-menu {
@@ -1581,6 +1579,8 @@
 
     #homeView .selected {
       align-items: start;
+      /* Sem isto, a coluna encolhe para o conteúdo e os botões não enchem a largura. */
+      grid-template-columns: minmax(0, 1fr);
     }
 
     #homeView .selected-actions {

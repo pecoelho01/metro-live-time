@@ -35,6 +35,19 @@ test.describe("detalhes da estação (aspeto)", () => {
     }
   });
 
+  test("o resumo de acessibilidade não encosta à lista", async ({ page }) => {
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await page.getByRole("tab", { name: "Acessibilidade" }).click();
+    await expect(page.locator(".elevator-equipment__row").first()).toBeVisible();
+    await waitForStableRender(page);
+
+    const statusBox = await page.locator(".accessibility-status").boundingBox();
+    const listBox = await page.locator(".accessibility-list").boundingBox();
+    if (!statusBox || !listBox) throw new Error("O separador tem de mostrar o resumo e a lista.");
+
+    expect(listBox.y - (statusBox.y + statusBox.height)).toBeGreaterThanOrEqual(8);
+  });
+
   test("alvos dos separadores com o tamanho mínimo", async ({ page, isMobile }) => {
     await page.goto(MARQUES_DE_POMBAL_PATH);
 

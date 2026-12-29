@@ -298,6 +298,9 @@
   .settings-danger button,
   .push-loss-notice__primary,
   .push-loss-notice__secondary,
+  .favorite-group-form button,
+  .admin-secondary,
+  .admin-pin-row button,
   .refresh {
     border-radius: 999px;
   }
@@ -691,6 +694,7 @@
   /* Nestes contentores um contorno exterior seria cortado. */
   .network-map__scroller:focus-visible,
   .status-card__toggle:focus-visible,
+  .station-suggestions button:focus-visible,
   .journey-destination-option:focus-visible {
     outline-offset: -2px;
   }
@@ -761,11 +765,10 @@
   }
 
   @media (max-width: 520px) {
-    /* O contorno da cápsula ocupa espaço: cada separador fica com a largura do seu texto
+    /* Os separadores enchem a cápsula em partes iguais. Nenhum fica mais estreito do que o seu texto,
        para "Acessibilidade" caber em 320 px. */
     .station-detail-tabs {
-      grid-template-columns: repeat(3, max-content);
-      justify-content: space-between;
+      grid-template-columns: repeat(3, minmax(max-content, 1fr));
     }
 
     .station-detail-tabs button {
