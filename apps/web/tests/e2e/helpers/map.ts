@@ -185,7 +185,8 @@ export function diagramStationHitArea(page: Page, stationName: string): Locator 
 
 /**
  * Os comboios seguintes do mesmo sentido ficam parados no terminal, uns por cima dos outros, por isso o clique
- * vai para o último desenhado, que é o que fica por cima.
+ * vai para o último desenhado, que é o que fica por cima. No mapa 3D visto de longe, esses comboios estão por
+ * baixo da estação: o clique só os abre no diagrama ou com o mapa aproximado.
  */
 export async function clickYellowTrain(page: Page) {
   await page.getByRole("button", { name: FIRST_YELLOW_TRAIN_NAME }).last().click();
@@ -194,6 +195,15 @@ export async function clickYellowTrain(page: Page) {
 export async function openTrainDetailsWithKeyboard(page: Page) {
   await page.getByRole("button", { name: FIRST_YELLOW_TRAIN_NAME }).first().focus();
   await page.keyboard.press("Enter");
+}
+
+/** Um toque a sério num ponto do ecrã, com o dedo quando o dispositivo o permite. */
+export async function tapAt(page: Page, point: { x: number; y: number }, hasTouch: boolean) {
+  if (hasTouch) {
+    await page.touchscreen.tap(point.x, point.y);
+    return;
+  }
+  await page.mouse.click(point.x, point.y);
 }
 
 /**

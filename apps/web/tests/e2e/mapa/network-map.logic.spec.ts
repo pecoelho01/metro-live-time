@@ -1,4 +1,12 @@
-import { MAP_STYLES_URL, mockApiFailure, mockCrossingTrains, mockMapStyleFailure } from "../fixtures/api-mocks";
+import type { Page } from "@playwright/test";
+import {
+  EMPTY_WAITING_RESPONSE,
+  MAP_STYLES_URL,
+  mockApiFailure,
+  mockCrossingTrains,
+  mockDenseNetwork,
+  mockMapStyleFailure,
+} from "../fixtures/api-mocks";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import {
   countMapPixels,
@@ -24,6 +32,10 @@ const CENTERING_TOLERANCE_PX = 30;
 /** Larguras de tablet logo acima do breakpoint de 760 px, com o resumo aberto ao abrir a página. */
 const TABLET_WIDTHS_PX = [761, 768, 820, 860];
 const TABLET_HEIGHT_PX = 1024;
+const SMALLEST_SCREEN = { width: 320, height: 568 };
+const NIGHT_INSTANT = new Date("2026-01-15T03:00:00Z");
+/** A viagem de regresso prevista para o comboio 014A, que segue agora para Santa Apolónia. */
+const RETURN_TRIP_PATH = "/lisboa/mapa?comboio=Azul%7Ctoward-start%7CRB%7C014A";
 
 test.describe("mapa da rede (dados)", () => {
   test("resume os comboios e os elevadores da rede", async ({ page }) => {
@@ -41,14 +53,36 @@ test.describe("mapa da rede (dados)", () => {
       await page.setViewportSize({ width, height: TABLET_HEIGHT_PX });
       await page.goto("/lisboa/mapa");
 
-      const frequencies = page.locator(".map-frequency-pill");
-      await expect(frequencies).toHaveText([/Azul/, /Amarela/, /Verde/, /Vermelha/]);
-      const overflowingLines = await frequencies.evaluateAll((pills) => (
-        pills.filter((pill) => pill.scrollWidth > pill.clientWidth).map((pill) => pill.textContent)
-      ));
-      expect(overflowingLines, "linhas com o conteúdo mais largo do que o seu espaço").toEqual([]);
+      await expectFrequenciesToFit(page);
     });
   }
+
+  test(`mostra as frequências das linhas sem sobreposição a ${SMALLEST_SCREEN.width} px`, async ({ page }) => {
+    await page.setViewportSize(SMALLEST_SCREEN);
+    await page.goto("/lisboa/mapa");
+
+    await page.getByRole("region", { name: "Resumo operacional" }).getByRole("button", { name: /comboios/ }).click();
+
+    await expectFrequenciesToFit(page);
+  });
+
+  test("com a rede cheia, conta cada comboio uma só vez", async ({ page }) => {
+    await mockDenseNetwork(page);
+    await openMap3D(page);
+
+    await expect(page.locator(".map-live-metric")).toContainText("43comboios");
+    await expect(mapTrains(page)).toHaveCount(43);
+  });
+
+  test("um link para a viagem de regresso segue o mesmo comboio na viagem atual", async ({ page }) => {
+    await mockDenseNetwork(page);
+
+    await page.goto(RETURN_TRIP_PATH);
+
+    await expect(trainDetails(page)).toContainText("Santa Apolónia");
+    await expect(page.locator(".network-map__filters").getByRole("button", { name: "Azul" }))
+      .toHaveAttribute("aria-pressed", "true");
+  });
 
   test("expõe as estações e os comboios num grupo com nome", async ({ page }) => {
     await openMap3D(page);
@@ -73,7 +107,7 @@ test.describe("mapa da rede (dados)", () => {
     await waitForMap3D(page);
 
     await page.getByRole("button", { name: "Fechar detalhes" }).click();
-    const allLinesFilter = page.locator(".network-map__filters").getByRole("button", { name: "Todos" });
+    const allLinesFilter = page.locator(".network-map__filters").getByRole("button", { name: "Todas" });
     await allLinesFilter.click();
     // A câmara está junto ao comboio que seguiu: voltar à rede para a estação ficar no ecrã.
     await page.getByRole("button", { name: "Centrar a rede" }).click();
@@ -107,6 +141,63 @@ test.describe("mapa da rede (dados)", () => {
 
     await expect(page.getByText("Não foi possível carregar os comboios em tempo real.")).toBeVisible();
     await expect(page.getByText("Não foi possível atualizar")).toBeVisible();
+    await expect(page.locator(".map-live-metric")).toHaveText("–comboios");
+    await expect(page.locator(".map-live-dot")).toHaveClass(/map-live-dot--off/);
+  });
+
+  test("quando o tempo real deixa de responder, diz de quando são os dados e recupera", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await openMap3D(page);
+    const dashboard = page.getByRole("region", { name: "Resumo operacional" });
+    const dot = page.locator(".map-live-dot");
+    await expect(dashboard).toContainText("Atualizado às 12:00");
+    await expect(dot).not.toHaveClass(/map-live-dot--off/);
+
+    await mockApiFailure(page, "waiting");
+    await page.clock.fastForward(ONE_MINUTE_MS);
+
+    await expect(page.getByRole("status").filter({ hasText: "Sem tempo real" }))
+      .toHaveText("Sem tempo real. Dados das 12:00, com posições estimadas.");
+    await expect(dashboard).toContainText("Dados das 12:00");
+    await expect(dashboard.locator(".map-live-metric")).toContainText("12comboios");
+    await expect(dot).toHaveClass(/map-live-dot--off/);
+
+    await page.unroute("**/api/waiting/*");
+    await mockDenseNetwork(page);
+    await page.clock.fastForward(ONE_MINUTE_MS);
+
+    await expect(dashboard).toContainText("Atualizado às 12:02");
+    await expect(dot).not.toHaveClass(/map-live-dot--off/);
+  });
+
+  for (const { when, instant, message } of [
+    { when: "ao meio-dia", instant: SERVICE_HOURS_INSTANT, message: "Sem comboios de momento." },
+    { when: "de madrugada", instant: NIGHT_INSTANT, message: "Metro encerrado." },
+  ]) {
+    test(`sem comboios na resposta ${when}, mostra "${message}"`, async ({ page }) => {
+      await page.clock.setFixedTime(instant);
+      await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
+
+      await page.goto("/lisboa/mapa");
+
+      await expect(page.getByText(message)).toBeVisible();
+      await expect(page.locator(".map-live-metric")).toHaveText("0comboios");
+      await expect(page.locator(".map-live-dot")).toHaveClass(/map-live-dot--off/);
+    });
+  }
+
+  test("o aviso de falha não impede de tocar nas estações que tapa num ecrã pequeno", async ({ page }) => {
+    await mockApiFailure(page, "waiting");
+    await page.setViewportSize(SMALLEST_SCREEN);
+    await openMap3D(page);
+    const station = await elementCenter(stationButton(page, "Odivelas"));
+    const notice = await page.locator(".network-map__status").boundingBox();
+    expect(station.y, "a estação está por baixo do aviso").toBeGreaterThan(notice!.y);
+    expect(station.y, "a estação está por baixo do aviso").toBeLessThan(notice!.y + notice!.height);
+
+    await page.mouse.click(station.x, station.y);
+
+    await expect(stationDetails(page, "Odivelas")).toBeVisible();
   });
 
   test("avisa quando a estatística dos elevadores falha", async ({ page }) => {
@@ -318,3 +409,13 @@ test.describe("mapa da rede (alternativa)", () => {
     await expect(page.locator(".network-map__svg")).toHaveCount(0);
   });
 });
+
+async function expectFrequenciesToFit(page: Page) {
+  const frequencies = page.locator(".map-frequency-pill");
+  await expect(frequencies.first()).toBeVisible();
+  await expect(frequencies).toHaveText([/Azul.*\d+ min/, /Amarela.*\d+ min/, /Verde.*\d+ min/, /Vermelha.*\d+ min/]);
+  const overflowingLines = await frequencies.evaluateAll((pills) => (
+    pills.filter((pill) => pill.scrollWidth > pill.clientWidth).map((pill) => pill.textContent)
+  ));
+  expect(overflowingLines, "linhas com o conteúdo mais largo do que o seu espaço").toEqual([]);
+}

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { mockDenseNetwork } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 import { expectNoOverlap } from "../helpers/layout";
@@ -20,6 +21,7 @@ import {
   recordWheelPrevention,
   stationButton,
   stationDetails,
+  tapAt,
   trainDetails,
   waitForCameraToStop,
   zoomIn3D,
@@ -33,6 +35,16 @@ const MAXIMUM_ZOOM_ANCHOR_DRIFT_PX = 2;
 const COMPACT_SCREEN_WIDTH_PX = 760;
 /** Ecrãs pequenos, incluindo um iPhone com as barras do Safari (390 × 664). */
 const SMALL_SCREENS = [{ width: 320, height: 568 }, { width: 390, height: 664 }];
+/**
+ * Correspondências, um terminal, a Bela Vista (o ponto ficava sob o canto de outro alvo) e quatro estações que, num
+ * telemóvel, têm o centro por baixo do alvo de uma vizinha.
+ */
+const TAPPED_STATION_NAMES = [
+  "Alameda", "Baixa-Chiado", "Marquês de Pombal", "Campo Grande", "Bela Vista", "Rato",
+  "Rossio", "Restauradores", "Parque", "Intendente",
+];
+// A esta distância de qualquer outro alvo, o centro de um comboio só pode ser para ele.
+const MINIMUM_FREE_TRAIN_DISTANCE_PX = 10;
 /** Telemóveis deitados. */
 const SHORT_SCREENS = [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 568, height: 320 }];
 
@@ -45,8 +57,10 @@ test.describe("mapa da rede", () => {
     await filters.getByRole("button", { name: "Azul" }).click();
 
     await expect(filters.getByRole("button", { name: "Azul" })).toHaveAttribute("aria-pressed", "true");
-    await expect(filters.getByRole("button", { name: "Todos" })).toHaveAttribute("aria-pressed", "false");
+    await expect(filters.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "false");
     await expect(mapTrains(page)).toHaveCount(6);
+    // O resumo é da rede toda: não muda com o filtro.
+    await expect(page.locator(".map-live-metric")).toHaveText("12comboios");
     await expect(stationButton(page, "Alameda")).toHaveCount(0);
   });
 
@@ -58,7 +72,7 @@ test.describe("mapa da rede", () => {
 
     await expectOpaqueSurface(page.locator(".network-map__attribution"));
 
-    await clickYellowTrain(page);
+    await openTrainDetailsWithKeyboard(page);
     await expectGlass(trainDetails(page));
     await expectNoNestedGlass(page);
   });
@@ -68,7 +82,7 @@ test.describe("mapa da rede", () => {
     test(`em ${size}, os detalhes não tapam os controlos, o resumo nem a navegação`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await openMap3D(page);
-      await clickYellowTrain(page);
+      await openTrainDetailsWithKeyboard(page);
 
       const details = trainDetails(page);
       await expect(details).toBeVisible();
@@ -93,7 +107,7 @@ test.describe("mapa da rede", () => {
     test(`em ${size}, os controlos continuam no ecrã e sem se taparem com os detalhes abertos`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await openMap3D(page);
-      await clickYellowTrain(page);
+      await openTrainDetailsWithKeyboard(page);
       await expect(trainDetails(page)).toBeVisible();
 
       const zoom = page.getByRole("group", { name: "Zoom do mapa" });
@@ -141,13 +155,15 @@ test.describe("mapa da rede", () => {
 
   for (const viewport of [...SMALL_SCREENS, ...SHORT_SCREENS]) {
     const size = `${viewport.width} × ${viewport.height}`;
-    test(`em ${size}, a rede abre e centra-se inteira, sem estações tapadas`, async ({ page }) => {
+    test(`em ${size}, a rede abre e centra-se inteira, sem estações tapadas`, async ({ page, hasTouch }) => {
       await page.setViewportSize(viewport);
       await openMap3D(page);
       expect(await coveredStations(page), "ao abrir").toEqual([]);
 
-      await clickYellowTrain(page);
-      await expect(trainDetails(page)).toBeVisible();
+      // Um toque a sério, que num telemóvel também recolhe os créditos. Ao longe, um toque num comboio junto a uma
+      // estação é para a estação.
+      await tapAt(page, await elementCenter(stationButton(page, "Alameda")), hasTouch);
+      await expect(stationDetails(page, "Alameda")).toBeVisible();
       await page.getByRole("button", { name: "Centrar a rede" }).click();
       await waitForCameraToStop(page, 0.5);
 
@@ -275,7 +291,7 @@ test.describe("mapa da rede", () => {
   test("depois de seguir um comboio num ecrã pequeno, centra a rede toda", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 664 });
     await openMap3D(page);
-    await clickYellowTrain(page);
+    await openTrainDetailsWithKeyboard(page);
     await expect(trainDetails(page)).toBeVisible();
     await page.getByRole("button", { name: "Fechar detalhes" }).click();
 
@@ -351,7 +367,8 @@ test.describe("mapa da rede", () => {
   });
 
   test("mostra e fecha os detalhes de um comboio", { tag: "@todos-dispositivos" }, async ({ page }) => {
-    await openMap3D(page);
+    // Aproximado: ao longe, os comboios parados no Rato ficam por baixo da estação.
+    await openMap3D(page, "/lisboa/mapa?estacao=RA");
 
     await clickYellowTrain(page);
     await expect(trainDetails(page)).toContainText("Amarela");
@@ -381,6 +398,37 @@ test.describe("mapa da rede", () => {
 
     await alamedaDetails.getByRole("link", { name: "Ver tempos de espera" }).click();
     await expect(page).toHaveURL(/\/lisboa\/estacoes\/alameda$/);
+  });
+
+  test("com a rede cheia de comboios, tocar numa estação abre essa estação", { tag: "@todos-dispositivos" }, async ({ page, hasTouch }) => {
+    await mockDenseNetwork(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openMap3D(page);
+    await expect.poll(() => mapTrains(page).count()).toBeGreaterThanOrEqual(40);
+
+    for (const stationName of TAPPED_STATION_NAMES) {
+      await waitForCameraToStop(page, 0.5);
+      await tapAt(page, await elementCenter(stationButton(page, stationName)), hasTouch);
+
+      await expect(stationDetails(page, stationName), stationName).toBeVisible();
+      await page.getByRole("button", { name: "Fechar detalhes" }).click();
+      await page.getByRole("button", { name: "Centrar a rede" }).click();
+    }
+  });
+
+  test("com a rede cheia e o mapa aproximado, tocar num comboio abre esse comboio", { tag: "@todos-dispositivos" }, async ({ page, hasTouch }) => {
+    await mockDenseNetwork(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openMap3D(page, "/lisboa/mapa?estacao=AM");
+    await expect.poll(() => mapTrains(page).count()).toBeGreaterThanOrEqual(40);
+    await waitForCameraToStop(page, 0.5, stationButton(page, "Alameda"));
+    const train = page.locator(".map-train").nth(await freeTrainIndex(page));
+    const trainName = await train.getAttribute("aria-label");
+
+    await tapAt(page, await elementCenter(train), hasTouch);
+
+    await expect(train).toHaveClass(/map-train--selected/);
+    await expect(trainDetails(page)).toContainText(trainName?.split(", sentido ")[1] ?? "nome em falta");
   });
 
   test("abre a folha de uma estação com o teclado e mostra só uma folha de cada vez", { tag: "@todos-dispositivos" }, async ({ page }) => {
@@ -506,6 +554,26 @@ test.describe("roda do rato e trackpad no mapa", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
+
+/** Posição, entre os comboios, de um que esteja no ecrã, à vista e afastado dos outros alvos. */
+async function freeTrainIndex(page: Page) {
+  const index = await page.evaluate((minimumDistance) => {
+    function center(element: Element) {
+      const bounds = element.getBoundingClientRect();
+      return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    }
+    const markers = Array.from(document.querySelectorAll(".map-station, .map-train"));
+    return Array.from(document.querySelectorAll(".map-train")).findIndex((train) => {
+      const { x, y } = center(train);
+      const isOnTop = document.elementFromPoint(x, y)?.closest(".map-station, .map-train") === train;
+      return isOnTop && markers.every((marker) => (
+        marker === train || Math.hypot(center(marker).x - x, center(marker).y - y) > minimumDistance
+      ));
+    });
+  }, MINIMUM_FREE_TRAIN_DISTANCE_PX);
+  if (index < 0) throw new Error("Não há nenhum comboio afastado dos outros alvos.");
+  return index;
+}
 
 /** Com o mapa ampliado e centrado, há espaço para o deslocar em todas as direções. */
 /** Ponto do mapa 3D longe das estações, dos comboios e dos controlos. */

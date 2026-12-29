@@ -1,0 +1,63 @@
+import { isMetroClosed } from "@/app/(metro)/[network]/lib/departures";
+import type { NetworkConfig } from "@/app/lib/metro/types";
+
+export type LiveDataStatus = "loading" | "live" | "empty" | "closed" | "stale" | "unavailable";
+
+export function liveDataStatus({ loading, error, updatedAt, trainCount, network }: {
+  loading: boolean;
+  error: boolean;
+  updatedAt: Date | null;
+  trainCount: number;
+  network: NetworkConfig;
+}): LiveDataStatus {
+  if (error) {
+    return updatedAt ? "stale" : "unavailable";
+  }
+  if (loading || !updatedAt) {
+    return "loading";
+  }
+  if (trainCount > 0) {
+    return "live";
+  }
+
+  const isNetworkClosed = network.stations.every((station) => isMetroClosed(station, network, updatedAt));
+  return isNetworkClosed ? "closed" : "empty";
+}
+
+/** Texto da caixa de estado sobre o mapa. */
+export function liveStatusMessage(status: LiveDataStatus, updatedAt: Date | null, visibleTrainCount: number): string {
+  switch (status) {
+    case "loading":
+      return "A carregar comboios em tempo real…";
+    case "unavailable":
+      return "Não foi possível carregar os comboios em tempo real.";
+    case "stale":
+      return `Sem tempo real. Dados das ${formatUpdateTime(updatedAt)}, com posições estimadas.`;
+    case "empty":
+      return "Sem comboios de momento.";
+    case "closed":
+      return "Metro encerrado.";
+    case "live":
+      return `${visibleTrainCount} comboios visíveis`;
+  }
+}
+
+/** Texto do resumo sobre a última atualização. */
+export function liveUpdateLabel(status: LiveDataStatus, updatedAt: Date | null): string {
+  switch (status) {
+    case "loading":
+      return "A ligar ao tempo real";
+    case "unavailable":
+      return "Não foi possível atualizar";
+    case "stale":
+      return `Dados das ${formatUpdateTime(updatedAt)}`;
+    case "live":
+    case "empty":
+    case "closed":
+      return `Atualizado às ${formatUpdateTime(updatedAt)}`;
+  }
+}
+
+function formatUpdateTime(updatedAt: Date | null): string {
+  return updatedAt?.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) ?? "";
+}

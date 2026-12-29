@@ -2,12 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
-import { liveTrainsFromPayload, type LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
+import {
+  liveTrainIdFromLink,
+  liveTrainsFromPayload,
+  type LiveTrain,
+} from "@/app/(metro)/[network]/mapa/lib/live-map";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
+import { isWaitingPayload } from "@/app/lib/metro/waiting";
 
 const LIVE_REFRESH_INTERVAL_MS = 10_000;
 // Atualiza o relógio várias vezes por segundo para animar a posição estimada dos comboios.
 const ANIMATION_CLOCK_INTERVAL_MS = 250;
+// Acima dos 8 s que o servidor pode demorar e abaixo do intervalo de atualização: um pedido pendurado conta como falha.
+const LIVE_REQUEST_TIMEOUT_MS = 9_000;
 
 export function useLiveNetworkMap(
   network: NetworkConfig,
@@ -43,12 +50,15 @@ export function useLiveNetworkMap(
 
     let isCancelled = false;
     let lastRequestAt = 0;
+    let activeController: AbortController | null = null;
+    const followedId = liveTrainIdFromLink(followedTrainId);
     shouldFollowTrainRef.current = true;
 
     async function refresh() {
       lastRequestAt = Date.now();
       try {
-        const payload = await fetchNetworkWaitingTimes();
+        activeController = new AbortController();
+        const payload = await fetchNetworkWaitingTimes(activeController);
         if (isCancelled) {
           return;
         }
@@ -56,7 +66,7 @@ export function useLiveNetworkMap(
         const fetchedAt = Date.now();
         const nextTrains = liveTrainsFromPayload(payload, network, {
           fetchedAt,
-          followedTrainId,
+          followedTrainId: followedId,
           preferredStationCode,
         });
         setTrains(nextTrains);
@@ -68,7 +78,7 @@ export function useLiveNetworkMap(
         setError(false);
         setUpdatedAt(new Date(fetchedAt));
 
-        const followedTrain = findFollowedTrain(nextTrains, followedTrainId);
+        const followedTrain = findFollowedTrain(nextTrains, followedId);
         if (followedTrain && shouldFollowTrainRef.current) {
           setSelectedStation(null);
           setSelectedTrain(followedTrain);
@@ -95,6 +105,7 @@ export function useLiveNetworkMap(
     return () => {
       isCancelled = true;
       stopPolling();
+      activeController?.abort();
     };
   }, [followedTrainId, network, preferredStationCode, supportsLiveMap]);
 
@@ -138,13 +149,19 @@ export function useLiveNetworkMap(
   };
 }
 
-async function fetchNetworkWaitingTimes(): Promise<unknown> {
-  const response = await fetch("/api/waiting/ALL", { cache: "no-store" });
-  const payload: unknown = await response.json();
-  if (!response.ok) {
-    throw new Error("Tempo real indisponível");
+async function fetchNetworkWaitingTimes(controller: AbortController): Promise<unknown> {
+  const timeout = window.setTimeout(() => controller.abort(), LIVE_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch("/api/waiting/ALL", { cache: "no-store", signal: controller.signal });
+    const payload: unknown = await response.json();
+    // Uma resposta sem lista de tempos é uma falha, e não uma rede sem comboios.
+    if (!response.ok || !isWaitingPayload(payload)) {
+      throw new Error("Tempo real indisponível");
+    }
+    return payload;
+  } finally {
+    window.clearTimeout(timeout);
   }
-  return payload;
 }
 
 function findFollowedTrain(trains: LiveTrain[], followedTrainId: string): LiveTrain | null {
