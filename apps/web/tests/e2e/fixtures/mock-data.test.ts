@@ -26,6 +26,7 @@ import { isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/wait
 import {
   EMPTY_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
+  LONG_WAITING_RESPONSE,
   NEARBY_WAITING_RESPONSE,
   NETWORK_WAITING_RESPONSE,
   PARTIAL_WAITING_RESPONSE,
@@ -235,6 +236,14 @@ describe("dados de mock dos testes e2e", () => {
       ["Amarela", "Rato", "soon"],
       ["Azul", "Reboleira", ""],
     ]);
+  });
+
+  it("os tempos compridos são todos reais e têm mais de 10 minutos", () => {
+    const groups = createDepartureGroups(LONG_WAITING_RESPONSE, marquesDePombal, lisbon, NOON_IN_LISBON);
+
+    expect(groups.map(({ source, trains }) => [source, trains.map((train) => train.seconds)])).toEqual(
+      Array.from({ length: 4 }, () => ["live", [689, 1289, 1889]]),
+    );
   });
 
   it("os tempos parciais só têm um sentido real; os restantes são estimados", () => {

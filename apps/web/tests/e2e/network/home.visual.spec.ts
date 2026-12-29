@@ -1,11 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
-import { mockInterruptedLines, mockPartialWaitingTimes } from "../fixtures/api-mocks";
+import { mockInterruptedLines, mockLongWaitingTimes, mockPartialWaitingTimes } from "../fixtures/api-mocks";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import { expectNoHorizontalScroll, expectTargetsOfMinimumSize } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
+const TWO_COLUMN_WIDTHS = [981, 1024];
 const FAVORITE_GROUPS = lisbonFavoriteGroups([
   defaultFavoriteGroup(["MP"]),
   { id: "trabalho", name: "Trabalho", stationCodes: ["MP"] },
@@ -36,6 +37,24 @@ function departureCardShape(card: Locator) {
     });
     return { height: Math.round(cardBounds.height), timeColumns };
   });
+}
+
+/** Os tempos cujo texto passa das margens da sua coluna. */
+function overflowingTimes(times: Locator) {
+  return times.evaluateAll((elements) => elements.flatMap((element) => {
+    const textRange = document.createRange();
+    textRange.selectNodeContents(element);
+    const textBounds = textRange.getBoundingClientRect();
+    const column = element.closest(".train-time");
+    if (!column) return ["o tempo tem de estar numa coluna"];
+
+    const columnStyle = getComputedStyle(column);
+    const columnBounds = column.getBoundingClientRect();
+    const contentLeft = columnBounds.left + parseFloat(columnStyle.paddingLeft);
+    const contentRight = columnBounds.right - parseFloat(columnStyle.paddingRight);
+    const isOverflowing = textBounds.left < contentLeft - 0.5 || textBounds.right > contentRight + 0.5;
+    return isOverflowing ? [`${element.textContent}: ${textBounds.width} px em ${contentRight - contentLeft} px`] : [];
+  }));
 }
 
 test.describe("início da rede (aspeto)", () => {
@@ -143,6 +162,22 @@ test.describe("início da rede (aspeto)", () => {
     await waitForStableRender(page);
 
     expect(skeletonShape).toEqual(await departureCardShape(page.locator("article.direction.live").first()));
+  });
+
+  test("cada tempo de partida cabe na sua coluna", async ({ page }) => {
+    await mockLongWaitingTimes(page);
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await waitForStationData(page);
+    const times = page.locator("#homeView article.direction.live .time");
+    await expect(times.first()).toHaveText("11m 29s");
+    await waitForStableRender(page);
+
+    expect(await overflowingTimes(times)).toEqual([]);
+    // Com o resumo da estação ao lado, é nestas larguras que as colunas de tempo ficam mais estreitas.
+    for (const width of TWO_COLUMN_WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await overflowingTimes(times), `a ${width} px`).toEqual([]);
+    }
   });
 
   test("alvos do início com o tamanho mínimo", async ({ page, isMobile }) => {
