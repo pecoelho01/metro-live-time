@@ -19,6 +19,8 @@ export class ElevatorsGateway {
       throw createHttpError(
         `Estado dos elevadores indisponível: HTTP ${response.status}`,
         response.status,
+        undefined,
+        response.status,
       );
     }
 
