@@ -37,6 +37,40 @@ export const NETWORK_WAITING_RESPONSE = {
   ...marquesDePombalWaiting,
   resposta: [...marquesDePombalWaiting.resposta, ...saldanhaWaiting.resposta],
 };
+type NetworkWaitingRecord = (typeof NETWORK_WAITING_RESPONSE)["resposta"][number];
+
+/** A resposta da rede sem o veículo indicado, como quando a API deixa de o prever. */
+export function waitingResponseWithout(vehicleId: string) {
+  function withoutVehicle(record: NetworkWaitingRecord) {
+    return {
+      ...record,
+      comboio: record.comboio === vehicleId ? "" : record.comboio,
+      comboio2: record.comboio2 === vehicleId ? "" : record.comboio2,
+      comboio3: record.comboio3 === vehicleId ? "" : record.comboio3,
+    };
+  }
+
+  return { ...NETWORK_WAITING_RESPONSE, resposta: NETWORK_WAITING_RESPONSE.resposta.map(withoutVehicle) };
+}
+
+/** A resposta da rede com os tempos reduzidos pelos segundos que passaram, até zero. */
+export function waitingResponseAfter(elapsedSeconds: number) {
+  function remainingTime(seconds: string) {
+    return String(Math.max(0, Number(seconds) - elapsedSeconds));
+  }
+
+  function withRemainingTimes(record: NetworkWaitingRecord) {
+    return {
+      ...record,
+      tempoChegada1: remainingTime(record.tempoChegada1),
+      tempoChegada2: remainingTime(record.tempoChegada2),
+      tempoChegada3: remainingTime(record.tempoChegada3),
+    };
+  }
+
+  return { ...NETWORK_WAITING_RESPONSE, resposta: NETWORK_WAITING_RESPONSE.resposta.map(withRemainingTimes) };
+}
+
 const WAITING_BY_STATION_CODE: Record<string, unknown> = {
   MP: marquesDePombalWaiting,
   SA: saldanhaWaiting,
@@ -190,6 +224,28 @@ export async function mockInterruptedLines(page: Page, interruptedLines: LisbonL
 /** Marquês de Pombal passa a ter um sentido "agora" (menos de 3 min), um "em breve" (3 a 5 min) e um normal. */
 export async function mockNearbyTrains(page: Page) {
   await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: NEARBY_WAITING_RESPONSE }));
+}
+
+/** A rede deixa de trazer o veículo indicado. */
+export async function mockMissingTrain(page: Page, vehicleId: string) {
+  const response = waitingResponseWithout(vehicleId);
+  await page.route(API_ROUTES.waiting, (route) => route.fulfill({ json: response }));
+}
+
+/** Repõe a resposta normal; `unroute` retira também o mock base, por isso é preciso voltar a registá-lo. */
+export async function restoreWaitingTimes(page: Page) {
+  await page.unroute(API_ROUTES.waiting);
+  await page.route(API_ROUTES.waiting, respondWithStationWaiting);
+}
+
+/** Os comboios passam a aproximar-se: os tempos descem desde o primeiro pedido. Usa o relógio real. */
+export async function mockMovingTrains(page: Page) {
+  let firstRequestAt: number | null = null;
+  await page.route(API_ROUTES.waiting, (route) => {
+    firstRequestAt ??= Date.now();
+    const elapsedSeconds = Math.round((Date.now() - firstRequestAt) / 1_000);
+    return route.fulfill({ json: waitingResponseAfter(elapsedSeconds) });
+  });
 }
 
 /** A rede passa a ter só dois comboios, a cruzarem-se. */

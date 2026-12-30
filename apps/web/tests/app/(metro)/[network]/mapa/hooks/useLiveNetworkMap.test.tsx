@@ -35,6 +35,7 @@ function respondWith(payload: unknown) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
 });
 
 afterEach(() => {
@@ -185,12 +186,28 @@ describe("comboio indicado no endereço", () => {
   });
 
   it("mantém a seleção quando o comboio inverte a marcha no terminal", async () => {
+    respondWith({ resposta: [{ stop_id: "SR", linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: 0 }] });
     const { result } = await renderFollowedTrain();
 
-    respondWith({ resposta: [{ stop_id: "OD", linha: "Amarela", destino: "RA", comboio: "1A", tempoChegada1: 40 }] });
+    respondWith({ resposta: [{ stop_id: "OD", linha: "Amarela", destino: "RA", comboio: "1A", tempoChegada1: 300 }] });
+    await advance(REFRESH_MS * 12);
+    expect(result.current.selectedTrain).toMatchObject({ id: FOLLOWED_TRAIN_ID, directionSign: -1 });
     await advance(REFRESH_MS);
 
     expect(result.current.selectedTrain).toMatchObject({ id: FOLLOWED_TRAIN_ID, directionSign: 1 });
+  });
+
+  it("não volta a abrir depois de fechar por falta de dados", async () => {
+    const { result } = await renderFollowedTrain();
+    respondWith(EMPTY_PAYLOAD);
+    await advance(REFRESH_MS * 4);
+    expect(result.current.selectedTrain).toBeNull();
+
+    respondWith(followedTrainPayload(60));
+    await advance(REFRESH_MS);
+
+    expect(result.current.trains).toHaveLength(1);
+    expect(result.current.selectedTrain).toBeNull();
   });
 
   it("um novo comboio no endereço fecha a estação aberta", async () => {
@@ -288,5 +305,116 @@ describe("falhas do tempo real no mapa", () => {
     unmount();
 
     expect(signal?.aborted).toBe(true);
+  });
+});
+
+describe("comboio selecionado sem dados", () => {
+  const LOST_NOTICE_MS = 10_000;
+  const CLOCK_MS = 250;
+  const TRAIN_PAYLOAD = { resposta: [{ stop_id: "MP", linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: 60 }] };
+
+  async function renderSelectedTrain() {
+    respondWith(TRAIN_PAYLOAD);
+    const view = await renderMap("lisbon");
+    act(() => view.result.current.selectTrain(view.result.current.trains[0]));
+    return view;
+  }
+
+  function fail() {
+    fetchMock.mockImplementation(async () => { throw new TypeError("Sem rede"); });
+  }
+
+  afterEach(() => respondWith(EMPTY_PAYLOAD));
+
+  it("continua selecionado se faltar uma vez e voltar", async () => {
+    const { result } = await renderSelectedTrain();
+
+    respondWith(EMPTY_PAYLOAD);
+    await advance(REFRESH_MS);
+    expect(result.current.selectedTrain).toMatchObject({ id: FOLLOWED_TRAIN_ID, missingSince: expect.any(Number) });
+
+    respondWith(TRAIN_PAYLOAD);
+    await advance(REFRESH_MS);
+    expect(result.current.selectedTrain).toMatchObject({ id: FOLLOWED_TRAIN_ID, missingSince: null });
+  });
+
+  it("fecha os detalhes e avisa durante 10 s", async () => {
+    const { result } = await renderSelectedTrain();
+
+    respondWith(EMPTY_PAYLOAD);
+    await advance(REFRESH_MS * 4);
+    expect(result.current).toMatchObject({ selectedTrain: null, hasLostTrain: true });
+
+    await advance(LOST_NOTICE_MS - CLOCK_MS);
+    expect(result.current.hasLostTrain).toBe(true);
+    await advance(CLOCK_MS);
+    expect(result.current.hasLostTrain).toBe(false);
+  });
+
+  it.each([
+    ["com menos movimento não desliza", true, null],
+    ["sem a preferência de menos movimento desliza", false, "glide"],
+  ])("%s", async (_behaviour, prefersReducedMotion, kind) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: prefersReducedMotion && query === "(prefers-reduced-motion: reduce)",
+    }));
+    const { result } = await renderSelectedTrain();
+
+    respondWith({ resposta: [{ ...TRAIN_PAYLOAD.resposta[0], tempoChegada1: 30 }] });
+    await advance(REFRESH_MS);
+
+    expect(result.current.selectedTrain?.correction?.kind ?? null).toBe(kind);
+  });
+
+  it("escolher uma estação retira logo o aviso de fecho", async () => {
+    const { result } = await renderSelectedTrain();
+    respondWith(EMPTY_PAYLOAD);
+    await advance(REFRESH_MS * 4);
+    expect(result.current.hasLostTrain).toBe(true);
+
+    act(() => result.current.selectStation(getNetworkById("lisbon").stations[0]));
+
+    expect(result.current.hasLostTrain).toBe(false);
+  });
+
+  it("não avisa se entretanto foi escolhida uma estação", async () => {
+    const { result } = await renderSelectedTrain();
+    respondWith(EMPTY_PAYLOAD);
+    await advance(REFRESH_MS);
+    act(() => result.current.selectStation(getNetworkById("lisbon").stations[0]));
+
+    await advance(REFRESH_MS * 3);
+
+    expect(result.current).toMatchObject({ trains: [], hasLostTrain: false });
+  });
+
+  it("sai do mapa após 2 min de falhas e não reabre ao recuperar", async () => {
+    const { result } = await renderSelectedTrain();
+
+    fail();
+    await advance(REFRESH_MS * 11);
+    expect(result.current.selectedTrain?.id).toBe(FOLLOWED_TRAIN_ID);
+    await advance(REFRESH_MS);
+    expect(result.current).toMatchObject({ trains: [], selectedTrain: null, hasLostTrain: false, error: true });
+
+    respondWith(TRAIN_PAYLOAD);
+    await advance(REFRESH_MS);
+    expect(result.current.trains).toHaveLength(1);
+    expect(result.current.selectedTrain).toBeNull();
+  });
+
+  it("com o separador escondido mais de 2 min, não fecha os detalhes antes de chegar a resposta", async () => {
+    const { result } = await renderSelectedTrain();
+    await changeTabHidden(true);
+    await advance(REFRESH_MS * 15);
+
+    const pendingResponses: ((response: Response) => void)[] = [];
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => pendingResponses.push(resolve)));
+    await changeTabHidden(false);
+    expect(result.current.selectedTrain?.id).toBe(FOLLOWED_TRAIN_ID);
+
+    await act(async () => pendingResponses[0](Response.json(TRAIN_PAYLOAD)));
+    await advance(0);
+    expect(result.current.selectedTrain?.id).toBe(FOLLOWED_TRAIN_ID);
   });
 });

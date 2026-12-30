@@ -1,7 +1,7 @@
 import { isMetroClosed } from "@/app/(metro)/[network]/lib/departures";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
-export type LiveDataStatus = "loading" | "live" | "empty" | "closed" | "stale" | "unavailable";
+export type LiveDataStatus = "loading" | "live" | "empty" | "closed" | "stale" | "expired" | "unavailable";
 
 export function liveDataStatus({ loading, error, updatedAt, trainCount, network }: {
   loading: boolean;
@@ -11,7 +11,11 @@ export function liveDataStatus({ loading, error, updatedAt, trainCount, network 
   network: NetworkConfig;
 }): LiveDataStatus {
   if (error) {
-    return updatedAt ? "stale" : "unavailable";
+    if (!updatedAt) {
+      return "unavailable";
+    }
+    // Depois de falhas prolongadas, os comboios saem do mapa.
+    return trainCount > 0 ? "stale" : "expired";
   }
   if (loading || !updatedAt) {
     return "loading";
@@ -33,6 +37,8 @@ export function liveStatusMessage(status: LiveDataStatus, updatedAt: Date | null
       return "Não foi possível carregar os comboios em tempo real.";
     case "stale":
       return `Sem tempo real. Dados das ${formatUpdateTime(updatedAt)}, com posições estimadas.`;
+    case "expired":
+      return `Sem tempo real. Últimos dados das ${formatUpdateTime(updatedAt)}.`;
     case "empty":
       return "Sem comboios de momento.";
     case "closed":
@@ -50,6 +56,7 @@ export function liveUpdateLabel(status: LiveDataStatus, updatedAt: Date | null):
     case "unavailable":
       return "Não foi possível atualizar";
     case "stale":
+    case "expired":
       return `Dados das ${formatUpdateTime(updatedAt)}`;
     case "live":
     case "empty":

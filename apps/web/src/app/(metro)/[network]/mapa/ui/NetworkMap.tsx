@@ -61,6 +61,8 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
     () => liveDataStatus({ loading, error, updatedAt, trainCount, network }),
     [loading, error, updatedAt, trainCount, network],
   );
+  // Os dois avisos ocupam o mesmo sítio: o do comboio perdido só cede a uma falha do tempo real.
+  const isLostTrainShown = liveMap.hasLostTrain && !error;
   const { isCompact, setOpen: setSummaryOpen } = summary;
 
   // Num ecrã pequeno, os detalhes e o resumo não cabem os dois.
@@ -102,7 +104,12 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
         <div className={`network-map${isMap3DUnavailable ? " network-map--diagram" : " network-map--3d"}`}>
           <div className="network-map__notices">
             <MapLineStatus />
-            <MapStatus status={dataStatus} updatedAt={updatedAt} visibleTrainCount={visibleTrains.length} />
+            <MapStatus status={isLostTrainShown ? "live" : dataStatus} updatedAt={updatedAt} visibleTrainCount={visibleTrains.length} />
+            <div role="status">
+              {isLostTrainShown ? (
+                <div className="network-map__status">O comboio que seguia deixou de ter dados.</div>
+              ) : null}
+            </div>
           </div>
           <LineFilters network={network} selectedLine={liveMap.lineFilter} onSelectLine={liveMap.selectLine} />
           <MapSummary
