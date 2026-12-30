@@ -117,6 +117,22 @@ describe("serviço do estado das linhas", () => {
     expect(fetchAlternativeStatus).toHaveBeenCalledTimes(2);
   });
 
+  it("indica a fonte do resultado em cache, mesmo com o período de espera ativo", async () => {
+    const { service, fetchStatus, fetchAlternativeStatus } = createService();
+    fetchStatus.mockRejectedValueOnce(createHttpError("Falha.", 502)).mockResolvedValue(VALID_STATUS);
+    fetchAlternativeStatus.mockResolvedValueOnce(ALTERNATIVE_STATUS);
+    const fromAlternative = { status: ALTERNATIVE_STATUS, source: "alternativa" };
+
+    await expect(service.getStatusWithSource()).resolves.toEqual(fromAlternative);
+    await expect(service.getStatusWithSource()).resolves.toEqual(fromAlternative);
+    await expect(service.getStatus()).resolves.toEqual(ALTERNATIVE_STATUS);
+    expect(fetchAlternativeStatus).toHaveBeenCalledTimes(1);
+
+    // A alternativa volta a falhar: a principal responde ainda dentro dos 60 s.
+    await vi.advanceTimersByTimeAsync(CACHE_MS);
+    await expect(service.getStatusWithSource()).resolves.toEqual({ status: VALID_STATUS, source: "principal" });
+  });
+
   it("com as duas fontes em baixo devolve o erro da principal, também no período de espera", async () => {
     const { service, fetchStatus, fetchAlternativeStatus } = createService();
     fetchStatus.mockRejectedValue(createHttpError("Tempo esgotado.", 504));

@@ -11,7 +11,7 @@ vi.mock("@/server/features/elevators/elevators.service", () => ({
   elevatorsService: { getStatus: vi.fn().mockRejectedValue(new Error("indisponível")) },
 }));
 vi.mock("@/server/features/line-status/line-status.service", () => ({
-  lineStatusService: { getStatus: vi.fn().mockRejectedValue(new Error("indisponível")) },
+  lineStatusService: { getStatusWithSource: vi.fn().mockRejectedValue(new Error("indisponível")) },
 }));
 vi.mock("@/server/features/stations/stations.service", () => ({
   stationsService: { getDepartures: vi.fn().mockRejectedValue(new Error("indisponível")) },
@@ -169,7 +169,7 @@ describe("diagnóstico do histórico de interrupções", () => {
 
 describe("diagnóstico do estado das linhas", () => {
   it("fica indisponível com 502 quando a resposta é inválida", async () => {
-    vi.mocked(lineStatusService.getStatus).mockRejectedValueOnce(createHttpError("Resposta inválida.", 502));
+    vi.mocked(lineStatusService.getStatusWithSource).mockRejectedValueOnce(createHttpError("Resposta inválida.", 502));
 
     const health = await getAdminHealth();
 
@@ -180,7 +180,7 @@ describe("diagnóstico do estado das linhas", () => {
   });
 
   it("mostra o estado real quando o Metro recusa as credenciais", async () => {
-    vi.mocked(lineStatusService.getStatus).mockRejectedValueOnce(
+    vi.mocked(lineStatusService.getStatusWithSource).mockRejectedValueOnce(
       createHttpError("A fonte externa respondeu com um erro.", 502, undefined, 401),
     );
 
@@ -194,8 +194,9 @@ describe("diagnóstico do estado das linhas", () => {
   });
 
   it("não conta como recebido um estado que não é texto", async () => {
-    vi.mocked(lineStatusService.getStatus).mockResolvedValueOnce({
-      resposta: { azul: " Ok", amarela: 1, verde: { estado: "Ok" }, vermelha: "  " },
+    vi.mocked(lineStatusService.getStatusWithSource).mockResolvedValueOnce({
+      status: { resposta: { azul: " Ok", amarela: 1, verde: { estado: "Ok" }, vermelha: "  " } },
+      source: "principal",
     });
 
     const health = await getAdminHealth();
@@ -203,5 +204,31 @@ describe("diagnóstico do estado das linhas", () => {
     const lineStatusCheck = health.checks.find((check) => check.id === "line-status");
     expect(lineStatusCheck?.detail).toBe("1 / 4 linhas com estado atualizado");
     expect(lineStatusCheck?.lineChecks?.map((line) => line.received)).toEqual([true, false, false, false]);
+  });
+
+  const allOperational = { resposta: { azul: " Ok", amarela: " Ok", verde: " Ok", vermelha: " Ok" } };
+
+  it.each([
+    ["principal", "available", "4 / 4 linhas com estado atualizado"],
+    ["alternativa", "degraded", "4 / 4 linhas com estado atualizado pela fonte alternativa; a principal falhou"],
+  ] as const)("com a fonte %s fica %s", async (source, status, detail) => {
+    vi.mocked(lineStatusService.getStatusWithSource).mockResolvedValueOnce({ status: allOperational, source });
+
+    const health = await getAdminHealth();
+
+    const lineStatusCheck = health.checks.find((check) => check.id === "line-status");
+    expect(lineStatusCheck).toMatchObject({ status, detail });
+    expect(lineStatusCheck?.lineChecks?.map((line) => line.status)).toEqual(Array(4).fill("available"));
+  });
+
+  it("continua indisponível quando a fonte alternativa não traz nenhuma linha reconhecida", async () => {
+    vi.mocked(lineStatusService.getStatusWithSource).mockResolvedValueOnce({
+      status: { resposta: {} },
+      source: "alternativa",
+    });
+
+    const health = await getAdminHealth();
+
+    expect(health.checks.find((check) => check.id === "line-status")?.status).toBe("unavailable");
   });
 });
