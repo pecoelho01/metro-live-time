@@ -94,7 +94,10 @@ function historyDates(today: string): string[] {
 }
 
 function mostRecentTimestamp(timestamps: string[]): string | null {
-  return [...timestamps].sort().at(-1) ?? null;
+  return timestamps.reduce<string | null>(
+    (latest, timestamp) => (latest === null || timestamp > latest ? timestamp : latest),
+    null,
+  );
 }
 
 function readLatestRow(row: Record<string, unknown>): LatestRow {
