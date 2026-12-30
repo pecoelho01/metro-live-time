@@ -1,5 +1,6 @@
 import type { Page, Request, Route } from "@playwright/test";
 import type { HealthPayload } from "@/app/admin/status/lib/types";
+import type { ServiceDay, ServiceStatus, ServiceStatusPayload } from "@/app/lib/service-status.types";
 import type { StationExit } from "@/server/features/station-exits/station-exits.types";
 import lisbonElevators from "./data/lisboa/elevators.json";
 import lisbonInterruptions from "./data/lisboa/interruptions.json";
@@ -90,6 +91,7 @@ const API_ROUTES = {
   placesAutocomplete: "**/api/places/autocomplete",
   placesDetails: "**/api/places/details",
   webNotifications: "**/api/web/notifications",
+  serviceStatus: "**/api/service-status",
 };
 export type ApiEndpoint = keyof typeof API_ROUTES;
 
@@ -160,6 +162,78 @@ const ADMIN_HEALTH_RESPONSE = {
   configuration: { metroCredentials: true, interruptionHistory: false },
 } satisfies HealthPayload;
 
+const SERVICE_STATUS_DAYS = 90;
+const LAST_SERVICE_STATUS_DAY = "2026-01-15";
+const DAY_MS = 86_400_000;
+// Como no servidor, a disponibilidade só desconta o tempo em baixo.
+const DAY_UPTIMES: Record<ServiceStatus, number | null> = {
+  operational: 100,
+  degraded: 100,
+  outage: 80,
+  no_data: null,
+};
+// Os dias anteriores ao início das medições e os dias com problemas; os restantes são operacionais.
+const UNMEASURED_DAYS: Record<string, ServiceStatus> = { "2025-10-18": "no_data", "2025-10-19": "no_data" };
+
+/** Uma fonte em cada situação: com uma falha já resolvida, com um incidente aberto e sem problemas. */
+export const SERVICE_STATUS_RESPONSE: ServiceStatusPayload = {
+  status: "degraded",
+  checkedAt: "2026-01-15T11:59:00.000Z",
+  services: [
+    {
+      id: "waiting-times",
+      status: "operational",
+      uptimePercentage: 99.96,
+      days: serviceStatusDays({ ...UNMEASURED_DAYS, "2025-12-03": "outage" }),
+    },
+    {
+      id: "line-status",
+      status: "degraded",
+      uptimePercentage: 100,
+      days: serviceStatusDays({ ...UNMEASURED_DAYS, "2026-01-15": "degraded" }),
+    },
+    { id: "elevators", status: "operational", uptimePercentage: 100, days: serviceStatusDays(UNMEASURED_DAYS) },
+  ],
+  incidents: [
+    {
+      id: "e2e-tempos",
+      serviceId: "waiting-times",
+      status: "outage",
+      startedAt: "2025-12-03T08:10:00.000Z",
+      endedAt: "2025-12-03T09:25:00.000Z",
+    },
+    {
+      id: "e2e-linhas",
+      serviceId: "line-status",
+      status: "degraded",
+      startedAt: "2026-01-15T10:30:00.000Z",
+      endedAt: null,
+    },
+  ],
+};
+
+/** Antes da primeira medição. */
+export const EMPTY_SERVICE_STATUS_RESPONSE: ServiceStatusPayload = {
+  status: "no_data",
+  checkedAt: null,
+  services: SERVICE_STATUS_RESPONSE.services.map(({ id }) => (
+    { id, status: "no_data", uptimePercentage: null, days: serviceStatusDays({}, "no_data") }
+  )),
+  incidents: [],
+};
+
+function serviceStatusDays(
+  statusByDate: Record<string, ServiceStatus>,
+  defaultStatus: ServiceStatus = "operational",
+): ServiceDay[] {
+  const lastDay = Date.parse(`${LAST_SERVICE_STATUS_DAY}T00:00:00Z`);
+  return Array.from({ length: SERVICE_STATUS_DAYS }, (_, index) => {
+    const date = new Date(lastDay - (SERVICE_STATUS_DAYS - 1 - index) * DAY_MS).toISOString().slice(0, 10);
+    const status = statusByDate[date] ?? defaultStatus;
+    return { date, status, uptimePercentage: DAY_UPTIMES[status] };
+  });
+}
+
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 const MAP_TILES_HOST = "tiles.openfreemap.org";
 export const MAP_STYLES_URL = `https://${MAP_TILES_HOST}/styles/**`;
@@ -202,6 +276,12 @@ export async function mockMetroApi(page: Page, onUnmockedRequest: (request: Requ
   await page.route(API_ROUTES.placesAutocomplete, (route) => route.fulfill({ json: placesAutocomplete }));
   await page.route(API_ROUTES.placesDetails, (route) => route.fulfill({ json: placesDetails }));
   await page.route(API_ROUTES.webNotifications, (route) => route.fulfill({ json: WEB_NOTIFICATIONS_RESPONSE }));
+  await mockServiceStatus(page, SERVICE_STATUS_RESPONSE);
+}
+
+/** Substitui o estado das fontes de dados. */
+export async function mockServiceStatus(page: Page, response: ServiceStatusPayload) {
+  await page.route(API_ROUTES.serviceStatus, (route) => route.fulfill({ json: response }));
 }
 
 /** As APIs da área reservada não são mockadas por defeito: só os testes do admin as usam. */

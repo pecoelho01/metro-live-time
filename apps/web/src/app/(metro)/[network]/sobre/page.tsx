@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import "@/app/(metro)/[network]/sobre/page.css";
 
 export const metadata: Metadata = { title: "Sobre" };
@@ -32,6 +33,10 @@ export default function AboutPage() {
           <p>
             Projeto independente, usando dados disponibilizados pelas APIs e
             fontes abertas dos operadores.
+          </p>
+          <p>
+            Os dados de Lisboa dependem de fontes externas.
+            <Link className="about-status-link" href="/status">Estado das fontes de dados</Link>
           </p>
           <div className="feedback-box">
             <p>
