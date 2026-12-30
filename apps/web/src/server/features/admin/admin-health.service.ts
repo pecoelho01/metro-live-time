@@ -5,12 +5,12 @@ import { destinationLineOptions, destinationLines } from "@/app/lib/metro/lisbon
 import { normalizeText } from "@/app/lib/text";
 import { elevatorsService } from "@/server/features/elevators/elevators.service";
 import { lineStatusService } from "@/server/features/line-status/line-status.service";
+import { hasFreshTimestamp, stationCodeFromRecord } from "@/server/features/stations/stations.freshness";
 import { stationsService } from "@/server/features/stations/stations.service";
 import { getInterruptionSummary } from "@/server/features/interruptions/interruptions.service";
 import { asRecord, readHttpError } from "@/server/http";
 
 const LISBON_NETWORK = getNetworkById("lisbon");
-const REALTIME_MAX_AGE_MS = 5 * 60_000;
 // Os identificadores operacionais terminam na letra da respetiva linha.
 const LINE_BY_TRAIN_SUFFIX: Record<string, string> = {
   A: "Azul",
@@ -194,57 +194,6 @@ function realtimeStationCodesByLine(
   }
 
   return stationCodesByLine;
-}
-
-function stationCodeFromRecord(record: Record<string, unknown>): string {
-  return String(record.stop_id || "").trim().toUpperCase();
-}
-
-function hasFreshTimestamp(record: Record<string, unknown>, now: Date): boolean {
-  // A API envia a hora local de Lisboa no formato AAAAMMDDhhmmss, sem fuso horário.
-  const timestamp = String(record.hora || "");
-  if (!/^\d{14}$/.test(timestamp)) {
-    return false;
-  }
-
-  const timestampMilliseconds = Date.UTC(
-    Number(timestamp.slice(0, 4)),
-    Number(timestamp.slice(4, 6)) - 1,
-    Number(timestamp.slice(6, 8)),
-    Number(timestamp.slice(8, 10)),
-    Number(timestamp.slice(10, 12)),
-    Number(timestamp.slice(12, 14)),
-  );
-
-  return Math.abs(lisbonWallClockMilliseconds(now) - timestampMilliseconds)
-    <= REALTIME_MAX_AGE_MS;
-}
-
-/** Converte `now` na hora de parede de Lisboa, representada como se fosse UTC. */
-function lisbonWallClockMilliseconds(now: Date): number {
-  const lisbonDateParts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Lisbon",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-
-  function readPart(type: Intl.DateTimeFormatPartTypes) {
-    return Number(lisbonDateParts.find((part) => part.type === type)?.value);
-  }
-
-  return Date.UTC(
-    readPart("year"),
-    readPart("month") - 1,
-    readPart("day"),
-    readPart("hour"),
-    readPart("minute"),
-    readPart("second"),
-  );
 }
 
 function realtimePredictions(record: Record<string, unknown>) {
