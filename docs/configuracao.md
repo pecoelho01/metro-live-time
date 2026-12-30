@@ -27,6 +27,40 @@ SUPABASE_URL=
 SUPABASE_SECRET_KEY=
 ```
 
+## Estado das fontes de dados
+
+A cada 5 minutos, um job do pg_cron chama `POST /api/service-status/check`, que
+mede os tempos de espera, o estado das linhas e os elevadores do Metro de Lisboa
+e guarda o resultado no Supabase durante 90 dias. `GET /api/service-status` lê só
+esse histórico. Sem medições há mais de 15 minutos (mais 1 de folga para a
+duração da medição), o estado atual passa a `no_data`. Precisa das variáveis do [histórico de interrupções](#histórico-de-interrupções)
+e de um segredo próprio:
+
+```bash
+SERVICE_STATUS_CRON_SECRET=
+```
+
+Gera o segredo com `openssl rand -hex 32`. Com menos de 32 caracteres, a rota
+responde sempre 401. Para ativar a recolha, segue esta ordem:
+
+1. Define `SERVICE_STATUS_CRON_SECRET` nas variáveis de Production da Vercel.
+2. Cria no Vault do Supabase o segredo `service_status_cron_secret`, com o mesmo
+   valor, por exemplo no SQL Editor:
+   `select vault.create_secret('<valor>', 'service_status_cron_secret');`
+3. Aplica as migrations com `supabase db push` (ver [Supabase](#supabase)).
+4. Faz o deploy da app.
+
+Entre os passos 3 e 4, o job já corre mas a rota ainda não existe: os pedidos
+recebem 404 e nada é gravado. Sem o segredo no Vault, o job não envia pedidos.
+As respostas recebidas ficam em `net._http_response`.
+
+O job aponta para `https://metro-live-time.vercel.app`; outro domínio exige uma
+migration nova. Para desligar a recolha:
+
+```sql
+select cron.unschedule('check-service-status');
+```
+
 ## Notificações Web Push
 
 Gera uma única vez um par VAPID e mantém-no estável enquanto existirem
@@ -132,7 +166,8 @@ NEXT_PUBLIC_SITE_URL=https://dominio.example
 
 ## Supabase
 
-Os ficheiros em `supabase/` mantêm o histórico global de interrupções, as
+Os ficheiros em `supabase/` mantêm o histórico global de interrupções, o
+[histórico do estado das fontes de dados](#estado-das-fontes-de-dados), as
 subscrições Web Push e a fila de alertas da Edge Function que monitoriza
 interrupções. Subscrições Web Push que devolvam HTTP 404 ou 410 são
 desativadas; falhas temporárias são repetidas com leases e um limite de
