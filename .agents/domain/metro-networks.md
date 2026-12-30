@@ -12,6 +12,7 @@ O MetroLiveTime serve duas redes com fontes de dados diferentes. Código comum t
 ## Lisboa (`dataMode: "live"`)
 
 - Os tempos de espera vêm da API do Metro de Lisboa, através de `apps/web/src/server/shared/metro-api` e de `/api/waiting/[station]`.
+- O estado das linhas tem duas fontes, ambas em `apps/web/src/server/features/line-status`: `getLinhas.php` (principal) e `estadoLinha/todos` da API do Metro (alternativa, quando a principal falha). O texto da alternativa durante uma perturbação ou um fecho ainda não foi observado.
 - O estado das linhas, as interrupções, os elevadores e as notificações web push existem apenas para Lisboa.
 - Quando a API falha ou não devolve tempos, a interface recorre a estimativas e tem de as identificar como estimadas, não como tempo real.
 
