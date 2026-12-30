@@ -274,6 +274,29 @@ test.describe("mapa da rede (comboio sem dados)", () => {
   });
 });
 
+test("se o comboio perdido era o último do mapa, explica primeiro porque fecharam os detalhes", async ({ page }) => {
+  await mockCrossingTrains(page);
+  await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+  await openMap3D(page);
+  await openTrainDetailsWithKeyboard(page);
+  await expect(trainDetails(page)).toBeVisible();
+
+  await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
+  const lostTrainNotice = page.getByRole("status").getByText(LOST_TRAIN_NOTICE);
+  const emptyNotice = page.getByText("Sem comboios de momento.");
+  await expect(async () => {
+    await page.clock.fastForward(REFRESH_MS);
+    await expect(lostTrainNotice).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await expect(trainDetails(page)).toBeHidden();
+  await expect(emptyNotice).toBeHidden();
+
+  await page.clock.fastForward(REFRESH_MS);
+
+  await expect(emptyNotice).toBeVisible();
+  await expect(lostTrainNotice).toHaveCount(0);
+});
+
 test.describe("mapa da rede (comboio seguido)", () => {
   // O relógio real faz os comboios avançarem, para se ver quem a câmara acompanha.
   test.use({ hasFixedClock: false });
