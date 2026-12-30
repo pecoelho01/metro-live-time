@@ -100,6 +100,11 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
 
         <div className={`network-map${isMap3DUnavailable ? " network-map--diagram" : " network-map--3d"}`}>
           <MapStatus status={dataStatus} updatedAt={updatedAt} visibleTrainCount={visibleTrains.length} />
+          <div role="status">
+            {liveMap.hasLostTrain && dataStatus === "live" ? (
+              <div className="network-map__status">O comboio que seguia deixou de ter dados.</div>
+            ) : null}
+          </div>
           <LineFilters network={network} selectedLine={liveMap.lineFilter} onSelectLine={liveMap.selectLine} />
           <MapSummary
             network={network}

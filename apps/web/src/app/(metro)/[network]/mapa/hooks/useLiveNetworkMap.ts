@@ -7,6 +7,12 @@ import {
   liveTrainsFromPayload,
   type LiveTrain,
 } from "@/app/(metro)/[network]/mapa/lib/live-map";
+import {
+  EMPTY_LIVE_MAP_STATE,
+  expireLiveMap,
+  updateLiveMap,
+  type LiveMapState,
+} from "@/app/(metro)/[network]/mapa/lib/live-train-tracking";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 import { isWaitingPayload } from "@/app/lib/metro/waiting";
 
@@ -15,6 +21,7 @@ const LIVE_REFRESH_INTERVAL_MS = 10_000;
 const ANIMATION_CLOCK_INTERVAL_MS = 250;
 // Acima dos 8 s que o servidor pode demorar e abaixo do intervalo de atualização: um pedido pendurado conta como falha.
 const LIVE_REQUEST_TIMEOUT_MS = 9_000;
+const LOST_TRAIN_NOTICE_MS = 10_000;
 
 export function useLiveNetworkMap(
   network: NetworkConfig,
@@ -23,13 +30,11 @@ export function useLiveNetworkMap(
 ) {
   const supportsLiveMap = network.id === "lisbon";
   const [lineFilter, setLineFilter] = useState("all");
-  const [trains, setTrains] = useState<LiveTrain[]>([]);
+  const [liveMap, setLiveMap] = useState<LiveMapState>(EMPTY_LIVE_MAP_STATE);
   const [loading, setLoading] = useState(supportsLiveMap);
   const [error, setError] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const [selectedTrain, setSelectedTrain] = useState<LiveTrain | null>(null);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
-  // O comboio do endereço só é selecionado até o utilizador fazer a primeira escolha no mapa.
+  // O comboio do endereço é selecionado uma só vez, e apenas se o utilizador ainda não escolheu nada no mapa.
   const shouldFollowTrainRef = useRef(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -69,24 +74,22 @@ export function useLiveNetworkMap(
           followedTrainId: followedId,
           preferredStationCode,
         });
-        setTrains(nextTrains);
-        setSelectedTrain((currentTrain) => (
-          currentTrain
-            ? nextTrains.find((train) => train.id === currentTrain.id) ?? null
-            : null
-        ));
+        const canGlide = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        setLiveMap((current) => updateLiveMap(current, nextTrains, { now: fetchedAt, canGlide }));
         setError(false);
-        setUpdatedAt(new Date(fetchedAt));
 
         const followedTrain = findFollowedTrain(nextTrains, followedId);
         if (followedTrain && shouldFollowTrainRef.current) {
+          shouldFollowTrainRef.current = false;
           setSelectedStation(null);
-          setSelectedTrain(followedTrain);
+          setLiveMap((current) => withSelectedTrain(current, followedTrain.id));
           setLineFilter(followedTrain.line);
         }
       } catch {
         if (!isCancelled) {
+          const failedAt = Date.now();
           setError(true);
+          setLiveMap((current) => expireLiveMap(current, failedAt));
         }
       } finally {
         if (!isCancelled) {
@@ -118,20 +121,24 @@ export function useLiveNetworkMap(
   const selectTrain = useCallback((train: LiveTrain) => {
     shouldFollowTrainRef.current = false;
     setSelectedStation(null);
-    setSelectedTrain(train);
+    setLiveMap((current) => withSelectedTrain(current, train.id));
   }, []);
 
   const selectStation = useCallback((station: Station) => {
     shouldFollowTrainRef.current = false;
-    setSelectedTrain(null);
+    setLiveMap((current) => withSelectedTrain(current, null));
     setSelectedStation(station);
   }, []);
 
   const clearSelection = useCallback(() => {
     shouldFollowTrainRef.current = false;
-    setSelectedTrain(null);
+    setLiveMap((current) => withSelectedTrain(current, null));
     setSelectedStation(null);
   }, []);
+
+  const { trains, updatedAt, selectedTrainId, lostTrainAt } = liveMap;
+  const selectedTrain = trains.find((train) => train.id === selectedTrainId) ?? null;
+  const hasLostTrain = lostTrainAt !== null && now - lostTrainAt < LOST_TRAIN_NOTICE_MS;
 
   return {
     lineFilter,
@@ -142,11 +149,17 @@ export function useLiveNetworkMap(
     updatedAt,
     now,
     selectedTrain,
+    hasLostTrain,
     selectedStation,
     selectTrain,
     selectStation,
     clearSelection,
   };
+}
+
+/** Uma nova escolha no mapa retira o aviso do comboio que deixou de ter dados. */
+function withSelectedTrain(state: LiveMapState, selectedTrainId: string | null): LiveMapState {
+  return { ...state, selectedTrainId, lostTrainAt: null };
 }
 
 async function fetchNetworkWaitingTimes(controller: AbortController): Promise<unknown> {
