@@ -20,6 +20,9 @@ Para testes também pode ser usado um token temporário:
 METRO_API_TOKEN=
 ```
 
+As mesmas credenciais servem a fonte alternativa do estado das linhas
+(`estadoLinha/todos`), usada quando a fonte principal, que não as exige, falha.
+
 ## Histórico de interrupções
 
 ```bash

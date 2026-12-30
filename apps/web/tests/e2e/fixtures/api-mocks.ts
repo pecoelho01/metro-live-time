@@ -290,6 +290,12 @@ export async function mockAdminApi(page: Page, { isSessionActive }: { isSessionA
   await page.route("**/api/admin-health", (route) => route.fulfill({ json: ADMIN_HEALTH_RESPONSE }));
 }
 
+/** O estado passa a ter o texto indicado em cada linha; as restantes continuam em funcionamento normal. */
+export async function mockLineStatuses(page: Page, statuses: Partial<Record<LisbonLineName, string>>) {
+  const statusResponse = { resposta: { ...lisbonOperationalStatus.resposta, ...statuses }, codigo: "200" };
+  await page.route(API_ROUTES.status, (route) => route.fulfill({ json: statusResponse }));
+}
+
 export async function mockInterruptedLines(page: Page, interruptedLines: LisbonLineName[]) {
   const statusResponse = lisbonStatusWithInterruptions(interruptedLines);
   await page.route(API_ROUTES.status, (route) => route.fulfill({ json: statusResponse }));

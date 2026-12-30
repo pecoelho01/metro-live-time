@@ -8,6 +8,7 @@ import { getNetworkById } from "@/app/lib/metro/config";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
 const STATUS_REFRESH_MS = 30_000;
+const STATUS_TIMEOUT_MS = 10_000;
 const navigation = vi.hoisted(() => ({ segment: null as string | null }));
 const fetchMock = vi.fn<typeof fetch>();
 const lisbon = getNetworkById("lisbon");
@@ -58,7 +59,7 @@ describe("NetworkStatusProvider", () => {
     vi.unstubAllGlobals();
   });
 
-  it.each([null, "estacoes", "linhas"])("pede o estado ao entrar e a cada 30 s no segmento %s", async (segment) => {
+  it.each([null, "estacoes", "linhas", "mapa"])("pede o estado ao entrar e a cada 30 s no segmento %s", async (segment) => {
     const { result } = await renderStatus(lisbon, segment);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(greenLineStatus(result.current.lines)).toBe("Ok");
@@ -68,7 +69,7 @@ describe("NetworkStatusProvider", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it.each(["mapa", "viagem", "sobre", "definicoes"])("não faz pedidos no segmento %s", async (segment) => {
+  it.each(["viagem", "sobre", "definicoes"])("não faz pedidos no segmento %s", async (segment) => {
     await renderStatus(lisbon, segment);
 
     await advanceTime(2 * STATUS_REFRESH_MS);
@@ -87,7 +88,7 @@ describe("NetworkStatusProvider", () => {
   });
 
   it("pede o estado logo ao chegar de uma página que não o mostra", async () => {
-    const { result, goTo } = await renderStatus(lisbon, "mapa");
+    const { result, goTo } = await renderStatus(lisbon, "sobre");
 
     await goTo("linhas");
 
@@ -97,7 +98,7 @@ describe("NetworkStatusProvider", () => {
 
   it("mantém o estado numa visita curta a outra página e atualiza-o ao voltar", async () => {
     const { result, goTo } = await renderStatus(lisbon, "linhas");
-    await goTo("mapa");
+    await goTo("sobre");
     await advanceTime(STATUS_REFRESH_MS - 1);
     expect(greenLineStatus(result.current.lines)).toBe("Ok");
 
@@ -119,7 +120,7 @@ describe("NetworkStatusProvider", () => {
     expect(result.current.error).toBe(true);
     expect(result.current.lines).toHaveLength(4);
 
-    await goTo("mapa");
+    await goTo("sobre");
     await advanceTime(STATUS_REFRESH_MS);
 
     expect(result.current).toMatchObject({ lines: [], loading: true, error: false });
@@ -134,7 +135,7 @@ describe("NetworkStatusProvider", () => {
       settle = () => settleRequest(resolve, reject);
     }));
     const { result, goTo } = await renderStatus(lisbon, "linhas");
-    await goTo("mapa");
+    await goTo("sobre");
     await advanceTime(STATUS_REFRESH_MS);
 
     settle();
@@ -187,10 +188,40 @@ describe("NetworkStatusProvider", () => {
     expect(result.current.error).toBe(false);
   });
 
+  it("passa a erro um pedido que continua sem resposta ao fim de 10 s", async () => {
+    fetchMock.mockImplementation((_input, init) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("Pedido cancelado")));
+    }));
+    const { result } = await renderStatus(lisbon, "mapa");
+
+    await advanceTime(STATUS_TIMEOUT_MS - 1);
+    expect(result.current).toMatchObject({ loading: true, error: false });
+    await advanceTime(1);
+
+    expect(result.current).toMatchObject({ lines: [], loading: false, error: true });
+  });
+
+  it("cancela também a leitura de uma resposta que não acaba de chegar", async () => {
+    fetchMock.mockImplementation(async (_input, init) => {
+      const response = Response.json({});
+      vi.spyOn(response, "json").mockImplementation(() => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("Pedido cancelado")));
+      }));
+      return response;
+    });
+    const { result } = await renderStatus(lisbon, "mapa");
+
+    await advanceTime(STATUS_TIMEOUT_MS - 1);
+    expect(result.current).toMatchObject({ loading: true, error: false });
+    await advanceTime(1);
+
+    expect(result.current).toMatchObject({ loading: false, error: true });
+  });
+
   it("não faz pedidos no Porto nem descarta o estado estimado", async () => {
     const { result, goTo } = await renderStatus(porto, "linhas");
 
-    await goTo("mapa");
+    await goTo("sobre");
     await advanceTime(2 * STATUS_REFRESH_MS);
     await goTo("linhas");
 

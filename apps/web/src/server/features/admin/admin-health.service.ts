@@ -62,7 +62,7 @@ export async function getAdminHealth() {
 }
 
 async function checkLineStatus(): Promise<CheckResult> {
-  const { resposta: statusByLine } = await lineStatusService.getStatus();
+  const { status: { resposta: statusByLine }, source } = await lineStatusService.getStatusWithSource();
 
   const lineChecks = LISBON_NETWORK.statusLines.map((name): HealthLineCheck => {
     const receivedStatus = statusByLine[name.toLowerCase()];
@@ -79,9 +79,13 @@ async function checkLineStatus(): Promise<CheckResult> {
   const receivedCount = lineChecks.filter((line) => line.received).length;
   const totalLines = LISBON_NETWORK.statusLines.length;
 
+  const detail = `${receivedCount} / ${totalLines} linhas com estado atualizado`;
+  const status = statusFromAvailableCount(receivedCount, totalLines);
+  if (source === "principal") return { detail, status, lineChecks };
+
   return {
-    detail: `${receivedCount} / ${totalLines} linhas com estado atualizado`,
-    status: statusFromAvailableCount(receivedCount, totalLines),
+    detail: `${detail} pela fonte alternativa; a principal falhou`,
+    status: status === "unavailable" ? status : "degraded",
     lineChecks,
   };
 }

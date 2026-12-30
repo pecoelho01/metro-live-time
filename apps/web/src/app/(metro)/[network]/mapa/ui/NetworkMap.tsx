@@ -13,6 +13,7 @@ import { createMapProjection } from "@/app/(metro)/[network]/mapa/lib/map-projec
 import { useLiveNetworkMap } from "@/app/(metro)/[network]/mapa/hooks/useLiveNetworkMap";
 import { loadNetworkMap3D } from "@/app/(metro)/[network]/mapa/ui/load-network-map-3d";
 import { StationDetails, TrainDetails } from "@/app/(metro)/[network]/mapa/ui/MapDetails";
+import { MapLineStatus } from "@/app/(metro)/[network]/mapa/ui/MapLineStatus";
 import { MapSummary, useMapSummary } from "@/app/(metro)/[network]/mapa/ui/MapSummary";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
@@ -101,11 +102,14 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
         </div>
 
         <div className={`network-map${isMap3DUnavailable ? " network-map--diagram" : " network-map--3d"}`}>
-          <MapStatus status={isLostTrainShown ? "live" : dataStatus} updatedAt={updatedAt} visibleTrainCount={visibleTrains.length} />
-          <div role="status">
-            {isLostTrainShown ? (
-              <div className="network-map__status">O comboio que seguia deixou de ter dados.</div>
-            ) : null}
+          <div className="network-map__notices">
+            <MapLineStatus />
+            <MapStatus status={isLostTrainShown ? "live" : dataStatus} updatedAt={updatedAt} visibleTrainCount={visibleTrains.length} />
+            <div role="status">
+              {isLostTrainShown ? (
+                <div className="network-map__status">O comboio que seguia deixou de ter dados.</div>
+              ) : null}
+            </div>
           </div>
           <LineFilters network={network} selectedLine={liveMap.lineFilter} onSelectLine={liveMap.selectLine} />
           <MapSummary

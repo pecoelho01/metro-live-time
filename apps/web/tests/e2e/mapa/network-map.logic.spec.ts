@@ -5,6 +5,8 @@ import {
   mockApiFailure,
   mockCrossingTrains,
   mockDenseNetwork,
+  mockInterruptedLines,
+  mockLineStatuses,
   mockMapStyleFailure,
   mockMissingTrain,
   mockMovingTrains,
@@ -201,6 +203,8 @@ test.describe("mapa da rede (dados)", () => {
     await openMap3D(page);
     const station = await elementCenter(stationButton(page, "Odivelas"));
     const notice = await page.locator(".network-map__status").boundingBox();
+    expect(station.x, "a estação está por baixo do aviso").toBeGreaterThan(notice!.x);
+    expect(station.x, "a estação está por baixo do aviso").toBeLessThan(notice!.x + notice!.width);
     expect(station.y, "a estação está por baixo do aviso").toBeGreaterThan(notice!.y);
     expect(station.y, "a estação está por baixo do aviso").toBeLessThan(notice!.y + notice!.height);
 
@@ -221,6 +225,134 @@ test.describe("mapa da rede (dados)", () => {
     await page.goto("/porto/mapa");
 
     await expect(page.getByText("O mapa em tempo real está disponível apenas para o Metro de Lisboa.")).toBeVisible();
+    await expect(page.locator(".network-map__line-status")).toHaveCount(0);
+  });
+});
+
+test.describe("mapa da rede (estado das linhas)", () => {
+  const STATUS_REFRESH_MS = 30_000;
+  const STATUS_TIMEOUT_MS = 10_000;
+  const UNKNOWN_STATUS_NOTICE = "Estado das linhas desconhecido Não foi possível consultar o estado atual.";
+  const INTERRUPTION_NOTICE = "Circulação interrompida Linha Verde";
+
+  function lineNotices(page: Page) {
+    return page.locator(".network-map__line-notices li");
+  }
+
+  /** `useInnerText` separa o título do detalhe, que ficam em linhas diferentes. */
+  async function expectLineNotices(page: Page, notices: string[]) {
+    await expect(lineNotices(page)).toHaveText(notices, { useInnerText: true });
+  }
+
+  test("com a circulação normal não mostra avisos", async ({ page }) => {
+    const statusResponse = page.waitForResponse("**/api/status");
+
+    await openMap3D(page);
+    await statusResponse;
+
+    await expect(page.locator(".network-map__line-status")).toBeAttached();
+    await expect(lineNotices(page)).toHaveCount(0);
+  });
+
+  for (const { when, statuses, notice } of [
+    { when: "com atrasos", statuses: { amarela: "Circulação com atrasos" }, notice: "Circulação com atrasos Linha Amarela" },
+    {
+      when: "com duas linhas interrompidas",
+      statuses: { azul: "Circulação interrompida", verde: "Circulação interrompida" },
+      notice: "Circulação interrompida Linhas Azul e Verde",
+    },
+    { when: "com uma linha sem dados", statuses: { verde: "" }, notice: "Estado desconhecido Linha Verde" },
+  ]) {
+    test(`${when}, avisa no mapa`, async ({ page }) => {
+      await mockLineStatuses(page, statuses);
+
+      await page.goto("/lisboa/mapa");
+
+      await expectLineNotices(page, [notice]);
+    });
+  }
+
+  test("a interrupção aparece no mapa 3D", async ({ page }) => {
+    await mockInterruptedLines(page, ["verde"]);
+
+    await openMap3D(page);
+
+    await expectLineNotices(page, [INTERRUPTION_NOTICE]);
+  });
+
+  test("a interrupção aparece no diagrama", async ({ page }) => {
+    await mockInterruptedLines(page, ["verde"]);
+
+    await openDiagram(page);
+
+    await expectLineNotices(page, [INTERRUPTION_NOTICE]);
+  });
+
+  test("sem resposta da API, diz que o estado é desconhecido", async ({ page }) => {
+    await mockApiFailure(page, "status");
+
+    await page.goto("/lisboa/mapa");
+
+    await expectLineNotices(page, [UNKNOWN_STATUS_NOTICE]);
+  });
+
+  test("um pedido sem resposta passa a estado desconhecido ao fim de 10 segundos", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    // Sem `fulfill`, o pedido fica sem resposta até a aplicação o cancelar.
+    await page.route("**/api/status", () => {});
+    const statusRequest = page.waitForRequest("**/api/status");
+    await page.goto("/lisboa/mapa");
+    await statusRequest;
+    await expect(lineNotices(page)).toHaveCount(0);
+
+    await page.clock.fastForward(STATUS_TIMEOUT_MS);
+
+    await expectLineNotices(page, [UNKNOWN_STATUS_NOTICE]);
+  });
+
+  test("quando a atualização falha depois de um estado normal, avisa e recupera", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    const statusResponse = page.waitForResponse("**/api/status");
+    await openMap3D(page);
+    await statusResponse;
+
+    await mockApiFailure(page, "status");
+    await page.clock.fastForward(STATUS_REFRESH_MS);
+    await expectLineNotices(page, [
+      "Estado das linhas por atualizar No último estado conhecido não havia perturbações.",
+    ]);
+
+    await mockInterruptedLines(page, []);
+    await page.clock.fastForward(STATUS_REFRESH_MS);
+    await expect(lineNotices(page)).toHaveCount(0);
+  });
+
+  test("quando a atualização falha durante uma interrupção, mantém o último estado conhecido", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await mockInterruptedLines(page, ["verde"]);
+    await openMap3D(page);
+    await expectLineNotices(page, [INTERRUPTION_NOTICE]);
+
+    await mockApiFailure(page, "status");
+    await page.clock.fastForward(STATUS_REFRESH_MS);
+
+    await expectLineNotices(page, ["Último estado conhecido das linhas", INTERRUPTION_NOTICE]);
+  });
+
+  test("o aviso das linhas não impede de tocar nas estações que tapa num ecrã pequeno", async ({ page }) => {
+    await mockInterruptedLines(page, ["verde"]);
+    await page.setViewportSize(SMALLEST_SCREEN);
+    await openMap3D(page);
+    const station = await elementCenter(stationButton(page, "Odivelas"));
+    const notice = await page.locator(".network-map__line-notices").boundingBox();
+    expect(station.x, "a estação está por baixo do aviso").toBeGreaterThan(notice!.x);
+    expect(station.x, "a estação está por baixo do aviso").toBeLessThan(notice!.x + notice!.width);
+    expect(station.y, "a estação está por baixo do aviso").toBeGreaterThan(notice!.y);
+    expect(station.y, "a estação está por baixo do aviso").toBeLessThan(notice!.y + notice!.height);
+
+    await page.mouse.click(station.x, station.y);
+
+    await expect(stationDetails(page, "Odivelas")).toBeVisible();
   });
 });
 

@@ -276,18 +276,27 @@ test.describe("estado das linhas só onde é mostrado", () => {
     await page.clock.install({ time: SERVICE_HOURS_INSTANT });
   });
 
-  for (const path of ["/lisboa/mapa", "/lisboa/viagem", "/lisboa/sobre", "/lisboa/definicoes"]) {
+  test("o mapa pede o estado das linhas ao abrir e a cada 30 segundos", async ({ page }) => {
+    const liveRequests = trackLiveRequests(page);
+    function statusRequestCount() {
+      return liveRequests.filter((path) => path === "/api/status").length;
+    }
+    await page.goto("/lisboa/mapa");
+    await waitForMap3D(page);
+    await expect.poll(statusRequestCount).toBe(1);
+
+    // `fastForward` dispara cada temporizador em atraso, sem desenhar os fotogramas do mapa 3D desse intervalo.
+    await page.clock.fastForward(STATUS_REFRESH_MS);
+
+    await expect.poll(statusRequestCount).toBe(2);
+  });
+
+  for (const path of ["/lisboa/viagem", "/lisboa/sobre", "/lisboa/definicoes"]) {
     test(`não pede o estado das linhas numa página que não o mostra (${path})`, async ({ page }) => {
       const liveRequests = trackLiveRequests(page);
       await page.goto(path);
 
-      if (path === "/lisboa/mapa") {
-        await waitForMap3D(page);
-        // `fastForward` dispara cada temporizador em atraso, sem desenhar os fotogramas do mapa 3D desse minuto.
-        await page.clock.fastForward(ONE_MINUTE_MS);
-      } else {
-        await page.clock.runFor(ONE_MINUTE_MS);
-      }
+      await page.clock.runFor(ONE_MINUTE_MS);
       // Provar que um pedido não acontece exige esperar pela rede parada.
       await page.waitForLoadState("networkidle");
 
@@ -295,13 +304,12 @@ test.describe("estado das linhas só onde é mostrado", () => {
     });
   }
 
-  test("não mostra um estado antigo ao voltar às linhas depois de mais de 30 segundos no mapa", async ({ page }) => {
+  test("não mostra um estado antigo ao voltar às linhas depois de mais de 30 segundos noutra página", async ({ page }) => {
     await page.goto("/lisboa/linhas");
     await expect(greenLineCard(page)).toContainText("Operacional");
-    await menuLink(page, "Mapa").click();
-    await expect(page.getByRole("region", { name: "Resumo operacional" })).toBeVisible();
-    await waitForMap3D(page);
-    await page.clock.fastForward(STATUS_REFRESH_MS + 1_000);
+    await menuLink(page, "Sobre").click();
+    await expect(page).toHaveURL("/lisboa/sobre");
+    await page.clock.runFor(STATUS_REFRESH_MS + 1_000);
 
     const releaseStatus = await holdInterruptedStatus(page);
     await menuLink(page, "Linhas").click();
