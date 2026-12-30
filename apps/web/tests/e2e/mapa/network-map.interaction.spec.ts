@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { mockDenseNetwork, mockInterruptedLines } from "../fixtures/api-mocks";
-import { expect, test } from "../fixtures/test";
+import { mockApiFailure, mockDenseNetwork, mockInterruptedLines, mockLineStatuses } from "../fixtures/api-mocks";
+import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 import { expectNoOverlap } from "../helpers/layout";
 import {
@@ -54,6 +54,15 @@ const LINE_NOTICE_SCREENS = [
   { width: 1024, height: 600 },
   { width: 1280, height: 800 },
 ];
+/** Desktops baixos: o resumo aberto e os avisos não cabem um por cima do outro. */
+const SHORT_DESKTOP_SCREENS = [{ width: 1024, height: 600 }, { width: 1366, height: 650 }];
+/** Um estado diferente em três linhas, um deles não reconhecido e com um título de duas linhas. */
+const THREE_DIFFERENT_STATUSES = {
+  azul: "Comboios a circular com paragens prolongadas em várias estações",
+  amarela: "Circulação com atrasos",
+  verde: "Circulação interrompida",
+};
+const DATA_FAILURE_WAIT_MS = 60_000;
 
 test.describe("mapa da rede", () => {
   test("filtra os comboios por linha", async ({ page }) => {
@@ -98,6 +107,69 @@ test.describe("mapa da rede", () => {
       await expectNoOverlap(notice, page.getByRole("group", { name: "Zoom do mapa" }));
       await expectNoOverlap(notice, page.getByRole("region", { name: "Resumo operacional" }));
       await expectNoOverlap(notice, page.getByRole("navigation", { name: "Menu principal" }));
+    });
+  }
+
+  for (const viewport of SHORT_DESKTOP_SCREENS) {
+    const size = `${viewport.width} × ${viewport.height}`;
+    test(`em ${size}, o resumo aberto não tapa os avisos, mesmo com todos ao mesmo tempo`, async ({ page }) => {
+      await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+      await mockLineStatuses(page, THREE_DIFFERENT_STATUSES);
+      await page.setViewportSize(viewport);
+      await openDiagram(page);
+      const summary = page.getByRole("region", { name: "Resumo operacional" });
+      await expect(summary.locator(".map-elevator-metric")).toBeVisible();
+      await expect(page.locator(".network-map__line-notices li")).toHaveCount(3);
+
+      await mockApiFailure(page, "status");
+      await mockApiFailure(page, "waiting");
+      await page.clock.fastForward(DATA_FAILURE_WAIT_MS);
+
+      const notices = page.locator(".network-map__notices");
+      await expect(notices).toContainText("Último estado conhecido das linhas");
+      await expect(notices).toContainText("Sem tempo real.");
+      await expect(summary.getByRole("button", { name: /comboios/ })).toHaveAttribute("aria-expanded", "true");
+      await expect(notices).toBeInViewport({ ratio: 1 });
+      await expectNoOverlap(notices, summary);
+      await expectNoOverlap(notices, page.locator(".network-map__filters"));
+      await expectNoOverlap(notices, page.getByRole("group", { name: "Zoom do mapa" }));
+    });
+  }
+
+  for (const viewport of [{ width: 768, height: 1024 }, { width: 1024, height: 600 }]) {
+    const size = `${viewport.width} × ${viewport.height}`;
+    test(`em ${size}, cabem os avisos, o resumo aberto e os detalhes de um comboio`, async ({ page }) => {
+      await mockLineStatuses(page, THREE_DIFFERENT_STATUSES);
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+      const notices = page.locator(".network-map__line-notices");
+      const summary = page.getByRole("region", { name: "Resumo operacional" });
+      await expect(notices.getByRole("listitem")).toHaveCount(3);
+      await expect(summary.getByRole("button", { name: /comboios/ })).toHaveAttribute("aria-expanded", "true");
+
+      await openTrainDetailsWithKeyboard(page);
+
+      await expect(trainDetails(page)).toBeVisible();
+      await expectNoOverlap(notices, trainDetails(page));
+      await expectNoOverlap(notices, summary);
+      await expectNoOverlap(summary, trainDetails(page));
+    });
+  }
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
+    const size = `${viewport.width} × ${viewport.height}`;
+    test(`em ${size}, o aviso de interrupção não tapa os detalhes de um comboio`, async ({ page }) => {
+      await mockInterruptedLines(page, ["verde"]);
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+      const notice = page.locator(".network-map__line-notices");
+      await expect(notice).toBeVisible();
+
+      await openTrainDetailsWithKeyboard(page);
+
+      await expect(trainDetails(page)).toBeVisible();
+      await expect(notice).toBeVisible();
+      await expectNoOverlap(notice, trainDetails(page));
     });
   }
 

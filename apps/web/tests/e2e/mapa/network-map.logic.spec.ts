@@ -194,6 +194,8 @@ test.describe("mapa da rede (dados)", () => {
     await openMap3D(page);
     const station = await elementCenter(stationButton(page, "Odivelas"));
     const notice = await page.locator(".network-map__status").boundingBox();
+    expect(station.x, "a estação está por baixo do aviso").toBeGreaterThan(notice!.x);
+    expect(station.x, "a estação está por baixo do aviso").toBeLessThan(notice!.x + notice!.width);
     expect(station.y, "a estação está por baixo do aviso").toBeGreaterThan(notice!.y);
     expect(station.y, "a estação está por baixo do aviso").toBeLessThan(notice!.y + notice!.height);
 
@@ -290,7 +292,7 @@ test.describe("mapa da rede (estado das linhas)", () => {
     // Sem `fulfill`, o pedido fica sem resposta até a aplicação o cancelar.
     await page.route("**/api/status", () => {});
     const statusRequest = page.waitForRequest("**/api/status");
-    await openMap3D(page);
+    await page.goto("/lisboa/mapa");
     await statusRequest;
     await expect(lineNotices(page)).toHaveCount(0);
 
@@ -334,6 +336,8 @@ test.describe("mapa da rede (estado das linhas)", () => {
     await openMap3D(page);
     const station = await elementCenter(stationButton(page, "Odivelas"));
     const notice = await page.locator(".network-map__line-notices").boundingBox();
+    expect(station.x, "a estação está por baixo do aviso").toBeGreaterThan(notice!.x);
+    expect(station.x, "a estação está por baixo do aviso").toBeLessThan(notice!.x + notice!.width);
     expect(station.y, "a estação está por baixo do aviso").toBeGreaterThan(notice!.y);
     expect(station.y, "a estação está por baixo do aviso").toBeLessThan(notice!.y + notice!.height);
 

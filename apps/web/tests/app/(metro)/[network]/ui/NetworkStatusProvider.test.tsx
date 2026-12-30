@@ -201,6 +201,23 @@ describe("NetworkStatusProvider", () => {
     expect(result.current).toMatchObject({ lines: [], loading: false, error: true });
   });
 
+  it("cancela também a leitura de uma resposta que não acaba de chegar", async () => {
+    fetchMock.mockImplementation(async (_input, init) => {
+      const response = Response.json({});
+      vi.spyOn(response, "json").mockImplementation(() => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("Pedido cancelado")));
+      }));
+      return response;
+    });
+    const { result } = await renderStatus(lisbon, "mapa");
+
+    await advanceTime(STATUS_TIMEOUT_MS - 1);
+    expect(result.current).toMatchObject({ loading: true, error: false });
+    await advanceTime(1);
+
+    expect(result.current).toMatchObject({ loading: false, error: true });
+  });
+
   it("não faz pedidos no Porto nem descarta o estado estimado", async () => {
     const { result, goTo } = await renderStatus(porto, "linhas");
 

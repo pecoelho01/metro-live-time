@@ -970,9 +970,21 @@
   white-space: nowrap;
 }
 
-/* Com avisos, o resumo deixa-lhes espaço por baixo. */
+/* Com o resumo aberto, os avisos das linhas passam para o lado dele (300 px e um intervalo): a altura de ambos varia
+   e, um por cima do outro, num ecrã baixo não cabem. */
 @media (min-width: 761px) and (min-height: 501px) {
-  .network-map:has(.network-map__line-notices) .map-summary {
+  .network-map:has(.map-summary__content:not([hidden])):has(.network-map__line-notices) .network-map__notices {
+    left: calc(var(--map-inset) + 308px);
+  }
+}
+
+/* Até esta largura não cabem o resumo, os avisos e os detalhes lado a lado: os avisos voltam para baixo do resumo. */
+@media (min-width: 761px) and (max-width: 1000px) and (min-height: 501px) {
+  .network-map:has(.map-summary__content:not([hidden])):has(.map-details):has(.network-map__line-notices) .network-map__notices {
+    left: var(--map-inset);
+  }
+
+  .network-map:has(.map-summary__content:not([hidden])):has(.map-details):has(.network-map__line-notices) .map-summary {
     max-height: calc(100% - var(--map-inset) - 240px);
   }
 }
