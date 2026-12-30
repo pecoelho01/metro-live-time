@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createDepartureGroups, type DepartureGroup } from "@/app/(metro)/[network]/lib/departures";
-import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
+import { startVisiblePolling } from "@/app/lib/visible-polling";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 const DEPARTURES_REFRESH_INTERVAL_MS = 10_000;
