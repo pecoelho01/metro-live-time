@@ -1,3 +1,9 @@
+import {
+  parseFavoriteGroupColor,
+  parseFavoriteGroupIcon,
+  type FavoriteGroupColorId,
+  type FavoriteGroupIconId,
+} from "@/app/(metro)/[network]/home/lib/favorite-group-appearance";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 import { isRecord } from "@/app/lib/records";
 
@@ -11,6 +17,9 @@ export interface FavoriteGroup {
   name: string;
   stationCodes: string[];
   stationDirections?: Record<string, string>;
+  /** Sem ícone guardado, o grupo mostra a estrela. */
+  icon?: FavoriteGroupIconId;
+  color?: FavoriteGroupColorId;
 }
 
 export interface FavoriteGroupsDocument {
@@ -33,7 +42,8 @@ function withDefaultFavoriteGroup(
   ungroupedStationCodes: string[],
   ungroupedStationDirections: Record<string, string>,
 ): FavoriteGroupsDocument {
-  const defaultGroup = groups.find((group) => group.id === DEFAULT_FAVORITE_GROUP_ID);
+  const defaultGroupIndex = groups.findIndex((group) => group.id === DEFAULT_FAVORITE_GROUP_ID);
+  const defaultGroup = groups[defaultGroupIndex];
   const defaultStationCodes = [...new Set(defaultGroup?.stationCodes || [])];
   const defaultStationDirections = { ...(defaultGroup?.stationDirections || {}) };
   const defaultCodes = new Set(defaultStationCodes);
@@ -55,7 +65,9 @@ function withDefaultFavoriteGroup(
     }
     : null;
   const nextGroups = groups.filter((group) => group.id !== DEFAULT_FAVORITE_GROUP_ID);
-  nextGroups.unshift({
+  // Fica na posição guardada; se ainda não existir, é criado em primeiro.
+  nextGroups.splice(Math.max(defaultGroupIndex, 0), 0, {
+    ...defaultGroup,
     id: DEFAULT_FAVORITE_GROUP_ID,
     name: DEFAULT_FAVORITE_GROUP_NAME,
     stationCodes: [...defaultStationCodes, ...standaloneStationCodes],
@@ -91,11 +103,15 @@ function parseFavoriteGroup(group: unknown, validCodes: Set<string>): FavoriteGr
 
   const stationCodes = parseStationCodes(group.stationCodes, validCodes);
   const stationDirections = parseStationDirections(group.stationDirections, new Set(stationCodes));
+  const icon = parseFavoriteGroupIcon(group.icon);
+  const color = parseFavoriteGroupColor(group.color);
   return [{
     id: group.id,
     name: group.name.trim() || DEFAULT_FAVORITE_GROUP_NAME,
     stationCodes,
     stationDirections,
+    ...(icon ? { icon } : {}),
+    ...(color ? { color } : {}),
   }];
 }
 

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { areDirectionsLoading, SaveStationMenu, StationPicker } from "@/app/(metro)/[network]/home/ui/StationPicker";
 import { getNetworkById } from "@/app/lib/metro/config";
 import type { DeparturesViewState } from "@/app/(metro)/[network]/home/lib/types";
@@ -359,7 +360,15 @@ describe("areDirectionsLoading", () => {
 type DepartureSource = "live" | "estimated";
 
 function renderFavorite(favoriteDepartures: FavoriteDepartureState, savedDirectionKey?: string) {
-  render(
+  render(favoritePicker(favoriteDepartures, savedDirectionKey));
+}
+
+function favoritePicker(
+  favoriteDepartures: FavoriteDepartureState,
+  savedDirectionKey?: string,
+  overrides: Partial<ComponentProps<typeof StationPicker>> = {},
+) {
+  return (
     <StationPicker
       network={network}
       selectedStation={null}
@@ -389,8 +398,11 @@ function renderFavorite(favoriteDepartures: FavoriteDepartureState, savedDirecti
       onSaveStation={vi.fn()}
       onRenameGroup={vi.fn()}
       onRemoveGroup={vi.fn()}
+      onUpdateGroupAppearance={vi.fn()}
+      onMoveGroup={vi.fn()}
       onToggleGroupStation={vi.fn()}
-    />,
+      {...overrides}
+    />
   );
 }
 
@@ -510,5 +522,59 @@ describe("tempos nos favoritos", () => {
     renderFavorite(favoriteDeparturesWithSources({ Odivelas: "live", Rato: "estimated" }), "Rato");
 
     expect(favoriteSections()).toEqual([estimatedSection(["Rato"])]);
+  });
+});
+
+describe("cartões dos grupos", () => {
+  beforeEach(() => {
+    // O jsdom não implementa o diálogo modal.
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close() {
+      this.open = false;
+    };
+  });
+
+  it("abre o diálogo do grupo pelo lápis, sem ações soltas no cartão", () => {
+    renderFavorite(favoriteDeparturesWithSources({ Odivelas: "live" }));
+
+    expect(screen.queryByRole("button", { name: "Eliminar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Editar grupo Deslocação" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Editar grupo" });
+    expect(within(dialog).getByRole("textbox", { name: "Nome" })).toHaveProperty("value", "Deslocação");
+    expect(dialog.closest(".favorite-group")).toBeNull();
+  });
+
+  const departures = favoriteDeparturesWithSources({ Odivelas: "live" });
+  const workGroup = { id: "work", name: "Trabalho", stationCodes: [multiLineStation.code] };
+  const gymGroup = { id: "gym", name: "Ginásio", stationCodes: [] };
+
+  function pickerWithGroups(overrides: Partial<ComponentProps<typeof StationPicker>>) {
+    return favoritePicker(departures, undefined, { favoriteGroups: [workGroup, gymGroup], ...overrides });
+  }
+
+  it("fecha o diálogo quando o grupo desaparece, sem o reabrir se voltar", () => {
+    const view = render(pickerWithGroups({}));
+    fireEvent.click(screen.getByRole("button", { name: "Editar grupo Ginásio" }));
+
+    view.rerender(pickerWithGroups({ favoriteGroups: [workGroup] }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement?.id).toBe("favorites-title");
+
+    view.rerender(pickerWithGroups({}));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("passa o foco para a pesquisa quando a secção desaparece com o diálogo aberto", () => {
+    const view = render(pickerWithGroups({}));
+    fireEvent.click(screen.getByRole("button", { name: "Editar grupo Trabalho" }));
+
+    view.rerender(pickerWithGroups({ favoriteGroups: [gymGroup], favoriteStations: [] }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement?.id).toBe("station-search");
   });
 });

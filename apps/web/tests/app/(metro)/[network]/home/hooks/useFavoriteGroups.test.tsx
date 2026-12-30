@@ -264,6 +264,115 @@ describe.each(["lisbon", "porto"] as const)("useFavoriteGroups com dois separado
     expect(tab.current.storageError).toBe(true);
   });
 
+  function screenNames(tab: ReturnType<typeof openTab>) {
+    return tab.current.groups.map((group) => group.name);
+  }
+
+  function storedNames() {
+    return storedGroups().map((group) => group.name);
+  }
+
+  it("muda o ícone e a cor, e volta a ficar sem cor", () => {
+    const tab = openTab();
+
+    act(() => tab.current.updateGroupAppearance("my-favorites", { icon: "gym", color: "plum" }));
+    expect(storedGroups()[0]).toMatchObject({ icon: "gym", color: "plum" });
+
+    act(() => tab.current.updateGroupAppearance("my-favorites", { color: null }));
+    expect(storedGroups()[0]).toMatchObject({ icon: "gym" });
+    expect(storedGroups()[0]).not.toHaveProperty("color");
+  });
+
+  it("não recria um grupo eliminado noutro separador ao mudar-lhe o aspeto", () => {
+    const firstTab = openTab();
+    const groupId = addGroup(firstTab, "Casa");
+    const secondTab = openTab();
+    act(() => secondTab.current.removeGroup(groupId));
+
+    act(() => firstTab.current.updateGroupAppearance(groupId, { color: "pink" }));
+
+    expect(storedNames()).toEqual(["Os meus favoritos"]);
+  });
+
+  it("sobe e desce um grupo, incluindo o grupo por defeito, e nada faz nos extremos", () => {
+    const tab = openTab();
+    const groupId = addGroup(tab, "Casa");
+
+    act(() => tab.current.moveGroup(groupId, "up"));
+    expect(storedNames()).toEqual(["Casa", "Os meus favoritos"]);
+    act(() => tab.current.moveGroup(groupId, "up"));
+    act(() => tab.current.moveGroup("my-favorites", "down"));
+    expect(storedNames()).toEqual(["Casa", "Os meus favoritos"]);
+    act(() => tab.current.moveGroup(groupId, "down"));
+    expect(screenNames(tab)).toEqual(["Os meus favoritos", "Casa"]);
+  });
+
+  /** Dois separadores com os grupos "Os meus favoritos", "Casa" e "Trabalho". */
+  function openTabsWithThreeGroups() {
+    const firstTab = openTab();
+    const homeId = addGroup(firstTab, "Casa");
+    const workId = addGroup(firstTab, "Trabalho");
+    return { firstTab, secondTab: openTab(), homeId, workId };
+  }
+
+  it("não anda duas vezes quando outro separador já fez a mesma troca", () => {
+    const { firstTab, secondTab, workId } = openTabsWithThreeGroups();
+    act(() => secondTab.current.moveGroup(workId, "up"));
+
+    act(() => firstTab.current.moveGroup(workId, "up"));
+
+    expect(storedNames()).toEqual(["Os meus favoritos", "Trabalho", "Casa"]);
+  });
+
+  it("move em relação ao vizinho do ecrã quando outro separador reordenou", () => {
+    const { firstTab, secondTab, homeId, workId } = openTabsWithThreeGroups();
+    act(() => secondTab.current.moveGroup(homeId, "up"));
+
+    act(() => firstTab.current.moveGroup(workId, "up"));
+
+    expect(storedNames()).toEqual(["Trabalho", "Casa", "Os meus favoritos"]);
+  });
+
+  it.each(["grupo", "vizinho"])("não muda a ordem nem recria o %s eliminado noutro separador", (removed) => {
+    const { firstTab, secondTab, homeId, workId } = openTabsWithThreeGroups();
+    act(() => secondTab.current.removeGroup(removed === "grupo" ? workId : homeId));
+    const namesAfterRemoval = storedNames();
+
+    act(() => firstTab.current.moveGroup(workId, "up"));
+
+    expect(storedNames()).toEqual(namesAfterRemoval);
+  });
+
+  it("volta a aplicar a ordem uma só vez depois de uma falha de escrita", () => {
+    const { firstTab, workId } = openTabsWithThreeGroups();
+    const blockedWrite = blockWrites();
+    act(() => firstTab.current.moveGroup(workId, "up"));
+    blockedWrite.mockRestore();
+
+    act(() => firstTab.current.saveStation(station, "my-favorites"));
+
+    expect(storedNames()).toEqual(["Os meus favoritos", "Trabalho", "Casa"]);
+    expect(firstTab.current.groups).toEqual(storedGroups());
+  });
+
+  it("mantém a mesma referência das estações ao editar e reordenar grupos", () => {
+    const tab = openTab();
+    const groupId = addGroup(tab, "Casa");
+    act(() => tab.current.saveStation(otherStation, "my-favorites"));
+    act(() => tab.current.saveStation(station, groupId));
+    const stations = tab.current.favoriteStations;
+
+    act(() => tab.current.renameGroup(groupId, "Trabalho"));
+    act(() => tab.current.updateGroupAppearance(groupId, { icon: "work", color: "brown" }));
+    act(() => tab.current.moveGroup(groupId, "up"));
+    expect(tab.current.favoriteStations).toBe(stations);
+    expect(stations).toEqual([station, otherStation]);
+
+    act(() => tab.current.toggleFavorite(station));
+    expect(tab.current.favoriteStations).not.toBe(stations);
+    expect(tab.current.favoriteStations).toEqual([otherStation]);
+  });
+
   it("não perde o ecrã quando o conteúdo guardado fica corrompido", () => {
     const tab = openTab();
     act(() => tab.current.saveStation(station, "my-favorites"));

@@ -71,6 +71,18 @@ const APP_SCREENS: Screen[] = [
     },
   },
   {
+    name: "diálogo de editar grupo",
+    open: async (page) => {
+      await seedLocalStorage(page, lisbonFavoriteGroups([
+        defaultFavoriteGroup(["MP"]),
+        { id: "trabalho", name: "Trabalho", stationCodes: ["MP"], icon: "work", color: "petrol" },
+      ]));
+      await page.goto("/lisboa");
+      await page.getByRole("button", { name: "Editar grupo Trabalho" }).click();
+      await expect(page.getByRole("dialog", { name: "Editar grupo" })).toBeVisible();
+    },
+  },
+  {
     name: "estação com aviso de perturbação",
     open: async (page) => {
       await mockInterruptedLines(page, ["amarela"]);

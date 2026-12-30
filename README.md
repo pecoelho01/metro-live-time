@@ -36,7 +36,7 @@ próximo metro, sem conta nem registo.
 | --- | --- |
 | **Próximos metros** | Três próximos comboios por sentido, com indicação de tempo real ou estimado |
 | **Estações** | Pesquisa, estação mais próxima, localização e acessibilidade |
-| **Favoritos** | Estações organizadas em grupos, guardadas apenas no browser |
+| **Favoritos** | Estações organizadas em grupos com ícone, cor e ordem à escolha, guardadas apenas no browser |
 | **Estado das linhas** | Estado atual e interrupções nas últimas 24 horas, 7 dias e 30 dias |
 | **Alertas** | Notificações por linha, mesmo com o site fechado |
 | **Mapa** | Comboios em circulação, filtro por linha e detalhes de cada comboio |

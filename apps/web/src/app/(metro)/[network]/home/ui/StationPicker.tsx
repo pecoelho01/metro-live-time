@@ -5,13 +5,24 @@ import type { DeparturesViewState } from "@/app/(metro)/[network]/home/lib/types
 import { getLineDisruptionDescription } from "@/app/(metro)/[network]/home/lib/line-disruptions";
 import type { LineStatus } from "@/app/(metro)/[network]/lib/status-utils";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
-import { DEFAULT_FAVORITE_GROUP_ID, type FavoriteGroup } from "@/app/(metro)/[network]/home/lib/favorite-groups";
+import type { FavoriteGroup } from "@/app/(metro)/[network]/home/lib/favorite-groups";
 import type { FavoriteDepartureState } from "@/app/(metro)/[network]/home/hooks/useFavoriteDepartures";
+import type {
+  FavoriteGroupAppearance,
+  FavoriteGroupDirection,
+} from "@/app/(metro)/[network]/home/hooks/useFavoriteGroups";
+import { FavoriteGroupDialog } from "@/app/(metro)/[network]/home/ui/FavoriteGroupDialog";
+import { FavoriteGroupBadge, PencilIcon } from "@/app/(metro)/[network]/home/ui/FavoriteGroupIcon";
 import {
   formatWait,
   waitColorClass,
   type DepartureGroup,
 } from "@/app/(metro)/[network]/lib/departures";
+
+// Recebe o foco quando o grupo que estava a ser editado deixa de existir.
+const FAVORITES_TITLE_ID = "favorites-title";
+// Recebe o foco quando a secção dos favoritos desaparece com o grupo.
+const STATION_SEARCH_ID = "station-search";
 
 export function StationPicker({
   network,
@@ -37,6 +48,8 @@ export function StationPicker({
   onSaveStation,
   onRenameGroup,
   onRemoveGroup,
+  onUpdateGroupAppearance,
+  onMoveGroup,
   onToggleGroupStation,
 }: {
   network: NetworkConfig;
@@ -62,6 +75,8 @@ export function StationPicker({
   onSaveStation: (station: Station, groupId: string, direction?: string) => void;
   onRenameGroup: (groupId: string, name: string) => void;
   onRemoveGroup: (groupId: string) => void;
+  onUpdateGroupAppearance: (groupId: string, appearance: FavoriteGroupAppearance) => void;
+  onMoveGroup: (groupId: string, direction: FavoriteGroupDirection) => void;
   onToggleGroupStation: (groupId: string, station: Station) => void;
 }) {
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -81,9 +96,9 @@ export function StationPicker({
       />
 
       <div className="station-picker">
-        <label htmlFor="station-search">Estação</label>
+        <label htmlFor={STATION_SEARCH_ID}>Estação</label>
         <input
-          id="station-search"
+          id={STATION_SEARCH_ID}
           type="search"
           value={search}
           placeholder="Pesquisar ou escolher estação"
@@ -145,6 +160,8 @@ export function StationPicker({
         onSaveStation={onSaveStation}
         onRenameGroup={onRenameGroup}
         onRemoveGroup={onRemoveGroup}
+        onUpdateGroupAppearance={onUpdateGroupAppearance}
+        onMoveGroup={onMoveGroup}
         onToggleGroupStation={onToggleGroupStation}
       />
     </div>
@@ -229,6 +246,8 @@ function FavoritesCard({
   onSaveStation,
   onRenameGroup,
   onRemoveGroup,
+  onUpdateGroupAppearance,
+  onMoveGroup,
   onToggleGroupStation,
 }: {
   network: NetworkConfig;
@@ -247,9 +266,18 @@ function FavoritesCard({
   onSaveStation: (station: Station, groupId: string, direction?: string) => void;
   onRenameGroup: (groupId: string, name: string) => void;
   onRemoveGroup: (groupId: string) => void;
+  onUpdateGroupAppearance: (groupId: string, appearance: FavoriteGroupAppearance) => void;
+  onMoveGroup: (groupId: string, direction: FavoriteGroupDirection) => void;
   onToggleGroupStation: (groupId: string, station: Station) => void;
 }) {
-  if (!selectedStation && favoriteStations.length === 0) {
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const isHidden = !selectedStation && favoriteStations.length === 0;
+  const editingGroup = groups.find((group) => group.id === editingGroupId);
+
+  // Um grupo eliminado noutro separador fecha o diálogo, que não volta a abrir se o grupo reaparecer.
+  if (editingGroupId && (isHidden || !editingGroup)) setEditingGroupId(null);
+
+  if (isHidden) {
     return null;
   }
 
@@ -269,7 +297,7 @@ function FavoritesCard({
   return (
     <section className="favorites-card">
       <div className="favorites-heading">
-        <span>Favoritos</span>
+        <span id={FAVORITES_TITLE_ID} tabIndex={-1}>Favoritos</span>
         {selectedStation ? (
           <SaveStationMenu
             key={`favorites-${selectedStation.code}`}
@@ -298,16 +326,31 @@ function FavoritesCard({
           selectedStation={selectedStation}
           departureStates={departureStates}
           onSelect={onSelect}
-          onRename={onRenameGroup}
-          onRemove={onRemoveGroup}
+          onEdit={setEditingGroupId}
           onToggleStation={onToggleGroupStation}
-          showActions={group.id !== DEFAULT_FAVORITE_GROUP_ID}
         />
       ))}
       <form className="favorite-group-form" onSubmit={handleCreateGroup}>
         <input name="group-name" placeholder="Novo grupo" aria-label="Nome do novo grupo" />
         <button type="submit">Criar grupo</button>
       </form>
+      {editingGroup ? (
+        // Fora de `.favorite-group`, que tem `container-type` e seria a referência de elementos fixos.
+        <FavoriteGroupDialog
+          key={editingGroup.id}
+          group={editingGroup}
+          position={groups.indexOf(editingGroup) + 1}
+          groupCount={groups.length}
+          openerId={editButtonId(editingGroup.id)}
+          sectionTitleId={FAVORITES_TITLE_ID}
+          pageFocusId={STATION_SEARCH_ID}
+          onClose={() => setEditingGroupId(null)}
+          onRename={onRenameGroup}
+          onAppearanceChange={onUpdateGroupAppearance}
+          onMove={onMoveGroup}
+          onRemove={onRemoveGroup}
+        />
+      ) : null}
     </section>
   );
 }
@@ -328,41 +371,36 @@ function FavoriteGroupCard({
   selectedStation,
   departureStates,
   onSelect,
-  onRename,
-  onRemove,
+  onEdit,
   onToggleStation,
-  showActions,
 }: {
   group: FavoriteGroup;
   network: NetworkConfig;
   selectedStation: Station | null;
   departureStates: Record<string, FavoriteDepartureState>;
   onSelect: (station: Station) => void;
-  onRename: (id: string, name: string) => void;
-  onRemove: (id: string) => void;
+  onEdit: (id: string) => void;
   onToggleStation: (id: string, station: Station) => void;
-  showActions: boolean;
 }) {
   const stations = group.stationCodes.flatMap((code) => {
     const station = network.stations.find((candidate) => candidate.code === code);
     return station ? [station] : [];
   });
 
-  function handleRename() {
-    const name = window.prompt("Nome do grupo", group.name);
-    if (name) onRename(group.id, name);
-  }
-
   return (
     <div className="favorite-group">
       <div className="favorite-group__heading">
+        <FavoriteGroupBadge icon={group.icon} color={group.color} />
         <strong>{group.name}</strong>
-        {showActions ? (
-          <span>
-            <button type="button" onClick={handleRename}>Editar</button>
-            <button type="button" onClick={() => onRemove(group.id)}>Eliminar</button>
-          </span>
-        ) : null}
+        <button
+          className="favorite-group__edit"
+          id={editButtonId(group.id)}
+          type="button"
+          aria-label={`Editar grupo ${group.name}`}
+          onClick={() => onEdit(group.id)}
+        >
+          <PencilIcon />
+        </button>
       </div>
       <div className="favorites-list">
         {stations.map((station) => (
@@ -380,6 +418,10 @@ function FavoriteGroupCard({
       </div>
     </div>
   );
+}
+
+function editButtonId(groupId: string): string {
+  return `favorite-group-edit-${groupId}`;
 }
 
 function FavoriteStationRow({
