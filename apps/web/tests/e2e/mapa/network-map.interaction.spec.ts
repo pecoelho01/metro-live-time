@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { mockDenseNetwork } from "../fixtures/api-mocks";
+import { mockDenseNetwork, mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
 import { expectNoOverlap } from "../helpers/layout";
@@ -48,6 +48,12 @@ const TAPPED_STATION_GROUPS = [
 const MINIMUM_FREE_TRAIN_DISTANCE_PX = 10;
 /** Telemóveis deitados. */
 const SHORT_SCREENS = [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 568, height: 320 }];
+const LINE_NOTICE_SCREENS = [
+  ...SMALL_SCREENS,
+  { width: 844, height: 390 },
+  { width: 1024, height: 600 },
+  { width: 1280, height: 800 },
+];
 
 test.describe("mapa da rede", () => {
   test("filtra os comboios por linha", async ({ page }) => {
@@ -77,6 +83,23 @@ test.describe("mapa da rede", () => {
     await expectGlass(trainDetails(page));
     await expectNoNestedGlass(page);
   });
+
+  for (const viewport of LINE_NOTICE_SCREENS) {
+    const size = `${viewport.width} × ${viewport.height}`;
+    test(`em ${size}, o aviso de interrupção não tapa os controlos, o resumo nem a navegação`, async ({ page }) => {
+      await mockInterruptedLines(page, ["verde"]);
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+
+      const notice = page.locator(".network-map__line-notices");
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      await expectOpaqueSurface(notice);
+      await expectNoOverlap(notice, page.locator(".network-map__filters"));
+      await expectNoOverlap(notice, page.getByRole("group", { name: "Zoom do mapa" }));
+      await expectNoOverlap(notice, page.getByRole("region", { name: "Resumo operacional" }));
+      await expectNoOverlap(notice, page.getByRole("navigation", { name: "Menu principal" }));
+    });
+  }
 
   for (const viewport of [...SMALL_SCREENS, ...SHORT_SCREENS]) {
     const size = `${viewport.width} × ${viewport.height}`;

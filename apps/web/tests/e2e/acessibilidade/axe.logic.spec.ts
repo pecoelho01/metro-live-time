@@ -155,6 +155,14 @@ const APP_SCREENS: Screen[] = [
     },
   },
   {
+    name: "mapa com uma linha interrompida",
+    open: async (page) => {
+      await mockInterruptedLines(page, ["verde"]);
+      await openMap3D(page);
+      await expect(page.locator(".network-map__line-notices")).toBeVisible();
+    },
+  },
+  {
     name: "página sem ligação à internet",
     open: async (page) => {
       await page.goto("/");
