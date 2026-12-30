@@ -453,7 +453,7 @@ function waitSortValue(departure: Departure): number {
   return departure.seconds ?? departure.minutes ?? UNKNOWN_WAIT_SORT_VALUE;
 }
 
-export function formatWait(departure: Departure): string {
+export function formatWait(departure: Pick<Departure, "seconds" | "minutes" | "time">): string {
   if (departure.seconds === 0 || departure.minutes === 0) return "Agora";
   if (departure.seconds != null) {
     const minutes = Math.floor(departure.seconds / 60);

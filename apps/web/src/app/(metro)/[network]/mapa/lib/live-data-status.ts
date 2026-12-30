@@ -42,6 +42,14 @@ export function liveStatusMessage(status: LiveDataStatus, updatedAt: Date | null
   }
 }
 
+/** Aviso dos cartões do mapa quando os tempos não são os do momento. */
+export function liveTimesNotice(status: LiveDataStatus, updatedAt: Date | null): string | null {
+  if (status === "stale") {
+    return `Sem tempo real. Tempos calculados com os dados das ${formatUpdateTime(updatedAt)}.`;
+  }
+  return status === "unavailable" ? "Sem tempo real. Tempos estimados pelo horário." : null;
+}
+
 /** Texto do resumo sobre a última atualização. */
 export function liveUpdateLabel(status: LiveDataStatus, updatedAt: Date | null): string {
   switch (status) {

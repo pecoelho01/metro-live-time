@@ -192,6 +192,17 @@ test.describe("teclado", () => {
     await expect(page.getByRole("button", { name: "Amarela, sentido Odivelas" }).first()).toBeFocused();
   });
 
+  test("o Escape fecha os detalhes do mapa e devolve o foco", async ({ page }) => {
+    await openMap3D(page);
+    await openTrainDetailsWithKeyboard(page);
+    await trainDetails(page).getByRole("button", { name: "Fechar detalhes" }).focus();
+
+    await page.keyboard.press("Escape");
+
+    await expect(trainDetails(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "Amarela, sentido Odivelas" }).first()).toBeFocused();
+  });
+
   // O componente é o mesmo nas duas redes.
   for (const path of [MARQUES_DE_POMBAL_PATH, TRINDADE_PATH]) {
     test(`as setas mudam de separador na estação (${path})`, async ({ page }) => {

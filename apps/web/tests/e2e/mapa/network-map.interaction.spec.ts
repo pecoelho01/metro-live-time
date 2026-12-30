@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { mockDenseNetwork } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
@@ -49,6 +49,9 @@ const MINIMUM_FREE_TRAIN_DISTANCE_PX = 10;
 /** Telemóveis deitados. */
 const SHORT_SCREENS = [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 568, height: 320 }];
 
+const FOLLOWED_TRAIN_PATH = "/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C1A&estacao=MP";
+const MISSING_TRAIN_PATH = "/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C9Z&estacao=MP";
+
 test.describe("mapa da rede", () => {
   test("filtra os comboios por linha", async ({ page }) => {
     await openMap3D(page);
@@ -60,8 +63,7 @@ test.describe("mapa da rede", () => {
     await expect(filters.getByRole("button", { name: "Azul" })).toHaveAttribute("aria-pressed", "true");
     await expect(filters.getByRole("button", { name: "Todas" })).toHaveAttribute("aria-pressed", "false");
     await expect(mapTrains(page)).toHaveCount(6);
-    // O resumo é da rede toda: não muda com o filtro.
-    await expect(page.locator(".map-live-metric")).toHaveText("12comboios");
+    await expect(page.locator(".map-live-metric")).toHaveText("6comboios na Azul");
     await expect(stationButton(page, "Alameda")).toHaveCount(0);
   });
 
@@ -181,6 +183,21 @@ test.describe("mapa da rede", () => {
       expect(await filters.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
       await expect(filters.getByRole("button", { name: "Vermelha" })).toBeInViewport({ ratio: 1 });
       await expect(page.getByRole("button", { name: "Aumentar zoom" })).toBeHidden();
+    });
+  }
+
+  for (const viewport of [...SMALL_SCREENS, ...SHORT_SCREENS]) {
+    test(`em ${viewport.width} × ${viewport.height}, o resumo filtrado pela Vermelha não tapa os filtros nem o zoom`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+      const filters = page.locator(".network-map__filters");
+
+      await filters.getByRole("button", { name: "Vermelha" }).click();
+
+      const summary = page.getByRole("region", { name: "Resumo operacional" });
+      await expect(summary).toContainText("comboios na Vermelha");
+      await expectNoOverlap(summary, filters);
+      await expectNoOverlap(summary, page.getByRole("group", { name: "Zoom do mapa" }));
     });
   }
 
@@ -396,9 +413,98 @@ test.describe("mapa da rede", () => {
     await expect(alamedaDetails.getByRole("list", { name: "Linhas" })).toContainText("Verde");
     await expect(alamedaDetails.getByRole("list", { name: "Linhas" })).toContainText("Vermelha");
     await expect(stationButton(page, "Alameda")).toHaveAttribute("aria-pressed", "true");
+    // A resposta de teste não tem tempos para a Alameda: cada sentido mostra a estimativa do horário.
+    await expect(alamedaDetails.getByText("Estimado", { exact: true })).toHaveCount(4);
+    await expect(alamedaDetails).toContainText(/depois \d/);
 
     await alamedaDetails.getByRole("link", { name: "Ver tempos de espera" }).click();
     await expect(page).toHaveURL(/\/lisboa\/estacoes\/alameda$/);
+  });
+
+  test("o cartão do comboio mostra a próxima paragem e as seguintes, com tempos", async ({ page }) => {
+    await openMap3D(page);
+
+    await openTrainDetailsWithKeyboard(page);
+
+    const details = trainDetails(page);
+    await expect(details).toContainText("Em movimento");
+    await expect(details).toContainText("Próxima: Marquês de Pombal1m 29s");
+    const followingStops = details.getByRole("list", { name: "Paragens seguintes" }).getByRole("listitem");
+    // A resposta tem previsão real em Saldanha; as outras paragens são estimadas.
+    await expect(followingStops).toHaveText([/Picoascerca de \d+ minEstimado/, /Saldanha5m \d\ds/, /Campo Pequenocerca de \d+ minEstimado/]);
+  });
+
+  test("o filtro enquadra a linha e fecha o cartão que não lhe pertence", async ({ page }) => {
+    await openMap3D(page);
+    const filters = page.locator(".network-map__filters");
+    await stationButton(page, "Alvalade").focus();
+    await page.keyboard.press("Enter");
+    const details = stationDetails(page, "Alvalade");
+    await expect(details).toBeVisible();
+    await waitForCameraToStop(page, 0.5, stationButton(page, "Alvalade"));
+
+    await filters.getByRole("button", { name: "Verde" }).click();
+    await expect(details).toBeVisible();
+
+    await filters.getByRole("button", { name: "Azul" }).click();
+    await expect(details).toBeHidden();
+    await waitForCameraToStop(page, 0.5, stationButton(page, "Reboleira"));
+    for (const terminal of ["Reboleira", "Santa Apolónia"]) {
+      await expect(stationButton(page, terminal)).toBeInViewport();
+      expect(await isUncovered(stationButton(page, terminal)), terminal).toBe(true);
+    }
+
+    await filters.getByRole("button", { name: "Todas" }).click();
+    await expectWholeNetworkVisible(page);
+  });
+
+  test("o Escape fecha os detalhes e devolve o foco, exceto com um diálogo aberto", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await openMap3D(page);
+    const station = stationButton(page, "Marquês de Pombal");
+    await station.focus();
+    await page.keyboard.press("Enter");
+    const details = stationDetails(page, "Marquês de Pombal");
+    await expect(details).toBeVisible();
+
+    await page.evaluate(() => {
+      const dialog = document.createElement("dialog");
+      dialog.open = true;
+      dialog.textContent = "Diálogo de teste";
+      document.body.append(dialog);
+    });
+    await page.keyboard.press("Escape");
+    await expect(details).toBeVisible();
+
+    await page.evaluate(() => document.querySelector("dialog")?.remove());
+    // O foco sai da estação, para se ver que o Escape o devolve.
+    await details.getByRole("button", { name: "Fechar detalhes" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(details).toBeHidden();
+    await expect(station).toBeFocused();
+
+    await openTrainDetailsWithKeyboard(page);
+    await page.keyboard.press("Escape");
+    await expect(trainDetails(page)).toBeHidden();
+  });
+
+  test("uma ligação para um comboio segue-o e conta só os comboios da sua linha", async ({ page }) => {
+    await openMap3D(page, FOLLOWED_TRAIN_PATH);
+
+    await expect(trainDetails(page)).toContainText("Próxima: Marquês de Pombal1m 29s");
+    await expect(page.locator(".map-live-metric")).toHaveText("6comboios na Amarela");
+  });
+
+  test("uma ligação para um comboio que já não existe mostra os tempos da estação e o aviso dispensa-se", async ({ page }) => {
+    await openMap3D(page, MISSING_TRAIN_PATH);
+    const details = stationDetails(page, "Marquês de Pombal");
+    await expect(details).toContainText("Este comboio já não está disponível.");
+    // O aviso não pode empurrar os primeiros tempos para fora do cartão.
+    await expect(details.getByText("2m 30s")).toBeInViewport();
+
+    await details.getByRole("button", { name: "Dispensar aviso" }).click();
+
+    await expect(details).not.toContainText("já não está disponível");
+    await expect(details).toBeVisible();
   });
 
   for (const stationNames of TAPPED_STATION_GROUPS) {
@@ -460,6 +566,36 @@ test.describe("diagrama alternativo", () => {
 
     await diagramStationHitArea(page, "Alameda").click();
     await expect(stationDetails(page, "Alameda")).toBeVisible();
+  });
+
+  for (const viewport of SMALL_SCREENS) {
+    test(`em ${viewport.width} × ${viewport.height}, o resumo filtrado cabe ao lado do zoom`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openDiagram(page);
+
+      await page.locator(".network-map__filters").getByRole("button", { name: "Vermelha" }).click();
+
+      const toggle = page.getByRole("region", { name: "Resumo operacional" }).getByRole("button", { name: /comboios na Vermelha/ });
+      await expectNoOverlap(toggle, page.getByRole("group", { name: "Zoom do mapa" }));
+      await expectNoOverlap(toggle, page.locator(".network-map__filters"));
+      expect(await toggle.evaluate((button) => button.scrollWidth - button.clientWidth)).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test("o filtro fecha o comboio de outra linha, mostra a escolhida e volta à rede", async ({ page }) => {
+    await openDiagram(page);
+    const filters = page.locator(".network-map__filters");
+    const initialScroll = await mapScrollPosition(page);
+    await clickYellowTrain(page);
+    await expect(trainDetails(page)).toContainText("Próxima:");
+
+    await filters.getByRole("button", { name: "Vermelha" }).click();
+    await expect(trainDetails(page)).toBeHidden();
+    await expect.poll(() => mapScrollPosition(page)).not.toEqual(initialScroll);
+    await expect(stationButton(page, "Aeroporto")).toBeInViewport();
+
+    await filters.getByRole("button", { name: "Todas" }).click();
+    await expect.poll(() => mapScrollPosition(page)).toEqual(initialScroll);
   });
 
   test("aumenta o zoom, volta a enquadrar a rede e respeita o zoom mínimo", async ({ page }) => {
@@ -557,6 +693,14 @@ test.describe("roda do rato e trackpad no mapa", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
+
+/** O centro da estação não está por baixo de um controlo. */
+function isUncovered(station: Locator) {
+  return station.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return Boolean(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.closest(".map-marker"));
+  });
+}
 
 /** Posição, entre os comboios, de um que esteja no ecrã, à vista e afastado dos outros alvos. */
 async function freeTrainIndex(page: Page) {

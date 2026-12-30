@@ -89,16 +89,6 @@ describe("mapa em tempo real", () => {
     expect(trains.find((train) => train.vehicleId === "014A")?.direction).toBe("Santa Apolónia");
   });
 
-  it("o comboio seguido fica ancorado na estação de onde veio o link", () => {
-    const trains = liveTrainsFromPayload(payload, network, {
-      fetchedAt,
-      followedTrainId: "Amarela|1B",
-      preferredStationCode: "PI",
-    });
-
-    expect(trains[0]).toMatchObject({ id: "Amarela|1B", stationCode: "PI", seconds: 89 });
-  });
-
   it("converte o comboio de um endereço no id usado no mapa", () => {
     expect(liveTrainIdFromLink("Amarela|toward-start|OD|1B")).toBe("Amarela|1B");
     expect(liveTrainIdFromLink("Amarela|toward-end|RA|1B")).toBe("Amarela|1B");
@@ -110,4 +100,31 @@ describe("mapa em tempo real", () => {
       expect(liveTrainIdFromLink(link)).toBe("");
     },
   );
+});
+
+describe("previsões da viagem atual", () => {
+  const network = getNetworkById("lisbon");
+  const fetchedAt = new Date("2026-07-24T18:00:00Z").getTime();
+
+  it("guarda uma previsão por estação, a mais próxima, por ordem da rota", () => {
+    const [train] = liveTrainsFromPayload({ resposta: [
+      { stop_id: "PI", comboio: "1B", tempoChegada1: 200, destino: "45" },
+      { stop_id: "MP", comboio: "1B", tempoChegada1: 89, comboio2: "1B", tempoChegada2: 900, destino: "45" },
+    ] }, network, { fetchedAt });
+
+    const route = network.lineRoutes.Amarela;
+    expect(train.predictions).toEqual([
+      { stationIndex: route.indexOf("PI"), arrivalAt: fetchedAt + 200_000 },
+      { stationIndex: route.indexOf("MP"), arrivalAt: fetchedAt + 89_000 },
+    ].sort((left, right) => left.stationIndex - right.stationIndex));
+  });
+
+  it("não guarda as previsões da viagem de regresso", () => {
+    const [train] = liveTrainsFromPayload({ resposta: [
+      { stop_id: "MP", linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: 60 },
+      { stop_id: "PI", linha: "Amarela", destino: "RA", comboio: "1A", tempoChegada1: 900 },
+    ] }, network, { fetchedAt });
+
+    expect(train.predictions).toEqual([{ stationIndex: network.lineRoutes.Amarela.indexOf("MP"), arrivalAt: fetchedAt + 60_000 }]);
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mapFrameForPoints,
   mapMarkerScale,
   mapZoomFromPinch,
   mapZoomFromWheel,
@@ -14,6 +15,14 @@ import {
 } from "@/app/(metro)/[network]/mapa/lib/map-interactions";
 
 describe("interações do mapa", () => {
+  it("enquadra os pontos centrados, sem descer do zoom que enche a área", () => {
+    const points = [{ x: 100, y: 200 }, { x: 980, y: 200 }];
+    const viewport = { width: 500, height: 400 };
+
+    expect(mapFrameForPoints(points, viewport, 0.2)).toEqual({ zoom: 0.5, scroll: { left: 20, top: 0 } });
+    expect(mapFrameForPoints(points, viewport, 1)).toEqual({ zoom: 1, scroll: { left: 290, top: 0 } });
+  });
+
   it("limita o zoom de gestos extremos aos valores suportados", () => {
     expect(mapZoomFromWheel(MAXIMUM_MAP_ZOOM, -10_000)).toBe(MAXIMUM_MAP_ZOOM);
     expect(mapZoomFromWheel(MINIMUM_MAP_ZOOM, 10_000)).toBe(MINIMUM_MAP_ZOOM);

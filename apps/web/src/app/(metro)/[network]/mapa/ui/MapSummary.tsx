@@ -26,9 +26,11 @@ export function useMapSummary() {
   return { isCompact, isOpen: choice ?? !isCompact, setOpen: setChoice };
 }
 
-export function MapSummary({ network, trainCount, status, updatedAt, isOpen, onToggle }: {
+export function MapSummary({ network, trainCount, selectedLine, status, updatedAt, isOpen, onToggle }: {
   network: NetworkConfig;
+  /** Comboios da linha escolhida, ou da rede toda. */
   trainCount: number;
+  selectedLine: string;
   status: LiveDataStatus;
   updatedAt: Date | null;
   isOpen: boolean;
@@ -42,7 +44,7 @@ export function MapSummary({ network, trainCount, status, updatedAt, isOpen, onT
         <span className={`map-live-dot${status === "live" ? "" : " map-live-dot--off"}`} aria-hidden="true" />
         <span className="map-live-metric">
           <strong>{hasNoData ? "–" : trainCount}</strong>
-          <span>comboios</span>
+          <span>{selectedLine === "all" ? "comboios" : `comboios na ${selectedLine}`}</span>
         </span>
         <span className="map-summary__chevron" aria-hidden="true">{isOpen ? "▴" : "▾"}</span>
       </button>

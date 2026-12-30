@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
+  mapFrameForPoints,
   mapZoomFromPinch,
   mapZoomFromWheel,
   mapZoomToFit,
@@ -256,6 +257,17 @@ export function useMapPanAndZoom({ mapSize, initialFocusPoint }: MapPanAndZoomOp
     event.preventDefault();
   }
 
+  /** Centra os pontos, inteiros se couberem no zoom que enche a área: o fundo não chega para um zoom menor. */
+  function showPoints(points: ProjectedPoint[]) {
+    const scroller = scrollerRef.current;
+    if (!scroller || points.length === 0) {
+      return;
+    }
+
+    const frame = mapFrameForPoints(points, viewportSize(scroller), minimumZoomRef.current);
+    applyZoom(frame.zoom, frame.scroll);
+  }
+
   return {
     scrollerRef,
     zoom,
@@ -264,6 +276,7 @@ export function useMapPanAndZoom({ mapSize, initialFocusPoint }: MapPanAndZoomOp
     zoomOut,
     minimumZoom,
     recenterNetwork,
+    showPoints,
     scrollerHandlers: {
       ...pointers.handlers,
       onKeyDown: handleKeyDown,

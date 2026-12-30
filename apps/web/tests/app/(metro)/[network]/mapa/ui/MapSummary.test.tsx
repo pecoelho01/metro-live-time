@@ -8,11 +8,12 @@ import { getNetworkById } from "@/app/lib/metro/config";
 
 vi.mock("@/app/(metro)/[network]/mapa/ui/ElevatorStatisticsCard", () => ({ ElevatorStatisticsCard: () => null }));
 
-function renderSummary(status: LiveDataStatus) {
+function renderSummary(status: LiveDataStatus, selectedLine = "all") {
   const { container } = render(
     <MapSummary
       network={getNetworkById("lisbon")}
       trainCount={7}
+      selectedLine={selectedLine}
       status={status}
       updatedAt={new Date("2026-01-15T12:00:00Z")}
       isOpen
@@ -37,6 +38,12 @@ describe("resumo do mapa", () => {
     renderSummary(status);
 
     expect(screen.getByRole("button").textContent).toContain("–comboios");
+  });
+
+  it("com uma linha escolhida diz de que linha são os comboios", () => {
+    renderSummary("live", "Azul");
+
+    expect(screen.getByRole("button").textContent).toContain("7comboios na Azul");
   });
 
   it("com dados mostra o número e as frequências em minutos", () => {

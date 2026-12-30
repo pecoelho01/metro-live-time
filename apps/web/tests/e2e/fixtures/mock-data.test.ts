@@ -226,8 +226,11 @@ describe("dados de mock dos testes e2e", () => {
     expect(waitingPayloadForStation(NETWORK_WAITING_RESPONSE, saldanha.code)).toEqual(saldanhaWaiting);
 
     const fetchedAt = NOON_IN_LISBON.getTime();
-    expect(liveTrainsFromPayload(NETWORK_WAITING_RESPONSE, lisbon, { fetchedAt }))
-      .toEqual(liveTrainsFromPayload(marquesDePombalWaiting, lisbon, { fetchedAt }));
+    // Saldanha acrescenta previsões aos comboios que já existiam, sem os mudar de sítio.
+    const trainsWithoutPredictions = (payload: unknown) => (
+      liveTrainsFromPayload(payload, lisbon, { fetchedAt }).map((train) => ({ ...train, predictions: [] }))
+    );
+    expect(trainsWithoutPredictions(NETWORK_WAITING_RESPONSE)).toEqual(trainsWithoutPredictions(marquesDePombalWaiting));
   });
 
   it("uma estação sem comboios fica só com estimativas", () => {
