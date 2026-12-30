@@ -68,9 +68,12 @@ export function useFavoriteGroups(network: NetworkConfig) {
     () => [...new Set(groups.flatMap((group) => group.stationCodes))],
     [groups],
   );
-  // `useFavoriteDepartures` recomeça quando este array muda de referência. A chave ignora a ordem, para mudar o
+  // `useFavoriteDepartures` recomeça quando este array muda de referência. A chave segue a ordem da rede, para mudar o
   // nome, o aspeto ou a posição de um grupo não limpar os tempos nem os voltar a pedir.
-  const favoriteCodesKey = [...favoriteCodes].sort().join(",");
+  const favoriteCodesKey = network.stations
+    .map((station) => station.code)
+    .filter((code) => favoriteCodes.includes(code))
+    .join(",");
   const favoriteStations = useMemo(() => {
     const codes = new Set(favoriteCodesKey.split(","));
     return network.stations.filter((station) => codes.has(station.code));
