@@ -118,6 +118,15 @@ describe("último troço", () => {
     expect(shownTrain(state).directionSign).toBe(1);
   });
 
+  it("um deslize no terminal não sai da rota com o relógio da animação atrasado", () => {
+    let state = respondEvery(arrivingAtSenhorRoubado(), 20, 130, returnTrip);
+    state = respond(state, { second: 140, prediction: ["SR", "RA", 60] });
+
+    expect(shownTrain(state).correction).toMatchObject({ kind: "glide" });
+    expect(shownPosition(state, 139.8)).toBe(0);
+    expect(liveTrainPosition(shownTrain(state), createMapProjection(network).points, at(139.8))).not.toBeNull();
+  });
+
   it("sem viagem de regresso nos dados, chega ao terminal e só sai 30 s depois", () => {
     const state = respondEvery(arrivingAtSenhorRoubado(), 20, 150, () => undefined);
 
