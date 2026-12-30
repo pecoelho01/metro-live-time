@@ -10,8 +10,20 @@ import {
   parseFavoriteGroups,
   type FavoriteGroup,
 } from "@/app/(metro)/[network]/home/lib/favorite-groups";
+import type {
+  FavoriteGroupColorId,
+  FavoriteGroupIconId,
+} from "@/app/(metro)/[network]/home/lib/favorite-group-appearance";
 
 type FavoriteGroupsChange = (groups: FavoriteGroup[]) => FavoriteGroup[];
+
+/** Um campo ausente fica como está; `color: null` volta a "sem cor". */
+export interface FavoriteGroupAppearance {
+  icon?: FavoriteGroupIconId;
+  color?: FavoriteGroupColorId | null;
+}
+
+export type FavoriteGroupDirection = "up" | "down";
 
 export function useFavoriteGroups(network: NetworkConfig) {
   const storageKey = `metro-favorite-groups-${network.id}`;
@@ -56,13 +68,16 @@ export function useFavoriteGroups(network: NetworkConfig) {
     () => [...new Set(groups.flatMap((group) => group.stationCodes))],
     [groups],
   );
-  const favoriteStations = useMemo(
-    () => favoriteCodes.flatMap((code) => {
-      const station = network.stations.find((candidate) => candidate.code === code);
-      return station ? [station] : [];
-    }),
-    [favoriteCodes, network.stations],
-  );
+  // `useFavoriteDepartures` recomeça quando este array muda de referência. A chave segue a ordem da rede, para mudar o
+  // nome, o aspeto ou a posição de um grupo não limpar os tempos nem os voltar a pedir.
+  const favoriteCodesKey = network.stations
+    .map((station) => station.code)
+    .filter((code) => favoriteCodes.includes(code))
+    .join(",");
+  const favoriteStations = useMemo(() => {
+    const codes = new Set(favoriteCodesKey.split(","));
+    return network.stations.filter((station) => codes.has(station.code));
+  }, [favoriteCodesKey, network.stations]);
 
   /** Parte do que está guardado agora, porque outro separador pode ter gravado sem o evento `storage` ter chegado. */
   function updateGroups(change: FavoriteGroupsChange) {
@@ -109,6 +124,20 @@ export function useFavoriteGroups(network: NetworkConfig) {
     updateGroups((currentGroups) => currentGroups.filter((group) => group.id !== groupId));
   }
 
+  function updateGroupAppearance(groupId: string, appearance: FavoriteGroupAppearance) {
+    updateGroups((currentGroups) => currentGroups.map((group) => (
+      group.id === groupId ? changeAppearance(group, appearance) : group
+    )));
+  }
+
+  /** O vizinho é o que está no ecrã, para a ordem final ser a que a pessoa viu, mesmo com outro separador aberto. */
+  function moveGroup(groupId: string, direction: FavoriteGroupDirection) {
+    const groupIndex = groups.findIndex((group) => group.id === groupId);
+    const neighbour = groups[direction === "up" ? groupIndex - 1 : groupIndex + 1];
+    if (groupIndex === -1 || !neighbour) return;
+    updateGroups((currentGroups) => moveBeside(currentGroups, { groupId, neighbourId: neighbour.id, direction }));
+  }
+
   /** O ecrã decide se é para guardar ou remover, para repetir uma remoção feita noutro separador não a desfazer. */
   function toggleStation(groupId: string, station: Station, direction = "") {
     const isInGroup = groups.some((group) => group.id === groupId && group.stationCodes.includes(station.code));
@@ -147,6 +176,8 @@ export function useFavoriteGroups(network: NetworkConfig) {
     addGroupAndSave,
     renameGroup,
     removeGroup,
+    updateGroupAppearance,
+    moveGroup,
     toggleStation,
     saveStation,
     toggleFavorite,
@@ -155,6 +186,38 @@ export function useFavoriteGroups(network: NetworkConfig) {
 
 function applyChanges(groups: FavoriteGroup[], changes: FavoriteGroupsChange[]): FavoriteGroup[] {
   return changes.reduce((currentGroups, change) => change(currentGroups), groups);
+}
+
+function changeAppearance(group: FavoriteGroup, { icon, color }: FavoriteGroupAppearance): FavoriteGroup {
+  const nextGroup = { ...group };
+  if (icon) nextGroup.icon = icon;
+  if (color) nextGroup.color = color;
+  if (color === null) delete nextGroup.color;
+  return nextGroup;
+}
+
+interface GroupMove {
+  groupId: string;
+  neighbourId: string;
+  direction: FavoriteGroupDirection;
+}
+
+/**
+ * Põe o grupo imediatamente antes (`up`) ou depois (`down`) do vizinho. Não muda nada se já estiver desse lado ou se
+ * um dos dois tiver sido eliminado, para a alteração poder ser repetida depois de uma falha de escrita.
+ */
+function moveBeside(groups: FavoriteGroup[], { groupId, neighbourId, direction }: GroupMove): FavoriteGroup[] {
+  const groupIndex = groups.findIndex((group) => group.id === groupId);
+  const neighbourIndex = groups.findIndex((group) => group.id === neighbourId);
+  if (groupIndex === -1 || neighbourIndex === -1) return groups;
+
+  const isAlreadyThere = direction === "up" ? groupIndex < neighbourIndex : groupIndex > neighbourIndex;
+  if (isAlreadyThere) return groups;
+
+  const otherGroups = groups.filter((group) => group.id !== groupId);
+  const neighbourPosition = otherGroups.findIndex((group) => group.id === neighbourId);
+  const insertionIndex = direction === "up" ? neighbourPosition : neighbourPosition + 1;
+  return [...otherGroups.slice(0, insertionIndex), groups[groupIndex], ...otherGroups.slice(insertionIndex)];
 }
 
 /** Se o grupo foi eliminado noutro separador, continua eliminado e a estação fica no grupo por defeito. */

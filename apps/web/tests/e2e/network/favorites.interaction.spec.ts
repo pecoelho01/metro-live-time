@@ -1,8 +1,10 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import {
   defaultFavoriteGroup,
   homeFavoriteGroup,
   lisbonFavoriteGroups,
+  readFavoriteGroups,
   seedLocalStorage,
 } from "../fixtures/storage";
 import { expectGlass, expectNoNestedGlass, expectOpaqueSurface } from "../helpers/glass";
@@ -18,6 +20,13 @@ const EMPTY_HOME_GROUP = lisbonFavoriteGroups([
   defaultFavoriteGroup([]),
   homeFavoriteGroup([]),
 ]);
+
+async function openGroupDialog(page: Page, groupName: string) {
+  await page.getByRole("button", { name: `Editar grupo ${groupName}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Editar grupo" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
 
 test.describe("favoritos", () => {
   test("o pop-up de guardar é de vidro, sobre um painel opaco", async ({ page }) => {
@@ -84,24 +93,98 @@ test.describe("favoritos", () => {
   test("muda o nome de um grupo", async ({ page }) => {
     await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
     await page.goto("/lisboa");
-    page.once("dialog", (dialog) => dialog.accept("Trabalho"));
 
-    await page.getByRole("button", { name: "Editar" }).click();
+    const dialog = await openGroupDialog(page, "Casa");
+    await dialog.getByRole("textbox", { name: "Nome" }).fill("Trabalho");
+    await dialog.getByRole("button", { name: "Fechar" }).click();
 
-    const favoritesCard = page.locator(".favorites-card");
-    await expect(favoritesCard.getByText("Trabalho", { exact: true })).toBeVisible();
-    await expect(favoritesCard.getByText("Casa", { exact: true })).toBeHidden();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".favorite-group__heading strong")).toHaveText(["Os meus favoritos", "Trabalho"]);
   });
 
   test("elimina um grupo", async ({ page }) => {
     await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
     await page.goto("/lisboa");
 
-    await page.getByRole("button", { name: "Eliminar" }).click();
+    const dialog = await openGroupDialog(page, "Casa");
+    await dialog.getByRole("button", { name: "Eliminar grupo" }).click();
 
-    const favoritesCard = page.locator(".favorites-card");
-    await expect(favoritesCard.getByText("Casa", { exact: true })).toBeHidden();
-    await expect(favoritesCard.getByText("Os meus favoritos", { exact: true })).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".favorite-group__heading strong")).toHaveText(["Os meus favoritos"]);
+    await expect(page.locator(".favorites-heading").getByText("Favoritos", { exact: true })).toBeFocused();
+  });
+
+  test("escolhe o ícone e a cor de um grupo", { tag: "@todos-dispositivos" }, async ({ page }) => {
+    await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
+    await page.goto("/lisboa");
+
+    const dialog = await openGroupDialog(page, "Casa");
+    await dialog.getByRole("radio", { name: "Ginásio" }).check();
+    await dialog.getByRole("radio", { name: "Ameixa" }).check();
+    await expect(dialog.locator(".favorite-group-dialog__swatch[data-color='plum']"))
+      .toHaveCSS("background-color", "rgb(116, 57, 111)");
+    // O toque no fundo escurecido, fora do diálogo, fecha-o.
+    await page.mouse.click(5, 5);
+
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("button", { name: "Editar grupo Casa" })).toBeFocused();
+    const badge = page.locator(".favorite-group").filter({ hasText: "Casa" }).locator(".favorite-group-icon");
+    await expect(badge).toHaveAttribute("data-color", "plum");
+    await expect(badge).toHaveCSS("background-color", "rgb(116, 57, 111)");
+    expect((await readFavoriteGroups(page))[1]).toMatchObject({ icon: "gym", color: "plum" });
+  });
+
+  test("reordena os grupos, também o grupo por defeito", async ({ page }) => {
+    await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
+    await page.goto("/lisboa");
+
+    const dialog = await openGroupDialog(page, "Os meus favoritos");
+    await expect(dialog.getByRole("status")).toHaveText("Posição 1 de 2");
+    const moveDown = dialog.getByRole("button", { name: "Descer" });
+    await moveDown.click();
+
+    await expect(dialog.getByRole("status")).toHaveText("Posição 2 de 2");
+    await expect(moveDown).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator(".favorite-group__heading strong")).toHaveText(["Casa", "Os meus favoritos"]);
+  });
+
+  test("o grupo por defeito não muda de nome nem é eliminado", async ({ page }) => {
+    await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
+    await page.goto("/lisboa");
+
+    const dialog = await openGroupDialog(page, "Os meus favoritos");
+
+    await expect(dialog.getByRole("textbox", { name: "Nome" })).toBeDisabled();
+    await expect(dialog.getByText("Este grupo não pode mudar de nome nem ser eliminado.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Eliminar grupo" })).toHaveCount(0);
+  });
+
+  test("arrastar do campo para o fundo não fecha o diálogo", async ({ page }) => {
+    await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
+    await page.goto("/lisboa");
+    const dialog = await openGroupDialog(page, "Casa");
+    // Durante a animação de entrada, o campo ainda está a mover-se.
+    await dialog.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    const nameBox = await dialog.getByRole("textbox", { name: "Nome" }).boundingBox();
+    if (!nameBox) throw new Error("O campo do nome tem de estar visível.");
+
+    await page.mouse.move(nameBox.x + nameBox.width / 2, nameBox.y + nameBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(5, 5);
+    await page.mouse.up();
+
+    await expect(dialog).toBeVisible();
+  });
+
+  test("o diálogo de editar grupo é de vidro, sobre cartões opacos", async ({ page }) => {
+    await seedLocalStorage(page, HOME_GROUP_WITH_MARQUES_DE_POMBAL);
+    await page.goto("/lisboa");
+
+    const dialog = await openGroupDialog(page, "Casa");
+
+    await expectGlass(dialog);
+    await expectOpaqueSurface(page.locator(".favorite-group").first());
+    await expectNoNestedGlass(page);
   });
 
   test("guarda a estação num grupo existente com o sentido escolhido", { tag: "@todos-dispositivos" }, async ({ page }) => {

@@ -1,5 +1,11 @@
 import type { Page } from "@playwright/test";
-import { readFavoriteGroups } from "../fixtures/storage";
+import {
+  defaultFavoriteGroup,
+  homeFavoriteGroup,
+  lisbonFavoriteGroups,
+  readFavoriteGroups,
+  seedLocalStorage,
+} from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import { openTrainDetailsWithKeyboard, stationDetails, trainDetails, openMap3D } from "../helpers/map";
 
@@ -169,6 +175,71 @@ test.describe("teclado", () => {
       await expect(saveButton(page)).toBeFocused();
     });
   }
+
+  test("edita o ícone de um grupo só com o teclado e o Escape devolve o foco ao lápis", async ({ page }) => {
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"]), homeFavoriteGroup(["MP"])]));
+    await page.goto("/lisboa");
+    const pencil = page.getByRole("button", { name: "Editar grupo Casa" });
+    await pencil.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Editar grupo" });
+
+    // O diálogo foca o primeiro controlo: fechar, nome e o ícone escolhido.
+    await expect(dialog.getByRole("button", { name: "Fechar" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("textbox", { name: "Nome" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("radio", { name: "Estrela" })).toBeFocused();
+    // O botão de opção é transparente: o contorno que se vê é o da etiqueta.
+    const starOption = dialog.locator(".favorite-group-dialog__option[title='Estrela']");
+    const homeOption = dialog.locator(".favorite-group-dialog__option[title='Casa']");
+    await expect(starOption).toHaveCSS("outline-style", "solid");
+    await expect(homeOption).toHaveCSS("outline-style", "none");
+    await page.keyboard.press("ArrowRight");
+    await expect(dialog.getByRole("radio", { name: "Casa" })).toBeChecked();
+    await expect(homeOption).toHaveCSS("outline-style", "solid");
+    await expect(starOption).toHaveCSS("outline-style", "none");
+    await page.keyboard.press("Escape");
+
+    await expect(dialog).toBeHidden();
+    await expect(pencil).toBeFocused();
+    expect((await readFavoriteGroups(page))[1].icon).toBe("home");
+  });
+
+  test("reordenar um grupo com o teclado não perde o foco, mesmo no extremo", async ({ page }) => {
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"]), homeFavoriteGroup(["MP"])]));
+    await page.goto("/lisboa");
+    await page.getByRole("button", { name: "Editar grupo Casa" }).press("Enter");
+    const moveUp = page.getByRole("button", { name: "Subir" });
+
+    await moveUp.press("Enter");
+
+    await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Posição 1 de 2");
+    await expect(moveUp).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Editar grupo Casa" })).toBeFocused();
+  });
+
+  test("eliminar um grupo com o teclado passa o foco para o título dos favoritos", async ({ page }) => {
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"]), homeFavoriteGroup(["MP"])]));
+    await page.goto("/lisboa");
+    await page.getByRole("button", { name: "Editar grupo Casa" }).press("Enter");
+
+    await page.getByRole("button", { name: "Eliminar grupo" }).press("Enter");
+
+    await expect(page.locator(".favorites-heading").getByText("Favoritos", { exact: true })).toBeFocused();
+  });
+
+  test("eliminar o grupo com as únicas estações passa o foco para a pesquisa", async ({ page }) => {
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup([]), homeFavoriteGroup(["MP"])]));
+    await page.goto("/lisboa");
+    await page.getByRole("button", { name: "Editar grupo Casa" }).press("Enter");
+
+    await page.getByRole("button", { name: "Eliminar grupo" }).press("Enter");
+
+    await expect(page.locator(".favorites-card")).toHaveCount(0);
+    await expect(page.getByRole("searchbox", { name: "Estação" })).toBeFocused();
+  });
 
   test("fechar os detalhes do mapa devolve o foco à estação", async ({ page }) => {
     await openMap3D(page);

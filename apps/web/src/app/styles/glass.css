@@ -184,8 +184,7 @@
   .network-option,
   #homeView .direction,
   .station-quick-fact.station-quick-fact--shortcut,
-  .favorites-card,
-  #homeView .favorites-card,
+  .favorite-group,
   .status-card,
   .network-map,
   .journey-transit-card,
@@ -203,6 +202,7 @@
   .network-option,
   #homeView .direction,
   .station-quick-fact.station-quick-fact--shortcut,
+  .favorite-group,
   .network-map,
   .journey-transit-card,
   .journey-access article,
@@ -413,8 +413,9 @@
     box-shadow: var(--glass-highlight), var(--glass-shadow);
   }
 
-  /* Vidro espesso: diálogo de favoritos, sugestões de destino, resumo e detalhes por cima do mapa. */
+  /* Vidro espesso: diálogos de favoritos, sugestões de destino, resumo e detalhes por cima do mapa. */
   .favorite-save-popup,
+  .favorite-group-dialog,
   .journey-destination-options,
   .map-summary,
   .map-details {
@@ -440,6 +441,7 @@
   .network-map__filters,
   .network-map__zoom,
   .favorite-save-popup,
+  .favorite-group-dialog,
   .journey-destination-options,
   .map-summary,
   .map-details {
@@ -452,13 +454,16 @@
   }
 
   /* Botões e campos dentro dos diálogos: opacos, nunca vidro sobre vidro. */
-  .favorite-save-popup button {
+  .favorite-save-popup button,
+  .favorite-group-dialog button {
     border-radius: 999px;
   }
 
   .favorite-save-popup > button:not(.favorite-save-close),
   .favorite-save-popup .favorite-save-select,
   .favorite-save-popup input,
+  .favorite-group-dialog button,
+  .favorite-group-dialog input[type="text"],
   .map-details__close {
     background-color: var(--content-bg);
   }

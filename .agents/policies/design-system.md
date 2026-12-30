@@ -34,7 +34,7 @@ Antes de criar um fundo, contorno ou sombra, escolher a superfície corresponden
 | Tab bar mobile (`.main-menu`) | `--glass-bg` | Cápsula (`999px`) | `--glass-filter` (e refração em Chromium) |
 | Filtros do mapa (`.network-map__filters`) | `--glass-bg` | `--glass-radius-bar` | `--glass-filter` |
 | Zoom do mapa (`.network-map__zoom`) | `--glass-bg` | Cápsula (`999px`) | `--glass-filter` |
-| Diálogo de favoritos, sugestões de destino, resumo e detalhes no mapa | `--glass-bg-thick` | `--glass-radius-card` (18 px) | `--glass-filter` |
+| Diálogos de favoritos (guardar estação e editar grupo), sugestões de destino, resumo e detalhes no mapa | `--glass-bg-thick` | `--glass-radius-card` (18 px) | `--glass-filter` |
 
 Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 
@@ -72,6 +72,10 @@ Todas levam `--glass-border`, `--glass-highlight` e `--glass-shadow`.
 - Sem `backdrop-filter` ou com `prefers-reduced-transparency: reduce`, o vidro fica opaco e sem filtro, seja qual for o nível escolhido (as Definições explicam-no à pessoa).
 - Com `prefers-contrast: more`, fica também opaco, com contornos e texto secundário em `--ink`.
 - A refração (`GlassRefraction.tsx`) só existe em Chromium e só na barra de navegação (no mapa prejudicaria o arrastamento). Fica desligada nos casos acima. Safari e Firefox mostram o desfoque normal.
+
+### Cores dos grupos de favoritos
+
+A pessoa escolhe a cor de cada grupo numa lista fechada (`favorite-group-appearance.ts`; os hex estão em `stations.css`). A cor pinta só o quadrado do ícone, com o ícone branco, e nunca o cartão nem o texto. Uma cor nova tem de dar pelo menos 4.5:1 com branco e distinguir-se das cores das linhas de Lisboa e do Porto.
 
 ## Cor do texto
 

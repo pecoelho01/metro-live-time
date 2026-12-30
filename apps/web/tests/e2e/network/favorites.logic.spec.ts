@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
+import { FAVORITE_GROUP_COLORS } from "@/app/(metro)/[network]/home/lib/favorite-group-appearance";
 import { mockApiFailure, mockMetroApi, mockNearbyTrains, mockPartialWaitingTimes } from "../fixtures/api-mocks";
-import { expect, test } from "../fixtures/test";
+import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import {
   blockFavoriteWrites,
   defaultFavoriteGroup,
@@ -18,6 +19,24 @@ const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const ODIVELAS_DIRECTION_KEY = "Amarela toward-start";
 const STORAGE_WARNING = "Não foi possível guardar os favoritos neste browser.";
 const LEGACY_FAVORITES_KEY = "metro-favorite-stations-lisbon";
+const MINIMUM_TEXT_CONTRAST = 4.5;
+
+/** Contraste WCAG entre o branco e uma cor `rgb(r, g, b)`. */
+function contrastWithWhite(color: string) {
+  const [red, green, blue] = (color.match(/\d+/g) ?? []).map((channel) => {
+    const share = Number(channel) / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return 1.05 / (luminance + 0.05);
+}
+
+async function openGroupDialog(page: Page, groupName: string) {
+  await page.getByRole("button", { name: `Editar grupo ${groupName}` }).click();
+  const dialog = page.getByRole("dialog", { name: "Editar grupo" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
 
 /** O botão e o título do pop-up mudam consoante a estação já seja favorita ou não. */
 async function saveInHomeGroupTowardsOdivelas(page: Page, { openButton, dialogTitle }: { openButton: string; dialogTitle: string }) {
@@ -248,25 +267,27 @@ test.describe("favoritos (dados)", () => {
     expect(storedGroups[1].stationDirections).toEqual({});
   });
 
-  test("guarda o novo nome do grupo e ignora o pedido cancelado", async ({ page }) => {
+  test("guarda o novo nome do grupo e repõe o anterior quando o campo é apagado", async ({ page }) => {
     await seedLocalStorage(page, lisbonFavoriteGroups([
       defaultFavoriteGroup(["MP"]),
       homeFavoriteGroup(["MP"]),
     ]));
     await page.goto("/lisboa");
 
-    page.once("dialog", (dialog) => dialog.dismiss());
-    await page.getByRole("button", { name: "Editar" }).click();
-    await expect(page.locator(".favorites-card").getByText("Casa", { exact: true })).toBeVisible();
+    const dialog = await openGroupDialog(page, "Casa");
+    const nameInput = dialog.getByRole("textbox", { name: "Nome" });
+    // Deixa o cursor no fim; a tecla End não o move em todos os sistemas.
+    await nameInput.fill("Casa");
+    // Letra a letra, como quem apaga o nome: cada passo intermédio é guardado.
+    for (let letter = 0; letter < "Casa".length; letter += 1) await nameInput.press("Backspace");
+    await expect(nameInput).toHaveValue("");
+    await expect(dialog.getByText("O grupo precisa de um nome.")).toBeVisible();
+    await expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect((await readFavoriteGroups(page))[1].name).toBe("Casa");
 
-    page.once("dialog", async (dialog) => {
-      expect(dialog.type()).toBe("prompt");
-      expect(dialog.message()).toBe("Nome do grupo");
-      expect(dialog.defaultValue()).toBe("Casa");
-      await dialog.accept("  Trabalho  ");
-    });
-    await page.getByRole("button", { name: "Editar" }).click();
-    await expect(page.locator(".favorites-card").getByText("Trabalho", { exact: true })).toBeVisible();
+    await nameInput.fill("  Trabalho  ");
+    await nameInput.press("Enter");
+    await expect(dialog).toBeHidden();
 
     const [, storedHomeGroup] = await readFavoriteGroups(page);
     expect(storedHomeGroup).toMatchObject({ id: "casa", name: "Trabalho", stationCodes: ["MP"] });
@@ -279,13 +300,124 @@ test.describe("favoritos (dados)", () => {
     ]));
     await page.goto("/lisboa");
 
-    await page.getByRole("button", { name: "Eliminar" }).click();
+    const dialog = await openGroupDialog(page, "Casa");
+    await dialog.getByRole("button", { name: "Eliminar grupo" }).click();
     await expect(page.locator(".favorites-card").getByText("Casa", { exact: true })).toBeHidden();
 
     const storedGroups = await readFavoriteGroups(page);
     expect(storedGroups.map((group) => group.id)).toEqual(["my-favorites"]);
-    // O grupo por defeito não tem as ações de editar e eliminar.
-    await expect(page.getByRole("button", { name: "Eliminar" })).toBeHidden();
+  });
+
+  for (const { networkId, path, stationCode } of [
+    { networkId: "lisbon", path: "/lisboa", stationCode: "MP" },
+    { networkId: "porto", path: "/porto", stationCode: "P5726" },
+  ] as const) {
+    test(`o ícone, a cor e a ordem mantêm-se depois de recarregar (${path})`, async ({ page }) => {
+      await seedLocalStorage(page, networkFavoriteGroups(networkId, [
+        defaultFavoriteGroup([stationCode]),
+        homeFavoriteGroup([stationCode]),
+      ]));
+      await page.goto(path);
+
+      const dialog = await openGroupDialog(page, "Casa");
+      await dialog.getByRole("radio", { name: "Casa" }).check();
+      await dialog.getByRole("radio", { name: "Petróleo" }).check();
+      await dialog.getByRole("button", { name: "Subir" }).click();
+      await page.reload();
+
+      await expect(page.locator(".favorite-group__heading strong")).toHaveText(["Casa", "Os meus favoritos"]);
+      await expect(page.locator(".favorite-group-icon").first()).toHaveAttribute("data-color", "petrol");
+      const [homeGroup] = await readFavoriteGroups(page, networkId);
+      expect(homeGroup).toMatchObject({ id: "casa", icon: "home", color: "petrol", stationCodes: [stationCode] });
+    });
+  }
+
+  test("abre dados antigos ou inválidos com o aspeto por omissão, sem perder nada", async ({ page }) => {
+    const invalidGroup = { ...homeFavoriteGroup(["MP"]), icon: "foguetão", color: "#ff0000" };
+    await seedLocalStorage(page, {
+      [FAVORITE_GROUPS_KEY]: JSON.stringify({ version: 1, groups: [defaultFavoriteGroup(["MP"]), invalidGroup] }),
+    });
+
+    await page.goto("/lisboa");
+
+    await expect(page.locator(".favorite-group__heading strong")).toHaveText(["Os meus favoritos", "Casa"]);
+    await expect(page.locator(".favorite-station-row")).toHaveCount(2);
+    await expect(page.locator(".favorite-group-icon[data-color]")).toHaveCount(0);
+    const dialog = await openGroupDialog(page, "Casa");
+    await expect(dialog.getByRole("radio", { name: "Estrela" })).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "Sem cor" })).toBeChecked();
+  });
+
+  test("cada cor pinta o ícone com um fundo opaco, diferente das outras e legível", async ({ page }) => {
+    const coloredGroups = FAVORITE_GROUP_COLORS.map(({ id, label }) => ({ id, name: label, stationCodes: [], color: id }));
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"]), ...coloredGroups]));
+    await page.goto("/lisboa");
+    const badges = page.locator(".favorite-group-icon[data-color]");
+    await expect(badges).toHaveCount(FAVORITE_GROUP_COLORS.length);
+
+    const backgrounds = await badges.evaluateAll((elements) => (
+      elements.map((element) => getComputedStyle(element).backgroundColor)
+    ));
+
+    expect(new Set(backgrounds).size).toBe(FAVORITE_GROUP_COLORS.length);
+    for (const badge of await badges.all()) await expect(badge).toHaveCSS("color", "rgb(255, 255, 255)");
+    for (const background of backgrounds) {
+      // `rgb` sem quarto valor: o fundo é opaco.
+      expect(background).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
+      expect(contrastWithWhite(background), background).toBeGreaterThanOrEqual(MINIMUM_TEXT_CONTRAST);
+    }
+  });
+
+  test("a opção Sem cor tem contorno e, por escolher, um traço", async ({ page }) => {
+    await seedLocalStorage(page, lisbonFavoriteGroups([
+      defaultFavoriteGroup(["MP"]),
+      { ...homeFavoriteGroup(["MP"]), color: "pink" },
+    ]));
+    await page.goto("/lisboa");
+
+    const dialog = await openGroupDialog(page, "Casa");
+    const noColor = dialog.locator(".favorite-group-dialog__swatch:not([data-color])");
+
+    // No tema claro, o `--ink` sobre vidro é preto.
+    await expect(noColor).toHaveCSS("border-top-color", "rgb(0, 0, 0)");
+    await expect(noColor).not.toHaveCSS("background-image", "none");
+    await dialog.getByRole("radio", { name: "Sem cor" }).check();
+    await expect(noColor).toHaveCSS("background-image", "none");
+    await expect(noColor).toHaveCSS("border-top-color", "rgb(0, 0, 0)");
+  });
+
+  test.describe("edição de um grupo e tempos", () => {
+    test.beforeEach(async ({ page }) => {
+      // Um relógio que se pode parar, para a atualização dos 10 s não se confundir com um pedido provocado pela edição.
+      await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    });
+
+    test("editar e reordenar um grupo não pede nem limpa os tempos", async ({ page }) => {
+      const waitingRequests: string[] = [];
+      page.on("request", (request) => {
+        if (request.url().includes("/api/waiting/")) waitingRequests.push(request.url());
+      });
+      await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"]), homeFavoriteGroup(["MP"])]));
+      await page.goto("/lisboa");
+      const favoriteTimes = page.getByLabel("Tempos em tempo real");
+      await expect(favoriteTimes).toHaveCount(2);
+      const pageTime = await page.evaluate(() => Date.now());
+      await page.clock.pauseAt(pageTime + 1_000);
+      const requestCount = waitingRequests.length;
+      // Se os tempos fossem limpos e pedidos de novo, sem resposta ficariam em "…".
+      await holdWaitingResponse(page);
+
+      const dialog = await openGroupDialog(page, "Casa");
+      await dialog.getByRole("textbox", { name: "Nome" }).fill("Trabalho");
+      await dialog.getByRole("radio", { name: "Escola" }).check();
+      await dialog.getByRole("radio", { name: "Rosa" }).check();
+      await dialog.getByRole("button", { name: "Subir" }).click();
+      await dialog.getByRole("button", { name: "Fechar" }).click();
+
+      await expect(page.locator(".favorite-group__heading strong")).toHaveText(["Trabalho", "Os meus favoritos"]);
+      await expect(favoriteTimes).toHaveText([/1m 29s/, /1m 29s/]);
+      expect(waitingRequests).toHaveLength(requestCount);
+    });
   });
 
   for (const { networkId, path, stationCode } of [

@@ -23,7 +23,7 @@ const DEPARTURES_BY_NETWORK = [
 ];
 const FAVORITE_GROUPS = lisbonFavoriteGroups([
   defaultFavoriteGroup(["MP"]),
-  { id: "trabalho", name: "Trabalho", stationCodes: ["MP"] },
+  { id: "trabalho", name: "Trabalho", stationCodes: ["MP"], icon: "work", color: "petrol" },
 ]);
 
 async function waitForFavoriteTimes(page: Page) {
@@ -479,6 +479,27 @@ test.describe("início da rede (aspeto)", () => {
     await page.getByRole("searchbox", { name: "Estação" }).fill("mar");
     await expect(page.locator(".station-suggestions")).toContainText("Martim Moniz");
     await expectTargetsOfMinimumSize(page.locator(".station-suggestions"), isMobile);
+  });
+
+  test("o diálogo de editar grupo cabe no ecrã, com alvos do tamanho mínimo", async ({ page, isMobile }) => {
+    await seedLocalStorage(page, FAVORITE_GROUPS);
+    await page.goto("/lisboa");
+    await page.getByRole("button", { name: "Editar grupo Trabalho" }).click();
+    const dialog = page.getByRole("dialog", { name: "Editar grupo" });
+    await expect(dialog).toBeVisible();
+    // Durante a animação de entrada, o `transform` dá medidas fracionadas.
+    await dialog.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+
+    await expectTargetsOfMinimumSize(dialog, isMobile);
+    await expectNoHorizontalScroll(page);
+    const bodyOverflow = await dialog.locator(".favorite-group-dialog__body")
+      .evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(bodyOverflow, "o diálogo não deve ter scroll horizontal").toBeLessThanOrEqual(0);
+    const dialogBox = await dialog.boundingBox();
+    const viewport = page.viewportSize();
+    if (!dialogBox || !viewport) throw new Error("O diálogo tem de estar visível.");
+    expect(dialogBox.y).toBeGreaterThanOrEqual(0);
+    expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(viewport.height);
   });
 
   test("alvos da estação com o tamanho mínimo", async ({ page, isMobile }) => {
