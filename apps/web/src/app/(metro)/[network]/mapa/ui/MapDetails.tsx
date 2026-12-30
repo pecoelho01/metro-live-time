@@ -24,6 +24,9 @@ export function TrainDetails({ train, network, now, onClose }: {
         {progress?.stopped ? "Na estação" : "Em movimento"}
         {station ? <> · Próxima: <strong>{station.name}</strong></> : null}
       </p>
+      <div role="status">
+        {train.missingSince !== null ? <p className="map-details__state">Sem dados recentes deste comboio.</p> : null}
+      </div>
     </aside>
   );
 }
