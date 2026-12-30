@@ -30,11 +30,11 @@ describe("resumo do mapa", () => {
     expect(renderSummary("live")?.classList.contains("map-live-dot--off")).toBe(false);
   });
 
-  it.each<LiveDataStatus>(["loading", "empty", "closed", "stale", "unavailable"])("em %s o ponto fica vazio", (status) => {
+  it.each<LiveDataStatus>(["loading", "empty", "closed", "stale", "expired", "unavailable"])("em %s o ponto fica vazio", (status) => {
     expect(renderSummary(status)?.classList.contains("map-live-dot--off")).toBe(true);
   });
 
-  it.each<LiveDataStatus>(["loading", "unavailable"])("em %s não mostra um número de comboios", (status) => {
+  it.each<LiveDataStatus>(["loading", "expired", "unavailable"])("em %s não mostra um número de comboios", (status) => {
     renderSummary(status);
 
     expect(screen.getByRole("button").textContent).toContain("–comboios");

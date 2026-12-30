@@ -13,6 +13,7 @@ import { createMapProjection } from "@/app/(metro)/[network]/mapa/lib/map-projec
 import { useLiveNetworkMap } from "@/app/(metro)/[network]/mapa/hooks/useLiveNetworkMap";
 import { loadNetworkMap3D } from "@/app/(metro)/[network]/mapa/ui/load-network-map-3d";
 import { MapDetailsPanel, unavailableTrainMessage } from "@/app/(metro)/[network]/mapa/ui/MapDetails";
+import { MapLineStatus } from "@/app/(metro)/[network]/mapa/ui/MapLineStatus";
 import { MapSummary, useMapSummary } from "@/app/(metro)/[network]/mapa/ui/MapSummary";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
@@ -60,6 +61,8 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
     () => liveDataStatus({ loading, error, updatedAt, trainCount, network }),
     [loading, error, updatedAt, trainCount, network],
   );
+  // Os dois avisos ocupam o mesmo sítio: o do comboio perdido só cede a uma falha do tempo real.
+  const isLostTrainShown = liveMap.hasLostTrain && !error;
   const { isCompact, setOpen: setSummaryOpen } = summary;
 
   // Num ecrã pequeno, os detalhes e o resumo não cabem os dois.
@@ -102,7 +105,15 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
         </div>
 
         <div className={`network-map${isMap3DUnavailable ? " network-map--diagram" : " network-map--3d"}`}>
-          <MapStatus status={dataStatus} updatedAt={updatedAt} visibleTrainCount={visibleTrains.length} />
+          <div className="network-map__notices">
+            <MapLineStatus />
+            <MapStatus status={isLostTrainShown ? "live" : dataStatus} updatedAt={updatedAt} visibleTrainCount={visibleTrains.length} />
+            <div role="status">
+              {isLostTrainShown ? (
+                <div className="network-map__status">O comboio que seguia deixou de ter dados.</div>
+              ) : null}
+            </div>
+          </div>
           <p className="map-announcer" role="status">
             {liveMap.isTrainUnavailable ? unavailableTrainMessage(liveMap.selectedStation) : ""}
           </p>

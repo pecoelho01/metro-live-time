@@ -36,7 +36,7 @@ export function MapSummary({ network, trainCount, selectedLine, status, updatedA
   isOpen: boolean;
   onToggle: () => void;
 }) {
-  const hasNoData = status === "loading" || status === "unavailable";
+  const hasNoData = status === "loading" || status === "unavailable" || status === "expired";
 
   return (
     <section className="map-summary" aria-label="Resumo operacional">

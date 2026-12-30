@@ -254,11 +254,42 @@
   font-weight: 800;
   letter-spacing: 0.04em;
   padding: 8px 10px;
-  /* Só informa: num ecrã pequeno pode ficar por cima de estações, que têm de continuar a receber toques. */
+  text-transform: uppercase;
+}
+
+.network-map__notices {
+  display: grid;
+  justify-items: start;
+  /* Só informam: num ecrã pequeno podem ficar por cima de estações, que têm de continuar a receber toques. */
   pointer-events: none;
   position: absolute;
-  text-transform: uppercase;
   z-index: 2;
+}
+
+.network-map__line-notices {
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  display: grid;
+  font-size: 13px;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 8px 10px;
+}
+
+.network-map__line-notices li {
+  display: grid;
+  gap: 2px;
+}
+
+/* Um texto da fonte que não seja reconhecido pode ser longo. */
+.network-map__line-notices strong {
+  display: -webkit-box;
+  font-weight: 800;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .network-map__filters {
@@ -672,6 +703,7 @@ p.map-details__estimated {
 }
 
 .network-map__status,
+.network-map__line-notices,
 .network-map__attribution,
 .map-details {
   border-radius: var(--radius);
@@ -878,7 +910,7 @@ p.map-details__estimated {
   font-size: 13px;
 }
 
-.network-map__status {
+.network-map__notices {
   bottom: calc(var(--map-inset) + 32px);
   left: var(--map-inset);
   max-width: min(300px, calc(100% - 2 * var(--map-inset)));
@@ -1097,6 +1129,25 @@ p.map-details__estimated {
   white-space: nowrap;
 }
 
+/* Com o resumo aberto, os avisos das linhas passam para o lado dele (300 px e um intervalo): a altura de ambos varia
+   e, um por cima do outro, num ecrã baixo não cabem. */
+@media (min-width: 761px) and (min-height: 501px) {
+  .network-map:has(.map-summary__content:not([hidden])):has(.network-map__line-notices) .network-map__notices {
+    left: calc(var(--map-inset) + 308px);
+  }
+}
+
+/* Até esta largura não cabem o resumo, os avisos e os detalhes lado a lado: os avisos voltam para baixo do resumo. */
+@media (min-width: 761px) and (max-width: 1000px) and (min-height: 501px) {
+  .network-map:has(.map-summary__content:not([hidden])):has(.map-details):has(.network-map__line-notices) .network-map__notices {
+    left: var(--map-inset);
+  }
+
+  .network-map:has(.map-summary__content:not([hidden])):has(.map-details):has(.network-map__line-notices) .map-summary {
+    max-height: calc(100% - var(--map-inset) - 240px);
+  }
+}
+
 /*
  * Estações e comboios sobre o mapa 3D: alvos redondos de 44 px; o quadrado do marcador não apanha toques. Com os
  * alvos sobrepostos, quem é escolhido decide-se em marker-target.ts. Ao perto os comboios ficam por cima das
@@ -1228,9 +1279,13 @@ p.map-details__estimated {
     grid-template-columns: 1fr;
   }
 
-  .network-map__status {
+  .network-map__notices {
     bottom: auto;
     top: calc(var(--map-inset) + 126px);
+  }
+
+  .network-map__line-notices {
+    font-size: 15px;
   }
 
   /* Abaixo dos controlos do topo e com mapa à vista: nos 270 px cabe a rede inteira ao "Centrar a rede". */
@@ -1296,7 +1351,7 @@ p.map-details__estimated {
   }
 
   /* O resumo aberto vai até ao fundo do mapa. */
-  .network-map:has(.map-summary__content:not([hidden])) :is(.network-map__status, .network-map__attribution) {
+  .network-map:has(.map-summary__content:not([hidden])) :is(.network-map__notices, .network-map__attribution) {
     display: none;
   }
 
@@ -1433,7 +1488,7 @@ p.map-details__estimated {
     display: none;
   }
 
-  .map-full .network-map__status {
+  .map-full .network-map__notices {
     bottom: auto;
     left: auto;
     right: var(--map-controls-right);
@@ -1454,7 +1509,7 @@ p.map-details__estimated {
     display: flex;
   }
 
-  .map-full .network-map:has(.map-details) :is(.network-map__attribution, .network-map__status) {
+  .map-full .network-map:has(.map-details) :is(.network-map__attribution, .network-map__notices) {
     max-width: calc(100% - var(--map-controls-right) - var(--map-inset));
   }
 }

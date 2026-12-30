@@ -7,6 +7,8 @@ const UPSTREAM_ERRORS = [
   [401, { message: "segredo do fornecedor" }],
   [500, { error: "segredo do fornecedor" }],
 ] as const;
+const METRO_TOKEN = "token-secreto";
+const ALTERNATIVE_STATUS = { resposta: { azul: " Ok", azul_curta: "normal" }, codigo: "200" };
 const PUBLIC_UPSTREAM_ERROR = { error: "upstream_error", message: "A fonte externa respondeu com um erro." };
 
 let transport: ReturnType<typeof mockHttpsTransport>;
@@ -20,11 +22,17 @@ async function requestStatus() {
 describe("Route Handler do estado das linhas", () => {
   beforeEach(() => {
     vi.resetModules();
+    // Sem credenciais, a fonte alternativa falha antes de fazer pedidos.
+    vi.stubEnv("METRO_API_TOKEN", "");
+    vi.stubEnv("METRO_CONSUMER_KEY", "");
+    vi.stubEnv("METRO_CONSUMER_SECRET", "");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     transport = mockHttpsTransport();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it.each([
@@ -57,6 +65,36 @@ describe("Route Handler do estado das linhas", () => {
     expect(response.status).toBe(502);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual(PUBLIC_UPSTREAM_ERROR);
+  });
+
+  it("responde com a fonte alternativa quando a principal falha, sem expor o token nem o erro", async () => {
+    vi.stubEnv("METRO_API_TOKEN", METRO_TOKEN);
+    transport.bodies.push({ status: 500, body: "segredo do fornecedor" }, JSON.stringify(ALTERNATIVE_STATUS));
+
+    const response = await requestStatus();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("s-maxage=15");
+    await expect(response.json()).resolves.toEqual({ resposta: { azul: " Ok" }, codigo: "200" });
+    const logs = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logs).not.toContain(METRO_TOKEN);
+    expect(logs).not.toContain("segredo");
+  });
+
+  it("com as duas fontes em baixo, não expõe o token nem as respostas", async () => {
+    vi.stubEnv("METRO_API_TOKEN", METRO_TOKEN);
+    const failure = { status: 500, body: "segredo do fornecedor" };
+    transport.bodies.push(failure, failure);
+
+    const response = await requestStatus();
+
+    expect(response.status).toBe(502);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual(PUBLIC_UPSTREAM_ERROR);
+    const logs = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(console.warn).toHaveBeenCalledTimes(2);
+    expect(logs).not.toContain(METRO_TOKEN);
+    expect(logs).not.toContain("segredo");
   });
 
   it("devolve a resposta válida tal como chega, com o cache público", async () => {

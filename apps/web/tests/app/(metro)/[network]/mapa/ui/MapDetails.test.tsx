@@ -29,11 +29,17 @@ function renderStation(times: StationTimes | null, liveNotice: string | null = n
   );
 }
 
-function renderTrain(stationCode: string, seconds: number, { elapsedSeconds = 0, liveNotice = "" } = {}) {
+function renderTrain(stationCode: string, seconds: number, { elapsedSeconds = 0, liveNotice = "", missingSince = null as number | null } = {}) {
   const resposta = [{ stop_id: stationCode, linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: seconds }];
   const [train] = liveTrainsFromPayload({ resposta }, network, { fetchedAt: noon });
   render(
-    <TrainDetails train={train} network={network} now={noon + elapsedSeconds * 1_000} liveNotice={liveNotice} onClose={() => {}} />,
+    <TrainDetails
+      train={{ ...train, missingSince }}
+      network={network}
+      now={noon + elapsedSeconds * 1_000}
+      liveNotice={liveNotice}
+      onClose={() => {}}
+    />,
   );
   return screen.getByRole("complementary", { name: "Detalhes do metro" });
 }
@@ -81,7 +87,8 @@ describe("cartão do comboio no mapa", () => {
 
     expect(details.textContent).toContain("Em movimentoPróxima: Marquês de Pombal1m 00s");
     expect(screen.getByRole("list", { name: "Paragens seguintes" }).textContent).toContain("Picoascerca de 3 minEstimado");
-    expect(details.querySelector("[aria-live], [role='status']")).toBeNull();
+    // Só anuncia a falta de dados, nunca os tempos.
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 
   it("parado numa estação diz qual é e, só com estimativas, assinala-as uma vez", () => {
@@ -102,5 +109,11 @@ describe("cartão do comboio no mapa", () => {
 
   it("mostra o aviso de dados antigos", () => {
     expect(renderTrain("MP", 60, { liveNotice: "Sem tempo real." }).textContent).toContain("Sem tempo real.");
+  });
+
+  it("avisa quando faltam dados recentes do comboio", () => {
+    renderTrain("MP", 60, { missingSince: noon });
+
+    expect(screen.getByRole("status").textContent).toBe("Sem dados recentes deste comboio.");
   });
 });

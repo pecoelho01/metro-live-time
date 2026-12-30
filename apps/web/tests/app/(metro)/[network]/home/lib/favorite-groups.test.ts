@@ -106,3 +106,48 @@ describe("favorite groups", () => {
     ]);
   });
 });
+
+describe("aspeto e ordem dos grupos", () => {
+  const home = { id: "home", name: "Casa", stationCodes: ["A"] };
+
+  it("preserva o ícone, a cor e a posição do grupo por defeito", () => {
+    const stored = { version: 1, groups: [
+      { ...home, icon: "home", color: "pink" },
+      { id: "my-favorites", name: "Outro nome", stationCodes: ["B"], icon: "gym", color: "slate" },
+    ] };
+
+    const groups = parseFavoriteGroups(stored, network)?.groups;
+
+    expect(groups?.map((group) => group.id)).toEqual(["home", "my-favorites"]);
+    expect(groups?.[0]).toMatchObject({ icon: "home", color: "pink" });
+    expect(groups?.[1]).toMatchObject({ name: "Os meus favoritos", stationCodes: ["B"], icon: "gym", color: "slate" });
+  });
+
+  it.each([
+    { icon: "rocket", color: "#ff0000" },
+    { icon: 3, color: null },
+    { icon: { id: "home" }, color: ["pink"] },
+  ])("ignora um aspeto inválido sem descartar o grupo (%j)", (appearance) => {
+    const groups = parseFavoriteGroups({ version: 1, groups: [{ ...home, ...appearance }] }, network)?.groups;
+
+    expect(groups?.[1]).toEqual({ ...home, stationDirections: {} });
+  });
+
+  it("cria o grupo por defeito em primeiro quando não existe", () => {
+    const groups = parseFavoriteGroups({ version: 1, groups: [home] }, network)?.groups;
+
+    expect(groups?.map((group) => group.id)).toEqual(["my-favorites", "home"]);
+  });
+
+  it("fica com o primeiro grupo por defeito quando há duplicados", () => {
+    const defaultGroup = { id: "my-favorites", name: "Os meus favoritos" };
+    const groups = parseFavoriteGroups({ version: 1, groups: [
+      home,
+      { ...defaultGroup, stationCodes: ["A"] },
+      { ...defaultGroup, stationCodes: ["B"] },
+    ] }, network)?.groups;
+
+    expect(groups?.map((group) => group.stationCodes)).toEqual([["A"], ["A"]]);
+    expect(groups?.map((group) => group.id)).toEqual(["home", "my-favorites"]);
+  });
+});

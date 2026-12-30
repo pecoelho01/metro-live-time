@@ -32,6 +32,8 @@ import {
   PARTIAL_WAITING_RESPONSE,
   PLACES_NOT_CONFIGURED_RESPONSE,
   stationExitsNear,
+  waitingResponseAfter,
+  waitingResponseWithout,
   WEB_NOTIFICATIONS_RESPONSE,
 } from "./api-mocks";
 import elevators from "./data/lisboa/elevators.json";
@@ -231,6 +233,26 @@ describe("dados de mock dos testes e2e", () => {
       liveTrainsFromPayload(payload, lisbon, { fetchedAt }).map((train) => ({ ...train, predictions: [] }))
     );
     expect(trainsWithoutPredictions(NETWORK_WAITING_RESPONSE)).toEqual(trainsWithoutPredictions(marquesDePombalWaiting));
+  });
+
+  it("sem um veículo, a rede mantém o formato e perde só esse comboio", () => {
+    const payload = waitingResponseWithout("1A");
+    const vehicleIds = liveTrainsFromPayload(payload, lisbon).map((train) => train.vehicleId);
+
+    expect(isWaitingPayload(payload)).toBe(true);
+    expect(vehicleIds).toHaveLength(MOCKED_TRAIN_COUNT - 1);
+    expect(vehicleIds).not.toContain("1A");
+  });
+
+  it("com o tempo a passar, a rede mantém os comboios e os tempos descem até zero", () => {
+    const payload = waitingResponseAfter(100);
+    const fetchedAt = NOON_IN_LISBON.getTime();
+    const trains = liveTrainsFromPayload(payload, lisbon, { fetchedAt });
+
+    expect(isWaitingPayload(payload)).toBe(true);
+    expect(trains).toHaveLength(MOCKED_TRAIN_COUNT);
+    expect(trains.find((train) => train.vehicleId === "1A")?.seconds).toBe(0);
+    expect(trains.find((train) => train.vehicleId === "2A")?.seconds).toBe(289);
   });
 
   it("uma estação sem comboios fica só com estimativas", () => {

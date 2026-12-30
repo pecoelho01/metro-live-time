@@ -20,6 +20,7 @@ describe("estado dos dados em tempo real do mapa", () => {
     ["loading", { loading: true, updatedAt: null, trainCount: 0 }],
     ["unavailable", { error: true, updatedAt: null, trainCount: 0 }],
     ["stale", { error: true }],
+    ["expired", { error: true, trainCount: 0 }],
     ["live", {}],
     ["empty", { trainCount: 0 }],
     ["empty", { trainCount: 0, updatedAt: lastTrains }],
@@ -40,12 +41,14 @@ describe("estado dos dados em tempo real do mapa", () => {
     expect(liveStatusMessage("loading", null, 0)).toBe("A carregar comboios em tempo real…");
     expect(liveStatusMessage("unavailable", null, 0)).toBe("Não foi possível carregar os comboios em tempo real.");
     expect(liveStatusMessage("stale", noon, 3)).toMatch(/^Sem tempo real\. Dados das \d{2}:00, com posições estimadas\.$/);
+    expect(liveStatusMessage("expired", noon, 0)).toMatch(/^Sem tempo real\. Últimos dados das \d{2}:00\.$/);
     expect(liveStatusMessage("empty", noon, 0)).toBe("Sem comboios de momento.");
     expect(liveStatusMessage("closed", night, 0)).toBe("Metro encerrado.");
     expect(liveStatusMessage("live", noon, 3)).toBe("3 comboios visíveis");
     expect(liveUpdateLabel("loading", null)).toBe("A ligar ao tempo real");
     expect(liveUpdateLabel("unavailable", null)).toBe("Não foi possível atualizar");
     expect(liveUpdateLabel("stale", noon)).toMatch(/^Dados das \d{2}:00$/);
+    expect(liveUpdateLabel("expired", noon)).toBe(liveUpdateLabel("stale", noon));
     for (const status of ["live", "empty", "closed"] as const) {
       expect(liveUpdateLabel(status, noon)).toMatch(/^Atualizado às \d{2}:00$/);
     }

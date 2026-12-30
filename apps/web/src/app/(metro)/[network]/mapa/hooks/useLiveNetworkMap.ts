@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useReducer, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useReducer, useState, type Dispatch } from "react";
 import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
 import {
   liveTrainIdFromLink,
@@ -10,7 +10,9 @@ import {
 import {
   INITIAL_MAP_SELECTION,
   mapSelectionReducer,
+  selectedTrain,
   type LinkedTrain,
+  type MapSelectionAction,
 } from "@/app/(metro)/[network]/mapa/lib/map-selection";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 import { isWaitingPayload } from "@/app/lib/metro/waiting";
@@ -20,6 +22,7 @@ const LIVE_REFRESH_INTERVAL_MS = 10_000;
 const ANIMATION_CLOCK_INTERVAL_MS = 250;
 // Acima dos 8 s que o servidor pode demorar e abaixo do intervalo de atualização: um pedido pendurado conta como falha.
 const LIVE_REQUEST_TIMEOUT_MS = 9_000;
+const LOST_TRAIN_NOTICE_MS = 10_000;
 
 export function useLiveNetworkMap(
   network: NetworkConfig,
@@ -27,11 +30,7 @@ export function useLiveNetworkMap(
   preferredStationCode: string,
 ) {
   const [selection, dispatch] = useReducer(mapSelectionReducer, INITIAL_MAP_SELECTION);
-  const receiveTrains = useCallback((trains: LiveTrain[], link: LinkedTrain | null) => {
-    dispatch({ type: "response", trains, link });
-  }, []);
-  const restartLink = useCallback(() => dispatch({ type: "restart-link" }), []);
-  const responses = useLiveResponses({ network, followedTrainLink, preferredStationCode, restartLink, receiveTrains });
+  const responses = useLiveResponses({ network, followedTrainLink, preferredStationCode, dispatch });
   const now = useAnimationClock(network.id === "lisbon");
 
   // Estáveis, para o mapa 3D não voltar a renderizar com o relógio da animação.
@@ -41,11 +40,15 @@ export function useLiveNetworkMap(
   const clearSelection = useCallback(() => dispatch({ type: "clear-selection" }), []);
   const dismissNotice = useCallback(() => dispatch({ type: "dismiss-notice" }), []);
 
+  const { trains, updatedAt, lostTrainAt } = selection.liveMap;
+
   return {
     lineFilter: selection.lineFilter,
     lineToFrame: selection.lineToFrame,
-    trains: selection.trains,
-    selectedTrain: selection.selectedTrain,
+    trains,
+    updatedAt,
+    selectedTrain: selectedTrain(selection.liveMap),
+    hasLostTrain: lostTrainAt !== null && now - lostTrainAt < LOST_TRAIN_NOTICE_MS,
     selectedStation: selection.selectedStation,
     isTrainUnavailable: selection.isTrainUnavailable,
     ...responses,
@@ -75,23 +78,23 @@ function useAnimationClock(isRunning: boolean) {
 }
 
 /** Pede os tempos da rede enquanto a página está visível e guarda a última resposta válida. */
-function useLiveResponses({ network, followedTrainLink, preferredStationCode, restartLink, receiveTrains }: {
+function useLiveResponses({ network, followedTrainLink, preferredStationCode, dispatch }: {
   network: NetworkConfig;
   followedTrainLink: string;
   preferredStationCode: string;
-  restartLink: () => void;
-  receiveTrains: (trains: LiveTrain[], link: LinkedTrain | null) => void;
+  dispatch: Dispatch<MapSelectionAction>;
 }) {
   const supportsLiveMap = network.id === "lisbon";
-  const [lastResponse, setLastResponse] = useState<{ payload: unknown; updatedAt: Date } | null>(null);
+  const [waitingPayload, setWaitingPayload] = useState<unknown>(null);
   const [loading, setLoading] = useState(supportsLiveMap);
   const [error, setError] = useState(false);
 
   const acceptPayload = useEffectEvent((payload: unknown, link: LinkedTrain | null) => {
     const fetchedAt = Date.now();
     const trains = liveTrainsFromPayload(payload, network, { fetchedAt });
-    receiveTrains(trains, link);
-    setLastResponse({ payload, updatedAt: new Date(fetchedAt) });
+    const canGlide = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    dispatch({ type: "response", trains, link, options: { now: fetchedAt, canGlide } });
+    setWaitingPayload(payload);
     setError(false);
   });
 
@@ -101,21 +104,19 @@ function useLiveResponses({ network, followedTrainLink, preferredStationCode, re
     }
 
     const link = linkedTrain(network, followedTrainLink, preferredStationCode);
-    restartLink();
+    dispatch({ type: "restart-link" });
 
     return startNetworkPolling({
       onPayload: (payload) => acceptPayload(payload, link),
-      onFailure: () => setError(true),
+      onFailure: () => {
+        setError(true);
+        dispatch({ type: "failure", now: Date.now() });
+      },
       onSettled: () => setLoading(false),
     });
-  }, [followedTrainLink, network, preferredStationCode, restartLink, supportsLiveMap]);
+  }, [followedTrainLink, network, preferredStationCode, dispatch, supportsLiveMap]);
 
-  return {
-    waitingPayload: lastResponse?.payload ?? null,
-    updatedAt: lastResponse?.updatedAt ?? null,
-    loading,
-    error,
-  };
+  return { waitingPayload, loading, error };
 }
 
 /** Pede já os tempos da rede e repete; devolve a função que para e ignora os pedidos em curso. */

@@ -77,6 +77,9 @@ export function TrainDetails({ train, network, now, liveNotice, onClose }: {
       {/* Focável para o teclado poder deslocar o cartão num ecrã baixo. */}
       <div className="map-details__body" role="group" aria-label="Percurso do comboio" tabIndex={0}>
         {liveNotice ? <p className="map-details__message">{liveNotice}</p> : null}
+        <div role="status">
+          {train.missingSince !== null ? <p className="map-details__message">Sem dados recentes deste comboio.</p> : null}
+        </div>
         {journey ? <TrainJourney journey={journey} network={network} /> : (
           <p className="map-details__state">Em movimento</p>
         )}

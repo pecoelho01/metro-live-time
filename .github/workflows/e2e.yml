@@ -110,7 +110,8 @@ jobs:
         run: pnpm test:e2e ${{ matrix.args }}
 
       - name: Guardar o relatório
-        if: failure()
+        # Também com o job verde: um teste que só passa na segunda tentativa não o faz falhar.
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.id }}

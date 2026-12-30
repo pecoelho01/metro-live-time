@@ -12,6 +12,7 @@ import { isRecord } from "@/app/lib/records";
 
 export const BETWEEN_STATIONS_SECONDS = 105;
 export const STATION_DWELL_SECONDS = 20;
+const GLIDE_DURATION_MS = 5_000;
 
 type DataRecord = Record<string, unknown>;
 
@@ -34,6 +35,11 @@ interface GroupedTrain {
   samples: TrainSample[];
 }
 
+/** Posições em estações: índice fracionário na rota. */
+export type PositionCorrection =
+  | { kind: "wait"; from: number }
+  | { kind: "glide"; gap: number; startedAt: number };
+
 export interface LiveTrain {
   id: string;
   vehicleId: string;
@@ -48,6 +54,11 @@ export interface LiveTrain {
   seconds: number;
   /** Previsões reais da viagem atual, uma por estação, por ordem de `stationIndex`. */
   predictions: Array<{ stationIndex: number; arrivalAt: number }>;
+  correction: PositionCorrection | null;
+  /** Resposta desde a qual se conta a falta deste comboio nos dados. */
+  missingSince: number | null;
+  /** Primeira de várias respostas seguidas com o sentido contrário ao mostrado. */
+  oppositeSince: number | null;
 }
 
 export interface LiveTrainPosition extends ProjectedPoint {
@@ -122,13 +133,19 @@ export function liveTrainIdFromLink(link: string): string {
 }
 
 export function liveTrainProgress(train: LiveTrain, now = Date.now()): LiveTrainProgress | null {
-  const secondsToAnchor = (train.anchorArrivalAt - now) / 1_000;
-
-  if (secondsToAnchor > 0) {
-    return progressBeforeAnchor(train, secondsToAnchor);
+  const estimate = estimatedProgress(train, now);
+  if (!estimate) {
+    return null;
   }
 
-  return progressAfterAnchor(train, Math.abs(secondsToAnchor));
+  const correctedPosition = correctedRoutePosition(train, indexPosition(estimate), now);
+  return correctedPosition === null ? estimate : progressAtPosition(train, correctedPosition);
+}
+
+/** Posição mostrada, em estações: a estimativa com a correção ainda ativa. */
+export function liveTrainRoutePosition(train: LiveTrain, now: number): number | null {
+  const progress = liveTrainProgress(train, now);
+  return progress ? indexPosition(progress) : null;
 }
 
 export function liveTrainPosition(
@@ -292,6 +309,9 @@ function finalizeTrain(train: GroupedTrain, fetchedAt: number): LiveTrain {
     anchorArrivalAt: fetchedAt + anchor.seconds * 1_000,
     seconds: secondsToNextStation(train),
     predictions: tripPredictions(train.samples, fetchedAt),
+    correction: null,
+    missingSince: null,
+    oppositeSince: null,
   };
 }
 
@@ -371,6 +391,51 @@ function destinationLabel(value: unknown, network: NetworkConfig): string {
   const stationName = network.stations.find((station) => station.code === destinationKey)?.name;
 
   return officialName ?? stationName ?? destinationKey;
+}
+
+function estimatedProgress(train: LiveTrain, now: number): LiveTrainProgress | null {
+  const secondsToAnchor = (train.anchorArrivalAt - now) / 1_000;
+
+  if (secondsToAnchor > 0) {
+    return progressBeforeAnchor(train, secondsToAnchor);
+  }
+
+  return progressAfterAnchor(train, Math.abs(secondsToAnchor));
+}
+
+function indexPosition({ fromIndex, toIndex, progress }: LiveTrainProgress): number {
+  return fromIndex + (toIndex - fromIndex) * progress;
+}
+
+/** Devolve `null` quando não há correção ou já terminou: vale a estimativa. */
+function correctedRoutePosition(train: LiveTrain, estimatedPosition: number, now: number): number | null {
+  const { correction } = train;
+  if (correction?.kind === "wait") {
+    const hasCaughtUp = (estimatedPosition - correction.from) * train.directionSign >= 0;
+    return hasCaughtUp ? null : correction.from;
+  }
+
+  if (correction?.kind === "glide") {
+    // O relógio da animação pode estar ligeiramente atrás do instante da resposta.
+    const elapsedRatio = clamp((now - correction.startedAt) / GLIDE_DURATION_MS, 0, 1);
+    if (elapsedRatio === 1) {
+      return null;
+    }
+    const glidingPosition = estimatedPosition - correction.gap * (1 - elapsedRatio) ** 3;
+    return clamp(glidingPosition, 0, train.route.length - 1);
+  }
+
+  return null;
+}
+
+function progressAtPosition(train: LiveTrain, position: number): LiveTrainProgress {
+  if (Number.isInteger(position)) {
+    return stoppedProgress(train, position);
+  }
+
+  const fromIndex = train.directionSign === 1 ? Math.floor(position) : Math.ceil(position);
+  const toIndex = fromIndex + train.directionSign;
+  return { fromIndex, toIndex, progress: Math.abs(position - fromIndex), stopped: false };
 }
 
 function progressBeforeAnchor(train: LiveTrain, secondsToAnchor: number): LiveTrainProgress | null {

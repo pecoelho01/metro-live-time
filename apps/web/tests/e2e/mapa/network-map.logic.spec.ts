@@ -5,8 +5,13 @@ import {
   mockApiFailure,
   mockCrossingTrains,
   mockDenseNetwork,
+  mockInterruptedLines,
+  mockLineStatuses,
   mockMapStyleFailure,
+  mockMissingTrain,
+  mockMovingTrains,
   NETWORK_WAITING_RESPONSE,
+  restoreWaitingTimes,
 } from "../fixtures/api-mocks";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import { expectNoOverlap } from "../helpers/layout";
@@ -22,6 +27,7 @@ import {
   mapTrains,
   openDiagram,
   openMap3D,
+  openTrainDetailsWithKeyboard,
   stationButton,
   stationDetails,
   trainDetails,
@@ -43,6 +49,11 @@ const SMALLEST_SCREEN = { width: 320, height: 568 };
 const NIGHT_INSTANT = new Date("2026-01-15T03:00:00Z");
 /** A viagem de regresso prevista para o comboio 014A, que segue agora para Santa Apolónia. */
 const RETURN_TRIP_PATH = "/lisboa/mapa?comboio=Azul%7Ctoward-start%7CRB%7C014A";
+const REFRESH_MS = 10_000;
+/** O primeiro comboio Amarela para Odivelas, que o teclado abre. */
+const KEYBOARD_TRAIN_VEHICLE_ID = "1A";
+const STALE_TRAIN_NOTICE = "Sem dados recentes deste comboio.";
+const LOST_TRAIN_NOTICE = "O comboio que seguia deixou de ter dados.";
 
 test.describe("mapa da rede (dados)", () => {
   test("resume os comboios e os elevadores da rede", async ({ page }) => {
@@ -199,6 +210,8 @@ test.describe("mapa da rede (dados)", () => {
     await openMap3D(page);
     const station = await elementCenter(stationButton(page, "Odivelas"));
     const notice = await page.locator(".network-map__status").boundingBox();
+    expect(station.x, "a estação está por baixo do aviso").toBeGreaterThan(notice!.x);
+    expect(station.x, "a estação está por baixo do aviso").toBeLessThan(notice!.x + notice!.width);
     expect(station.y, "a estação está por baixo do aviso").toBeGreaterThan(notice!.y);
     expect(station.y, "a estação está por baixo do aviso").toBeLessThan(notice!.y + notice!.height);
 
@@ -300,26 +313,22 @@ test.describe("mapa da rede (dados)", () => {
     await expect(page.locator(".map-details")).toHaveCount(0);
   });
 
-  test("o comboio seguido só é dado como perdido à segunda resposta, e volta a ser seguido", async ({ page }) => {
-    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
-    await page.goto(FOLLOWED_TRAIN_PATH);
+  test("uma ligação para um comboio segue-o sem enquadrar a linha toda", async ({ page }) => {
+    await openMap3D(page, FOLLOWED_TRAIN_PATH);
+
     await expect(trainDetails(page)).toBeVisible();
-    await waitForMap3D(page);
-    const dashboard = page.getByRole("region", { name: "Resumo operacional" });
-    // A ligação a um comboio que existe segue-o, sem enquadrar a linha toda.
     await expect(stationButton(page, "Odivelas")).not.toBeInViewport();
+  });
 
+  test("se o comboio da ligação aparecer na resposta seguinte, o aviso dá lugar a ele", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
     await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
-    await page.clock.fastForward(ONE_MINUTE_MS);
-    await expect(dashboard).toContainText("Atualizado às 12:01");
-    await expect(trainDetails(page)).toBeVisible();
-
-    await page.clock.fastForward(ONE_MINUTE_MS);
+    await page.goto(FOLLOWED_TRAIN_PATH);
     await expect(stationDetails(page, "Marquês de Pombal")).toContainText("Este comboio já não está disponível.");
-    await expect(trainDetails(page)).toBeHidden();
 
     await page.route("**/api/waiting/*", (route) => route.fulfill({ json: NETWORK_WAITING_RESPONSE }));
     await page.clock.fastForward(ONE_MINUTE_MS);
+
     await expect(trainDetails(page)).toContainText("Odivelas");
     await expect(page.getByText("Este comboio já não está disponível.")).toHaveCount(0);
   });
@@ -365,7 +374,208 @@ test.describe("mapa da rede (dados)", () => {
     await page.goto("/porto/mapa");
 
     await expect(page.getByText("O mapa em tempo real está disponível apenas para o Metro de Lisboa.")).toBeVisible();
+    await expect(page.locator(".network-map__line-status")).toHaveCount(0);
   });
+});
+
+test.describe("mapa da rede (estado das linhas)", () => {
+  const STATUS_REFRESH_MS = 30_000;
+  const STATUS_TIMEOUT_MS = 10_000;
+  const UNKNOWN_STATUS_NOTICE = "Estado das linhas desconhecido Não foi possível consultar o estado atual.";
+  const INTERRUPTION_NOTICE = "Circulação interrompida Linha Verde";
+
+  function lineNotices(page: Page) {
+    return page.locator(".network-map__line-notices li");
+  }
+
+  /** `useInnerText` separa o título do detalhe, que ficam em linhas diferentes. */
+  async function expectLineNotices(page: Page, notices: string[]) {
+    await expect(lineNotices(page)).toHaveText(notices, { useInnerText: true });
+  }
+
+  test("com a circulação normal não mostra avisos", async ({ page }) => {
+    const statusResponse = page.waitForResponse("**/api/status");
+
+    await openMap3D(page);
+    await statusResponse;
+
+    await expect(page.locator(".network-map__line-status")).toBeAttached();
+    await expect(lineNotices(page)).toHaveCount(0);
+  });
+
+  for (const { when, statuses, notice } of [
+    { when: "com atrasos", statuses: { amarela: "Circulação com atrasos" }, notice: "Circulação com atrasos Linha Amarela" },
+    {
+      when: "com duas linhas interrompidas",
+      statuses: { azul: "Circulação interrompida", verde: "Circulação interrompida" },
+      notice: "Circulação interrompida Linhas Azul e Verde",
+    },
+    { when: "com uma linha sem dados", statuses: { verde: "" }, notice: "Estado desconhecido Linha Verde" },
+  ]) {
+    test(`${when}, avisa no mapa`, async ({ page }) => {
+      await mockLineStatuses(page, statuses);
+
+      await page.goto("/lisboa/mapa");
+
+      await expectLineNotices(page, [notice]);
+    });
+  }
+
+  test("a interrupção aparece no mapa 3D", async ({ page }) => {
+    await mockInterruptedLines(page, ["verde"]);
+
+    await openMap3D(page);
+
+    await expectLineNotices(page, [INTERRUPTION_NOTICE]);
+  });
+
+  test("a interrupção aparece no diagrama", async ({ page }) => {
+    await mockInterruptedLines(page, ["verde"]);
+
+    await openDiagram(page);
+
+    await expectLineNotices(page, [INTERRUPTION_NOTICE]);
+  });
+
+  test("sem resposta da API, diz que o estado é desconhecido", async ({ page }) => {
+    await mockApiFailure(page, "status");
+
+    await page.goto("/lisboa/mapa");
+
+    await expectLineNotices(page, [UNKNOWN_STATUS_NOTICE]);
+  });
+
+  test("um pedido sem resposta passa a estado desconhecido ao fim de 10 segundos", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    // Sem `fulfill`, o pedido fica sem resposta até a aplicação o cancelar.
+    await page.route("**/api/status", () => {});
+    const statusRequest = page.waitForRequest("**/api/status");
+    await page.goto("/lisboa/mapa");
+    await statusRequest;
+    await expect(lineNotices(page)).toHaveCount(0);
+
+    await page.clock.fastForward(STATUS_TIMEOUT_MS);
+
+    await expectLineNotices(page, [UNKNOWN_STATUS_NOTICE]);
+  });
+
+  test("quando a atualização falha depois de um estado normal, avisa e recupera", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    const statusResponse = page.waitForResponse("**/api/status");
+    await openMap3D(page);
+    await statusResponse;
+
+    await mockApiFailure(page, "status");
+    await page.clock.fastForward(STATUS_REFRESH_MS);
+    await expectLineNotices(page, [
+      "Estado das linhas por atualizar No último estado conhecido não havia perturbações.",
+    ]);
+
+    await mockInterruptedLines(page, []);
+    await page.clock.fastForward(STATUS_REFRESH_MS);
+    await expect(lineNotices(page)).toHaveCount(0);
+  });
+
+  test("quando a atualização falha durante uma interrupção, mantém o último estado conhecido", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await mockInterruptedLines(page, ["verde"]);
+    await openMap3D(page);
+    await expectLineNotices(page, [INTERRUPTION_NOTICE]);
+
+    await mockApiFailure(page, "status");
+    await page.clock.fastForward(STATUS_REFRESH_MS);
+
+    await expectLineNotices(page, ["Último estado conhecido das linhas", INTERRUPTION_NOTICE]);
+  });
+
+  test("o aviso das linhas não impede de tocar nas estações que tapa num ecrã pequeno", async ({ page }) => {
+    await mockInterruptedLines(page, ["verde"]);
+    await page.setViewportSize(SMALLEST_SCREEN);
+    await openMap3D(page);
+    const station = await elementCenter(stationButton(page, "Odivelas"));
+    const notice = await page.locator(".network-map__line-notices").boundingBox();
+    expect(station.x, "a estação está por baixo do aviso").toBeGreaterThan(notice!.x);
+    expect(station.x, "a estação está por baixo do aviso").toBeLessThan(notice!.x + notice!.width);
+    expect(station.y, "a estação está por baixo do aviso").toBeGreaterThan(notice!.y);
+    expect(station.y, "a estação está por baixo do aviso").toBeLessThan(notice!.y + notice!.height);
+
+    await page.mouse.click(station.x, station.y);
+
+    await expect(stationDetails(page, "Odivelas")).toBeVisible();
+  });
+});
+
+test.describe("mapa da rede (comboio sem dados)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await openMap3D(page);
+    await openTrainDetailsWithKeyboard(page);
+    await expect(trainDetails(page)).toBeVisible();
+  });
+
+  test("uma falta curta mantém os detalhes e o aviso sai quando o comboio volta", async ({ page }) => {
+    await mockMissingTrain(page, KEYBOARD_TRAIN_VEHICLE_ID);
+    await page.clock.fastForward(REFRESH_MS);
+    await expect(trainDetails(page).getByRole("status")).toHaveText(STALE_TRAIN_NOTICE);
+
+    await restoreWaitingTimes(page);
+    await page.clock.fastForward(REFRESH_MS);
+
+    await expect(trainDetails(page).getByRole("status")).toBeEmpty();
+    await expect(trainDetails(page)).toBeVisible();
+  });
+
+  test("uma falta prolongada fecha os detalhes e diz porquê", async ({ page }) => {
+    await mockMissingTrain(page, KEYBOARD_TRAIN_VEHICLE_ID);
+    await page.clock.fastForward(REFRESH_MS);
+    await expect(trainDetails(page).getByRole("status")).toHaveText(STALE_TRAIN_NOTICE);
+
+    // Só conta o tempo entre respostas seguidas: um único salto de 30 s não chegaria para o comboio sair.
+    await expect(async () => {
+      await page.clock.fastForward(REFRESH_MS);
+      await expect(page.getByRole("status").getByText(LOST_TRAIN_NOTICE)).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+
+    await expect(trainDetails(page)).toBeHidden();
+  });
+
+  test("sem respostas durante 2 minutos, os comboios saem do mapa e o estado explica porquê", async ({ page }) => {
+    await mockApiFailure(page, "waiting");
+    await page.clock.fastForward(ONE_MINUTE_MS);
+    await expect(page.getByRole("status").filter({ hasText: "Sem tempo real" })).toBeVisible();
+    await expect(page.locator(".map-live-metric")).toContainText("12comboios");
+
+    await page.clock.fastForward(ONE_MINUTE_MS + REFRESH_MS);
+
+    await expect(page.getByRole("status").filter({ hasText: "Sem tempo real" }))
+      .toHaveText("Sem tempo real. Últimos dados das 12:00.");
+    await expect(mapTrains(page)).toHaveCount(0);
+    await expect(trainDetails(page)).toBeHidden();
+    await expect(page.locator(".map-live-metric")).toHaveText("–comboios");
+  });
+});
+
+test("se o comboio perdido era o último do mapa, explica primeiro porque fecharam os detalhes", async ({ page }) => {
+  await mockCrossingTrains(page);
+  await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+  await openMap3D(page);
+  await openTrainDetailsWithKeyboard(page);
+  await expect(trainDetails(page)).toBeVisible();
+
+  await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
+  const lostTrainNotice = page.getByRole("status").getByText(LOST_TRAIN_NOTICE);
+  const emptyNotice = page.getByText("Sem comboios de momento.");
+  await expect(async () => {
+    await page.clock.fastForward(REFRESH_MS);
+    await expect(lostTrainNotice).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await expect(trainDetails(page)).toBeHidden();
+  await expect(emptyNotice).toBeHidden();
+
+  await page.clock.fastForward(REFRESH_MS);
+
+  await expect(emptyNotice).toBeVisible();
+  await expect(lostTrainNotice).toHaveCount(0);
 });
 
 test.describe("mapa da rede (comboio seguido)", () => {
@@ -373,6 +583,8 @@ test.describe("mapa da rede (comboio seguido)", () => {
   test.use({ hasFixedClock: false });
 
   test("a câmara segue o comboio até o utilizador arrastar o mapa", async ({ page }) => {
+    // Com tempos sempre iguais, o comboio ficaria à espera em vez de avançar.
+    await mockMovingTrains(page);
     await openMap3D(page, FOLLOWED_TRAIN_PATH);
     await expect(trainDetails(page)).toContainText("Em movimento");
     const train = page.locator(".map-train--selected");

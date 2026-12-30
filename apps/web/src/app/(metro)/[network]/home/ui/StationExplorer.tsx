@@ -166,6 +166,8 @@ export function StationExplorer({ network, initialStation = null }: {
         onSaveStation={favorites.saveStation}
         onRenameGroup={favorites.renameGroup}
         onRemoveGroup={favorites.removeGroup}
+        onUpdateGroupAppearance={favorites.updateGroupAppearance}
+        onMoveGroup={favorites.moveGroup}
         onToggleGroupStation={favorites.toggleStation}
       />
       <StationResults

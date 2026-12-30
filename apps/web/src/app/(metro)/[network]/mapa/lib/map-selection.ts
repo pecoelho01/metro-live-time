@@ -1,4 +1,11 @@
 import type { LiveTrain } from "@/app/(metro)/[network]/mapa/lib/live-map";
+import {
+  EMPTY_LIVE_MAP_STATE,
+  expireLiveMap,
+  updateLiveMap,
+  type LiveMapState,
+  type UpdateOptions,
+} from "@/app/(metro)/[network]/mapa/lib/live-train-tracking";
 import type { Station } from "@/app/lib/metro/types";
 
 /** O comboio pedido no endereço. */
@@ -17,19 +24,18 @@ export interface MapSelection {
   lineFilter: string;
   /** Um objeto novo por cada filtro escolhido pela pessoa: escolher a mesma linha volta a enquadrá-la. */
   lineToFrame: LineFrame | null;
-  trains: LiveTrain[];
-  selectedTrain: LiveTrain | null;
+  liveMap: LiveMapState;
   selectedStation: Station | null;
+  /** O comboio do endereço não estava na primeira resposta. */
   isTrainUnavailable: boolean;
   /** O comboio do endereço só é selecionado até a pessoa fazer a primeira escolha no mapa. */
   shouldFollowLink: boolean;
   hasResponse: boolean;
-  /** Respostas seguidas sem o comboio selecionado. */
-  missedResponses: number;
 }
 
 export type MapSelectionAction =
-  | { type: "response"; trains: LiveTrain[]; link: LinkedTrain | null }
+  | { type: "response"; trains: LiveTrain[]; link: LinkedTrain | null; options: UpdateOptions }
+  | { type: "failure"; now: number }
   | { type: "restart-link" }
   | { type: "select-line"; frame: LineFrame }
   | { type: "select-train"; train: LiveTrain }
@@ -40,36 +46,29 @@ export type MapSelectionAction =
 export const INITIAL_MAP_SELECTION: MapSelection = {
   lineFilter: "all",
   lineToFrame: null,
-  trains: [],
-  selectedTrain: null,
+  liveMap: EMPTY_LIVE_MAP_STATE,
   selectedStation: null,
   isTrainUnavailable: false,
   shouldFollowLink: true,
   hasResponse: false,
-  missedResponses: 0,
 };
 
 export function mapSelectionReducer(state: MapSelection, action: MapSelectionAction): MapSelection {
   switch (action.type) {
     case "response":
-      return receiveTrains(state, action.trains, action.link);
+      return receiveTrains(state, action);
+    case "failure":
+      return { ...state, liveMap: expireLiveMap(state.liveMap, action.now) };
     case "restart-link":
-      return {
-        ...state,
-        lineToFrame: null,
-        isTrainUnavailable: false,
-        shouldFollowLink: true,
-        hasResponse: false,
-        missedResponses: 0,
-      };
+      return { ...state, lineToFrame: null, isTrainUnavailable: false, shouldFollowLink: true, hasResponse: false };
     case "select-line":
       return selectLine(chosenByPerson(state), action.frame);
     case "select-train":
-      return { ...chosenByPerson(state), selectedTrain: action.train, selectedStation: null, missedResponses: 0 };
+      return selectTrain(chosenByPerson(state), action.train.id);
     case "select-station":
-      return { ...chosenByPerson(state), selectedTrain: null, selectedStation: action.station, missedResponses: 0 };
+      return { ...selectTrain(chosenByPerson(state), null), selectedStation: action.station };
     case "clear-selection":
-      return { ...chosenByPerson(state), selectedTrain: null, selectedStation: null, missedResponses: 0 };
+      return selectTrain(chosenByPerson(state), null);
     case "dismiss-notice":
       return chosenByPerson(state);
     default: {
@@ -83,65 +82,47 @@ function chosenByPerson(state: MapSelection): MapSelection {
   return { ...state, shouldFollowLink: false, isTrainUnavailable: false };
 }
 
+/** Uma nova escolha no mapa fecha a estação e retira o aviso do comboio que deixou de ter dados. */
+function selectTrain(state: MapSelection, selectedTrainId: string | null): MapSelection {
+  return { ...state, liveMap: { ...state.liveMap, selectedTrainId, lostTrainAt: null }, selectedStation: null };
+}
+
+export function selectedTrain({ trains, selectedTrainId }: LiveMapState): LiveTrain | null {
+  return trains.find((train) => train.id === selectedTrainId) ?? null;
+}
+
 /** Fecha os detalhes que não pertencem à linha escolhida. */
 function selectLine(state: MapSelection, frame: LineFrame): MapSelection {
   const { line } = frame;
-  const { selectedTrain, selectedStation } = state;
-  const keepsTrain = line === "all" || selectedTrain?.line === line;
-  const keepsStation = line === "all" || selectedStation?.lines.includes(line);
+  const train = selectedTrain(state.liveMap);
+  const isOtherTrain = train !== null && line !== "all" && train.line !== line;
+  const isOtherStation = line !== "all" && !state.selectedStation?.lines.includes(line);
 
   return {
     ...state,
     lineFilter: line,
     lineToFrame: frame,
-    selectedTrain: keepsTrain ? selectedTrain : null,
-    selectedStation: keepsStation ? selectedStation : null,
-    missedResponses: keepsTrain ? state.missedResponses : 0,
+    liveMap: isOtherTrain ? { ...state.liveMap, selectedTrainId: null } : state.liveMap,
+    selectedStation: isOtherStation ? null : state.selectedStation,
   };
 }
 
-function receiveTrains(state: MapSelection, trains: LiveTrain[], link: LinkedTrain | null): MapSelection {
-  const next = { ...state, trains, hasResponse: true };
-  const followedLink = state.shouldFollowLink ? link : null;
-  const linkedTrain = trains.find((train) => train.id === followedLink?.trainId);
+function receiveTrains(
+  state: MapSelection,
+  { trains, link, options }: Extract<MapSelectionAction, { type: "response" }>,
+): MapSelection {
+  const next = { ...state, liveMap: updateLiveMap(state.liveMap, trains, options), hasResponse: true };
+  if (!link || !state.shouldFollowLink) {
+    return next;
+  }
 
+  const linkedTrain = next.liveMap.trains.find((train) => train.id === link.trainId);
   if (linkedTrain) {
-    return {
-      ...next,
-      lineFilter: linkedTrain.line,
-      selectedTrain: linkedTrain,
-      selectedStation: null,
-      isTrainUnavailable: false,
-      missedResponses: 0,
-    };
+    // A partir daqui é uma seleção normal: fechado ou perdido, o comboio não volta a abrir sozinho.
+    return { ...selectTrain(chosenByPerson(next), linkedTrain.id), lineFilter: linkedTrain.line };
   }
-  if (followedLink && !state.hasResponse) {
-    return showUnavailableTrain(next, followedLink.station);
+  if (state.hasResponse) {
+    return next;
   }
-  return trackSelectedTrain(next, followedLink);
-}
-
-/**
- * À primeira falta o comboio fica no mapa, com a posição estimada; à segunda, os detalhes fecham com um aviso.
- */
-function trackSelectedTrain(state: MapSelection, followedLink: LinkedTrain | null): MapSelection {
-  const previousTrain = state.selectedTrain;
-  if (!previousTrain) {
-    return state;
-  }
-
-  const train = state.trains.find((candidate) => candidate.id === previousTrain.id);
-  if (train) {
-    return { ...state, selectedTrain: train, missedResponses: 0 };
-  }
-  if (state.missedResponses === 0) {
-    return { ...state, trains: [...state.trains, previousTrain], missedResponses: 1 };
-  }
-
-  const wasLinked = followedLink?.trainId === previousTrain.id;
-  return showUnavailableTrain(state, wasLinked ? followedLink.station : null);
-}
-
-function showUnavailableTrain(state: MapSelection, station: Station | null): MapSelection {
-  return { ...state, selectedTrain: null, selectedStation: station, isTrainUnavailable: true, missedResponses: 0 };
+  return { ...selectTrain(next, null), selectedStation: link.station, isTrainUnavailable: true };
 }
