@@ -360,6 +360,12 @@ export function hasServiceStarted(now: Date): boolean {
   return minutesSinceServiceDay(now) >= SERVICE_START_MINUTES;
 }
 
+/** Indica se a hora está dentro do serviço, encurtado em `marginMinutes` na abertura e no fecho. */
+export function isWithinServiceHours(now: Date, marginMinutes: number): boolean {
+  const minutes = minutesSinceServiceDay(now);
+  return minutes >= SERVICE_START_MINUTES + marginMinutes && minutes <= SERVICE_END_MINUTES - marginMinutes;
+}
+
 /** O metro está fechado numa estação antes da abertura ou quando nenhuma linha tem mais comboios nela. */
 export function isMetroClosed(station: Station, network: NetworkConfig, now: Date): boolean {
   return !hasServiceStarted(now) || createDepartureGroups([], station, network, now).length === 0;
