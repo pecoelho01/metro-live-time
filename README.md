@@ -125,6 +125,7 @@ Formatos, restrições e segurança: [Configuração e deploy](docs/configuracao
 | `/{rede}/viagem` | Como ligar o ChatGPT ou o Claude para perguntar percursos (planeador em manutenção) |
 | `/{rede}/definicoes` | Aparência e notificações |
 | `/{rede}/sobre` | Informação do projeto |
+| `/status` | Estado das fontes de dados do Metro de Lisboa |
 | `/privacidade` e `/termos` | Informação legal |
 | `/admin/status` | Diagnóstico protegido por PIN |
 | `/mcp` | Servidor MCP, apenas `POST` |
