@@ -15,6 +15,8 @@ import type { NetworkConfig } from "@/app/lib/metro/types";
 import { parseLisbonStatus, type LineStatus } from "@/app/(metro)/[network]/lib/status-utils";
 
 const STATUS_REFRESH_MS = 30_000;
+// Um pedido sem resposta passa a erro, para o último estado não continuar a parecer atual.
+const STATUS_TIMEOUT_MS = 10_000;
 
 interface NetworkStatusValue {
   lines: LineStatus[];
@@ -30,9 +32,9 @@ export function NetworkStatusProvider({ network, children }: {
   children: ReactNode;
 }) {
   const segment = useSelectedLayoutSegment();
-  // Só a página inicial, as estações e as linhas mostram o estado. Uma página nova que use `useNetworkStatus`
-  // tem de ser acrescentada aqui; caso contrário, fica sem dados.
-  const isStatusShown = segment === null || segment === "estacoes" || segment === "linhas";
+  // Só a página inicial, as estações, as linhas e o mapa mostram o estado. Uma página nova que use
+  // `useNetworkStatus` tem de ser acrescentada aqui; caso contrário, fica sem dados.
+  const isStatusShown = segment === null || segment === "estacoes" || segment === "linhas" || segment === "mapa";
   const requestCount = useRef(0);
   const latestSettledRequest = useRef(0);
   const [lines, setLines] = useState<LineStatus[]>(() => {
@@ -49,14 +51,19 @@ export function NetworkStatusProvider({ network, children }: {
     requestCount.current += 1;
     const requestNumber = requestCount.current;
     let updatedLines: LineStatus[] | null;
+    const abortController = new AbortController();
+    // Também cobre a leitura do JSON.
+    const timeoutTimer = window.setTimeout(() => abortController.abort(), STATUS_TIMEOUT_MS);
 
     try {
-      const response = await fetch("/api/status", { cache: "no-store" });
+      const response = await fetch("/api/status", { cache: "no-store", signal: abortController.signal });
       const payload: unknown = await response.json();
       if (!response.ok) throw new Error("Não foi possível consultar o estado da rede.");
       updatedLines = parseLisbonStatus(payload);
     } catch {
       updatedLines = null;
+    } finally {
+      window.clearTimeout(timeoutTimer);
     }
 
     // Um pedido mais recente já terminou, ou o estado foi descartado: este resultado é antigo.

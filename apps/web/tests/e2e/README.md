@@ -142,4 +142,4 @@ pnpm --filter @metrolivetime/web exec vitest run tests/e2e
 
 Um JSON novo em `fixtures/data/` precisa de uma entrada em `CONTRACT_CHECKS`, com o caminho relativo a `data/` e a validação do seu contrato; sem ela, o teste falha. Os estados de erro e os cenários construídos em código têm um teste próprio no mesmo ficheiro.
 
-A validação não garante que o fornecedor mantém o formato: o estado das linhas e os tempos de espera chegam do Metro sem transformação, e os campos que a aplicação não lê não são verificados.
+A validação não garante que o fornecedor mantém o formato: os tempos de espera e o estado das linhas da fonte principal chegam sem transformação (o da fonte alternativa é filtrado por `mapAlternativeLineStatus`), e os campos que a aplicação não lê não são verificados.
