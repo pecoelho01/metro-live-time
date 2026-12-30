@@ -1,6 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { mockApiFailure, mockInterruptedLines, mockNearbyTrains } from "../fixtures/api-mocks";
+import {
+  EMPTY_SERVICE_STATUS_RESPONSE,
+  mockApiFailure,
+  mockInterruptedLines,
+  mockNearbyTrains,
+  mockServiceStatus,
+} from "../fixtures/api-mocks";
 import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import {
@@ -152,6 +158,29 @@ const APP_SCREENS: Screen[] = [
     open: async (page) => {
       await openMap3D(page);
       await expect(mapTrains(page).first()).toBeVisible();
+    },
+  },
+  {
+    name: "fontes de dados com histórico",
+    open: async (page) => {
+      await page.goto("/status");
+      await expect(page.getByRole("heading", { name: "Fontes de dados com problemas" })).toBeVisible();
+    },
+  },
+  {
+    name: "fontes de dados com erro",
+    open: async (page) => {
+      await mockApiFailure(page, "serviceStatus");
+      await page.goto("/status");
+      await expect(page.getByText("Não foi possível consultar o estado das fontes de dados.")).toBeVisible();
+    },
+  },
+  {
+    name: "fontes de dados sem histórico",
+    open: async (page) => {
+      await mockServiceStatus(page, EMPTY_SERVICE_STATUS_RESPONSE);
+      await page.goto("/status");
+      await expect(page.getByRole("heading", { name: "Sem dados de uma ou mais fontes" })).toBeVisible();
     },
   },
   {
