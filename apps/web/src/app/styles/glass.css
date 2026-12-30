@@ -670,6 +670,14 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    /* Mesmo quase instantânea, a entrada mostrava um frame fora do sítio, e a câmara do mapa podia medi-lo. */
+    .favorite-save-popup,
+    .journey-destination-options,
+    .map-summary,
+    .map-details {
+      animation: none;
+    }
+
     .menu-item:active,
     .main-menu .icon-button:active,
     .main-menu .network-switch:active,

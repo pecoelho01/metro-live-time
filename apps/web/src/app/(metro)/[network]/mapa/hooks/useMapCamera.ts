@@ -208,7 +208,7 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
       const pitch = targetAnglesRef.current?.pitch ?? map?.getPitch() ?? 0;
       setIsTilted(pitch >= TILTED_MINIMUM_PITCH);
     }
-    function handleResize() {
+    function reframe() {
       const container = map?.getContainer();
       // Escondido ou já retirado da página, o mapa não tem tamanho e não há câmara que enquadre a rede.
       const framedLine = framedLineRef.current;
@@ -217,11 +217,13 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
       }
     }
 
+    // Criado durante a hidratação, o mapa mediu os controlos com o resumo ainda aberto e os créditos escondidos.
+    reframe();
     map.on("dragstart", stopFollowing);
     map.on("movestart", handleMoveStart);
     map.on("moveend", handleMoveEnd);
     map.on("pitchend", handlePitchEnd);
-    map.on("resize", handleResize);
+    map.on("resize", reframe);
     map.on("zoomend", handleZoomEnd);
     canvasContainer.addEventListener("pointerdown", handlePointerDown);
     canvasContainer.addEventListener("keydown", handleKeyDown);
@@ -233,7 +235,7 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
       map.off("movestart", handleMoveStart);
       map.off("moveend", handleMoveEnd);
       map.off("pitchend", handlePitchEnd);
-      map.off("resize", handleResize);
+      map.off("resize", reframe);
       map.off("zoomend", handleZoomEnd);
       canvasContainer.removeEventListener("pointerdown", handlePointerDown);
       canvasContainer.removeEventListener("keydown", handleKeyDown);
