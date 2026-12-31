@@ -82,7 +82,11 @@ export function useFavoriteDepartures(
     }
 
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDepartures(createLoadingStates(stations, network));
+    setDepartures((current) => ({
+      ...createLoadingStates(stations, network),
+      // Ao acrescentar ou remover um favorito, os outros mantêm os seus tempos.
+      ...Object.fromEntries(stations.flatMap(({ code }) => (current[code] ? [[code, current[code]]] : []))),
+    }));
     refreshAllStations();
 
     const timer = window.setInterval(refreshVisibleStations, FAVORITE_DEPARTURES_REFRESH_MS);

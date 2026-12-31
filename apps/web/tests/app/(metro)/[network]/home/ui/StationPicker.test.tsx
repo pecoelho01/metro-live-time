@@ -590,3 +590,59 @@ describe("cartões dos grupos", () => {
     expect(document.activeElement?.id).toBe("station-search");
   });
 });
+
+describe("favoritos à espera dos primeiros tempos", () => {
+  const waiting: FavoriteDepartureState = { groups: [], loading: true, estimatedFallback: false, isClosed: false };
+  const stations = [multiLineStation, station];
+  const groups = [{
+    id: "commute",
+    name: "Deslocação",
+    stationCodes: stations.map((favorite) => favorite.code),
+    stationDirections: { [multiLineStation.code]: "Amarela toward-start" },
+  }];
+  const departureStates = Object.fromEntries(stations.map((favorite) => [favorite.code, waiting]));
+
+  function renderWaitingFavorites(overrides: Partial<ComponentProps<typeof StationPicker>> = {}) {
+    return render(favoritePicker(waiting, undefined, {
+      favoriteStations: stations,
+      favoriteGroups: groups,
+      favoriteDepartures: departureStates,
+      ...overrides,
+    }));
+  }
+
+  it("mostra um comboio em cada favorito e um só texto, sem dizer que são tempos reais", () => {
+    renderWaitingFavorites();
+
+    expect(document.querySelectorAll(".waiting-mini-track")).toHaveLength(2);
+    expect(screen.getAllByRole("status").map((status) => status.textContent)).toEqual(["À procura dos próximos metros…"]);
+    expect(screen.queryByText("Tempo real")).toBeNull();
+    expect(screen.queryByLabelText("Tempos em tempo real")).toBeNull();
+    expect(screen.queryByText("…")).toBeNull();
+    document.querySelectorAll(".favorite-times").forEach((times) => {
+      expect(times.getAttribute("aria-hidden")).toBe("true");
+    });
+  });
+
+  it("usa a linha do sentido guardado ou a primeira da estação", () => {
+    renderWaitingFavorites();
+
+    const trainClasses = Array.from(document.querySelectorAll(".waiting-train"), (train) => train.className);
+    // Campo Grande tem o sentido Amarela guardado; Marquês de Pombal não tem sentido guardado.
+    expect(trainClasses).toEqual(["waiting-train line-yellow", "waiting-train line-blue"]);
+  });
+
+  it("no Porto não mostra comboios nem o texto da espera", () => {
+    const porto = getNetworkById("porto");
+    const [portoStation] = porto.stations;
+    renderWaitingFavorites({
+      network: porto,
+      favoriteStations: [portoStation],
+      favoriteGroups: [{ id: "commute", name: "Deslocação", stationCodes: [portoStation.code] }],
+      favoriteDepartures: { [portoStation.code]: waiting },
+    });
+
+    expect(document.querySelector(".waiting-mini-track")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});

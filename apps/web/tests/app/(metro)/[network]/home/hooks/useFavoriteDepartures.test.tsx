@@ -184,6 +184,39 @@ describe("tempos dos favoritos", () => {
     expect(result.current.MP).toMatchObject({ loading: false, estimatedFallback: true });
   });
 
+  it("uma atualização não volta a pôr um favorito sem partidas à espera", async () => {
+    // De madrugada não há comboios, nem reais nem no horário.
+    vi.setSystemTime(new Date("2026-01-15T02:30:00Z"));
+    stubFetch(() => Response.json({ resposta: [] }));
+    const { result } = renderFavorites(["MP"]);
+    await advance(0);
+    expect(result.current.MP).toMatchObject({ groups: [], loading: false });
+
+    stubFetch((_url, signal) => pendingUntilAborted(signal));
+    await advance(REFRESH_MS);
+
+    expect(result.current.MP.loading).toBe(false);
+  });
+
+  it("ao mudar a lista, só o favorito novo fica à espera", async () => {
+    stubFetch(() => Response.json({ resposta: [MARQUES_RECORD] }));
+    const { result, rerender } = renderHook(({ stations }) => useFavoriteDepartures(stations, lisbon), {
+      initialProps: { stations: stationsOf(lisbon, ["MP"]) },
+    });
+    await advance(0);
+    stubFetch((_url, signal) => pendingUntilAborted(signal));
+
+    rerender({ stations: stationsOf(lisbon, ["MP", "SA"]) });
+
+    expect(result.current.MP.loading).toBe(false);
+    expect(liveSeconds(result, "MP")).toEqual([89]);
+    expect(result.current.SA.loading).toBe(true);
+
+    rerender({ stations: stationsOf(lisbon, ["SA"]) });
+
+    expect(Object.keys(result.current)).toEqual(["SA"]);
+  });
+
   it("não faz pedidos com o separador escondido", async () => {
     const requests = stubFetch(() => Response.json(NETWORK_PAYLOAD));
     renderFavorites(["MP", "SA"]);
