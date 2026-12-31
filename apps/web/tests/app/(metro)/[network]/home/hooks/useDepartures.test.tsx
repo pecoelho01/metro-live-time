@@ -293,3 +293,21 @@ describe("pedido partilhado entre a página inicial e a página da estação", (
     expect(result.current).toMatchObject({ loading: false, estimatedFallback: false });
   });
 });
+
+describe("circulação encerrada na estação", () => {
+  it("fica sem estimativas, recupera no ciclo seguinte e volta a estimar numa falha posterior", async () => {
+    fetchMock.mockImplementation(async () => Response.json({ resposta: [], isClosed: true }));
+    const { result } = await renderDepartures();
+    expect(result.current).toMatchObject({ isClosed: true, estimatedFallback: false, groups: [] });
+    expect(result.current.updatedAt).not.toBeNull();
+
+    fetchMock.mockImplementation(async () => Response.json(marquesDePombalWaiting));
+    await advance(REFRESH_MS);
+    expect(result.current.isClosed).toBe(false);
+
+    fetchMock.mockImplementation(async () => Response.json({}, { status: 503 }));
+    await advance(REFRESH_MS);
+    expect(result.current).toMatchObject({ isClosed: false, estimatedFallback: true });
+    expect(result.current.groups).not.toHaveLength(0);
+  });
+});

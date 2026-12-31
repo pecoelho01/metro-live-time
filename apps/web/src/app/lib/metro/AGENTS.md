@@ -11,7 +11,7 @@ Ler `.agents/domain/metro-networks.md` antes de alterar esta pasta.
 - `lisbon/tracks.ts`: traçado real das linhas de Lisboa e paragem de cada estação, usados pelo mapa 3D. Gerado a partir do OpenStreetMap.
 - `routing.ts`: conversão entre estações e slugs de URL (`stationSlug`, `stationFromSlug`). Só os slugs de `stationSlug` são endereços válidos; os códigos de estação devolvem 404.
 - `line-status.ts`: validação da resposta do estado das linhas de Lisboa, usada pelo servidor e pelo cliente. Basta uma linha com estado para a resposta ser válida.
-- `waiting.ts`: validação da resposta de tempos de espera e filtro dos registos de uma estação, usados pelo servidor e pelo cliente. A resposta de toda a rede tem de ser filtrada antes de `createDepartureGroups`, que não separa estações.
+- `waiting.ts`: validação da resposta de tempos de espera e filtro dos registos de uma estação, usados pelo servidor e pelo cliente. A resposta de toda a rede tem de ser filtrada antes de `createDepartureGroups`, que não separa estações. O campo `isClosed` indica que o Metro tem a circulação encerrada (ver `.agents/domain/metro-networks.md`).
 
 ## Regras
 

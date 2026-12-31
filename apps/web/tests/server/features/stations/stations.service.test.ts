@@ -34,6 +34,32 @@ describe("serviço de partidas", () => {
     await expect(service.getDepartures("AP")).resolves.toEqual(stationResponse);
   });
 
+  it("com a circulação encerrada faz um só pedido e não pede a estação", async () => {
+    const fetchWaitingTimes = vi.fn<StationsGateway["fetchWaitingTimes"]>()
+      .mockResolvedValue({ resposta: "Circulação encerrada", codigo: "200" });
+    const service = new StationsService({ fetchWaitingTimes });
+
+    await expect(service.getDepartures("AP")).resolves.toEqual({ resposta: [], isClosed: true });
+    await expect(service.getDepartures("ALL")).resolves.toEqual({ resposta: [], isClosed: true });
+    expect(fetchWaitingTimes.mock.calls).toEqual([["ALL", 4_000]]);
+  });
+
+  it("indica o encerramento vindo da estação quando a rede falha", async () => {
+    const { service } = createService({}, { resposta: "Circulação encerrada" });
+
+    await expect(service.getDepartures("AP")).resolves.toEqual({ resposta: [], isClosed: true });
+  });
+
+  it("não fecha a rede com a frase de uma estação quando há registos de outras", async () => {
+    const networkResponse = { resposta: [{ stop_id: "MP", tempoChegada1: 90 }] };
+    const { service } = createService(networkResponse, { resposta: "Circulação encerrada" });
+
+    await expect(service.getDepartures("AP")).rejects.toMatchObject({
+      status: 502,
+      payload: { error: "invalid_metro_response" },
+    });
+  });
+
   it("devolve um registo sem tempo, como fora do horário", async () => {
     const response = { resposta: [{ stop_id: "AP", tempoChegada1: "--" }], codigo: "200" };
     const { service } = createService(response, response);

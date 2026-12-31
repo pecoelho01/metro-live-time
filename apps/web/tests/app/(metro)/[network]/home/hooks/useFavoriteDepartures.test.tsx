@@ -209,6 +209,25 @@ describe("tempos dos favoritos", () => {
     expect(requests.urls()).toEqual(["/api/waiting/ALL"]);
   });
 
+  it("com a circulação encerrada não estima, recupera e volta a estimar numa falha", async () => {
+    let respond = () => Response.json({ resposta: [], isClosed: true });
+    stubFetch(() => respond());
+    const { result } = renderFavorites(["MP", "SA"]);
+
+    await advance(0);
+    expect(result.current.MP).toEqual({ groups: [], loading: false, estimatedFallback: false, isClosed: true });
+    expect(result.current.SA).toEqual(result.current.MP);
+
+    respond = () => Response.json(NETWORK_PAYLOAD);
+    await advance(REFRESH_MS);
+    expect(result.current.MP.isClosed).toBe(false);
+    expect(liveSeconds(result, "MP")).toEqual([89]);
+
+    respond = () => Response.json({}, { status: 503 });
+    await advance(REFRESH_MS);
+    expect(result.current.MP).toMatchObject({ isClosed: false, estimatedFallback: true });
+  });
+
   it("no Porto mostra estimativas sem pedidos", async () => {
     const requests = stubFetch(() => Response.json(NETWORK_PAYLOAD));
     const codes = porto.stations.slice(0, 2).map((station) => station.code);

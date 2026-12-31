@@ -36,6 +36,7 @@ function emptyDepartures(): DeparturesViewState {
     groups: [],
     loading: false,
     estimatedFallback: false,
+    isClosed: false,
     updatedAt: null,
     refresh: vi.fn(async () => undefined),
   };
@@ -410,6 +411,7 @@ function favoriteDeparturesWithSources(sources: Record<string, DepartureSource>)
   return {
     loading: false,
     estimatedFallback: !Object.values(sources).includes("live"),
+    isClosed: false,
     groups: Object.entries(sources).map(([destination, source]) => ({
       directionKey: destination,
       line: "Amarela",
@@ -441,10 +443,20 @@ function estimatedSection(destinations: string[]) {
 }
 
 describe("tempos nos favoritos", () => {
+  it("indica o metro encerrado num favorito, sem o rótulo dos tempos", () => {
+    renderFavorite({ groups: [], loading: false, estimatedFallback: false, isClosed: true });
+
+    expect(screen.getByText("Metro encerrado")).toBeTruthy();
+    expect(screen.queryByText("Sem tempos")).toBeNull();
+    expect(screen.queryByText("Tempo real")).toBeNull();
+    expect(screen.queryByLabelText("Tempos em tempo real")).toBeNull();
+  });
+
   it("aplica a cor da linha aos tempos Amarela e Verde", () => {
     const favoriteDepartures: FavoriteDepartureState = {
       loading: false,
       estimatedFallback: false,
+      isClosed: false,
       groups: [
         {
           directionKey: "Amarela toward-start",

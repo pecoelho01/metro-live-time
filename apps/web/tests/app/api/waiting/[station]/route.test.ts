@@ -105,6 +105,17 @@ describe("Route Handler dos tempos de espera", () => {
     expect(transport.request).not.toHaveBeenCalled();
   });
 
+  it.each(["ALL", "AP"])("para %s, indica a circulação encerrada com um só pedido", async (station) => {
+    transport.bodies.push(JSON.stringify({ resposta: "Circulação encerrada", codigo: "200" }));
+
+    const response = await requestStation(station);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("s-maxage=5");
+    await expect(response.json()).resolves.toStrictEqual({ resposta: [], isClosed: true });
+    expect(requestedPaths()).toEqual(["Estacao/todos"]);
+  });
+
   it("aceita uma estação em minúsculas e uma lista vazia", async () => {
     const emptyWaiting = JSON.stringify({ resposta: [], codigo: "200" });
     transport.bodies.push(emptyWaiting, emptyWaiting);

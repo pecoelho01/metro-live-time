@@ -1,4 +1,9 @@
-import { EMPTY_WAITING_RESPONSE, mockDistantPlace, mockPlacesNotConfigured } from "../fixtures/api-mocks";
+import {
+  CLOSED_WAITING_RESPONSE,
+  EMPTY_WAITING_RESPONSE,
+  mockDistantPlace,
+  mockPlacesNotConfigured,
+} from "../fixtures/api-mocks";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import { destinationOptions, planJourney, planJourneyToOceanario, PLANNER_MAINTENANCE_REASON } from "../helpers/journey";
@@ -139,6 +144,14 @@ test.describe("planeador de viagem (dados)", () => {
   test("avisa que o metro de Lisboa está fechado, sem horas nem esperas", async ({ page }) => {
     await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
     await page.clock.setFixedTime(CLOSED_METRO_INSTANT);
+
+    await planJourneyToOceanario(page);
+
+    await expectClosedMetro(page, "Marquês de Pombal");
+  });
+
+  test("com a circulação encerrada ao meio-dia, avisa que o metro está fechado", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
 
     await planJourneyToOceanario(page);
 

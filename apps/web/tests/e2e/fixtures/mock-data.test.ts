@@ -22,8 +22,9 @@ import { autocompleteGooglePlaces } from "@/server/features/places/places.servic
 import type { GooglePlaceDetailsResult, GooglePlacePredictionResult } from "@/server/features/places/places.types";
 import { parseCatalogStationExits } from "@/server/features/station-exits/station-exits.mapper";
 import { isLineStatusPayload } from "@/app/lib/metro/line-status";
-import { isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
 import {
+  CLOSED_WAITING_RESPONSE,
   EMPTY_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
   LONG_WAITING_RESPONSE,
@@ -221,6 +222,11 @@ describe("dados de mock dos testes e2e", () => {
     const interruptedLines = lines.filter(({ value }) => isLineInterrupted(value));
 
     expect(interruptedLines.map(({ line }) => line)).toEqual(["Verde"]);
+  });
+
+  it("a resposta de circulação encerrada segue o contrato e não gera partidas", () => {
+    expect(isClosedWaitingPayload(CLOSED_WAITING_RESPONSE)).toBe(true);
+    expect(createDepartureGroups(CLOSED_WAITING_RESPONSE, marquesDePombal, lisbon, NOON_IN_LISBON)).toEqual([]);
   });
 
   it("a resposta da rede junta as estações sem acrescentar comboios ao mapa", () => {

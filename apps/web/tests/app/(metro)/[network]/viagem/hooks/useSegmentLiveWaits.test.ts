@@ -69,7 +69,7 @@ describe("tempos reais dos troços da viagem", () => {
     const hook = renderHook(() => useSegmentLiveWaits(result, lisbon));
 
     await advance(0);
-    expect(hook.result.current).toEqual({ 0: [89], 1: [200] });
+    expect(hook.result.current).toEqual({ waitsBySegment: { 0: [89], 1: [200] }, isClosed: false });
     expect(requests.urls()).toEqual(["/api/waiting/ALL"]);
 
     await advance(REFRESH_MS);
@@ -83,7 +83,7 @@ describe("tempos reais dos troços da viagem", () => {
 
     await advance(0);
 
-    expect(hook.result.current).toEqual({ 0: [89] });
+    expect(hook.result.current).toEqual({ waitsBySegment: { 0: [89] }, isClosed: false });
     expect(requests.urls()).toEqual(["/api/waiting/MP"]);
   });
 
@@ -106,7 +106,7 @@ describe("tempos reais dos troços da viagem", () => {
 
     await advance(0);
 
-    expect(hook.result.current).toEqual({ 0: waits });
+    expect(hook.result.current).toEqual({ waitsBySegment: { 0: waits }, isClosed: false });
   });
 
   it("ignora o comboio parcial e mantém o seguinte, que chega ao destino", async () => {
@@ -118,7 +118,7 @@ describe("tempos reais dos troços da viagem", () => {
 
     await advance(0);
 
-    expect(hook.result.current).toEqual({ 0: [480] });
+    expect(hook.result.current).toEqual({ waitsBySegment: { 0: [480] }, isClosed: false });
   });
 
   it("um troço sem dados na resposta fica sem tempos reais", async () => {
@@ -128,7 +128,7 @@ describe("tempos reais dos troços da viagem", () => {
 
     await advance(0);
 
-    expect(hook.result.current).toEqual({ 0: [89], 1: [] });
+    expect(hook.result.current).toEqual({ waitsBySegment: { 0: [89], 1: [] }, isClosed: false });
     expect(requests.urls()).toEqual(["/api/waiting/ALL"]);
   });
 
@@ -142,8 +142,22 @@ describe("tempos reais dos troços da viagem", () => {
 
     await advance(0);
 
-    expect(hook.result.current).toEqual({ 0: [89], 1: [] });
+    expect(hook.result.current).toEqual({ waitsBySegment: { 0: [89], 1: [] }, isClosed: false });
     expect(requests.urls()).toEqual(["/api/waiting/ALL", "/api/waiting/MP", "/api/waiting/SA"]);
+  });
+
+  it("indica a circulação encerrada e deixa de o fazer quando reabre", async () => {
+    let payload: unknown = { resposta: [], isClosed: true };
+    stubFetch(() => Response.json(payload));
+    const result = journey([YELLOW_SEGMENT, RED_SEGMENT]);
+    const hook = renderHook(() => useSegmentLiveWaits(result, lisbon));
+
+    await advance(0);
+    expect(hook.result.current).toEqual({ waitsBySegment: { 0: [], 1: [] }, isClosed: true });
+
+    payload = NETWORK_PAYLOAD;
+    await advance(REFRESH_MS);
+    expect(hook.result.current).toEqual({ waitsBySegment: { 0: [89], 1: [200] }, isClosed: false });
   });
 
   it("não faz pedidos com o separador escondido", async () => {

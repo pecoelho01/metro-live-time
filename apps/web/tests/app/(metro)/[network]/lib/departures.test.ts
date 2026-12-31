@@ -255,6 +255,12 @@ describe("respostas inválidas de tempos", () => {
     expect(departures.filter((departure) => departure.source !== "estimated")).toEqual([]);
   });
 
+  it("não mostra partidas, nem estimadas, com a circulação encerrada", () => {
+    const closed = { resposta: [], isClosed: true };
+
+    expect(createDepartureGroups(closed, station, network, SERVICE_HOURS_INSTANT)).toEqual([]);
+  });
+
   it("mantém o formato antigo com minutos legíveis", () => {
     const groups = createDepartureGroups(
       { resposta: [{ ...record, tempoEspera: "3 min" }] },
