@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
+import { getNetworkById } from "@/app/lib/metro/config";
+import { averageHeadwaySeconds } from "@/app/lib/metro/timetable";
 import {
+  CLOSED_WAITING_RESPONSE,
   EMPTY_WAITING_RESPONSE,
   MAP_STYLES_URL,
   mockApiFailure,
@@ -65,6 +68,28 @@ test.describe("mapa da rede (dados)", () => {
     await expect(dashboard.locator(".map-elevator-metric")).toContainText("80%");
     await expect(dashboard).toContainText("Atualizado às 12:00");
   });
+
+  // Os valores esperados vêm da tabela, para o teste não mudar quando o Metro publica um horário novo.
+  const lisbon = getNetworkById("lisbon");
+  const noonFrequencies = lisbon.statusLines.map((line) => (
+    `${Math.round(averageHeadwaySeconds(lisbon.timetable!, line, SERVICE_HOURS_INSTANT)! / 60)} min`
+  ));
+  for (const { when, instant, frequencies } of [
+    { when: "ao meio-dia de um dia útil", instant: SERVICE_HOURS_INSTANT, frequencies: noonFrequencies },
+    { when: "com o metro fechado", instant: NIGHT_INSTANT, frequencies: ["–", "–", "–", "–"] },
+  ]) {
+    test(`mostra a frequência prevista no horário ${when}`, async ({ page }) => {
+      await page.clock.setFixedTime(instant);
+
+      await page.goto("/lisboa/mapa");
+      // Num ecrã pequeno, o resumo começa fechado.
+      const summary = page.getByRole("region", { name: "Resumo operacional" });
+      const toggle = summary.getByRole("button", { name: /comboios/ });
+      if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+
+      await expect(summary.locator(".map-frequency-pill strong")).toHaveText(frequencies);
+    });
+  }
 
   for (const width of TABLET_WIDTHS_PX) {
     test(`mostra as frequências das linhas sem sobreposição a ${width} px`, async ({ page }) => {
@@ -203,6 +228,16 @@ test.describe("mapa da rede (dados)", () => {
       await expect(page.locator(".map-live-dot")).toHaveClass(/map-live-dot--off/);
     });
   }
+
+  test("com a circulação encerrada ao meio-dia, diz que o metro está fechado e não mostra comboios", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
+
+    await page.goto("/lisboa/mapa");
+
+    await expect(page.getByText("Metro encerrado.")).toBeVisible();
+    const dashboard = page.getByRole("region", { name: "Resumo operacional" });
+    await expect(dashboard.locator(".map-live-metric")).toContainText("0comboios");
+  });
 
   test("o aviso de falha não impede de tocar nas estações que tapa num ecrã pequeno", async ({ page }) => {
     await mockApiFailure(page, "waiting");

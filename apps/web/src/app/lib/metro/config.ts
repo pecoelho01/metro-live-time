@@ -6,6 +6,7 @@ import {
   lisbonStationCoordinates,
   lisbonStations,
 } from "@/app/lib/metro/lisbon/data";
+import { lisbonTimetable } from "@/app/lib/metro/lisbon/timetable-data";
 import { portoMetroData } from "@/app/lib/metro/porto/data";
 import type { NetworkConfig, NetworkId, NetworkSlug } from "@/app/lib/metro/types";
 
@@ -28,6 +29,7 @@ const networks: Record<NetworkId, NetworkConfig> = {
     lineTerminals: lisbonLineTerminals,
     lineHeadwayMinutes: lisbonLineHeadwayMinutes,
     statusLines: ["Azul", "Amarela", "Verde", "Vermelha"],
+    timetable: lisbonTimetable,
   },
   porto: {
     id: "porto",
@@ -47,6 +49,7 @@ const networks: Record<NetworkId, NetworkConfig> = {
     lineTerminals: portoMetroData.lineTerminals,
     lineHeadwayMinutes: portoMetroData.lineHeadwayMinutes,
     statusLines: ["A", "B", "Bx", "C", "D", "E", "F"],
+    timetable: null,
   },
 };
 

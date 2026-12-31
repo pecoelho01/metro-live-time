@@ -11,6 +11,8 @@ import {
 } from "@/app/(metro)/[network]/lib/departures";
 import { getNetworkById } from "@/app/lib/metro/config";
 
+vi.mock("@/app/lib/metro/lisbon/timetable-data", () => import("../../../../helpers/regular-timetable"));
+
 // Entre as 00:45 e as 06:45 de Lisboa o metro está fechado e as estimativas não criam sentidos.
 const CLOSED_FROM_MINUTES = 45;
 const CLOSED_UNTIL_MINUTES = 6 * 60 + 45;
@@ -176,6 +178,29 @@ describe("partidas", () => {
   });
 });
 
+describe("estimativas pelo horário de Lisboa", () => {
+  const network = getNetworkById("lisbon");
+  const station = network.stations.find((item) => item.code === "MP")!;
+  // Às 10:00, o primeiro comboio no sentido de Odivelas fica no Campo Grande.
+  const morning = new Date("2026-01-15T10:00:00Z");
+
+  it("mostra o destino real de um comboio que fica a meio, no sentido do terminal", () => {
+    const groups = createDepartureGroups([], station, network, morning);
+    const group = groups.find((item) => item.directionKey === "Amarela toward-start")!;
+
+    expect(group).toMatchObject({ destination: "Campo Grande / Odivelas", source: "estimated" });
+    expect(group.trains.map((train) => [train.destinationCode, train.directionDestinationCode, train.seconds]))
+      .toEqual([["CG", "OD", 45], ["OD", "OD", 105], ["CG", "OD", 465]]);
+  });
+
+  it("dá as três esperas seguintes que chegam ao fim do troço", () => {
+    const query = { line: "Amarela", station, destinationCode: "OD", network, now: morning };
+
+    expect(estimateWaitSeconds({ ...query, segmentEndCode: "CG" })).toEqual([45, 105, 465]);
+    expect(estimateWaitSeconds({ ...query, segmentEndCode: "OD" })).toEqual([105, 525, 945]);
+  });
+});
+
 describe("esperas por horário", () => {
   // Meio-dia, antes da abertura, perto do fecho e com o metro fechado.
   const instants = ["12:00", "06:20", "00:55", "03:00"].map((time) => new Date(`2026-01-15T${time}:00Z`));
@@ -190,11 +215,11 @@ describe("esperas por horário", () => {
         for (const line of station.lines) {
           for (const terminal of network.lineTerminals[line]) {
             const group = groups.find((candidate) => (
-              candidate.line === line && candidate.trains[0].destinationCode === terminal
+              candidate.line === line && candidate.trains[0].directionDestinationCode === terminal
             ));
             const stationPageWaits = group?.trains.map((train) => train.seconds) ?? [];
 
-            expect(estimateWaitSeconds(line, station, terminal, network, now)).toEqual(stationPageWaits);
+            expect(estimateWaitSeconds({ line, station, destinationCode: terminal, network, now })).toEqual(stationPageWaits);
           }
         }
       }
@@ -253,6 +278,12 @@ describe("respostas inválidas de tempos", () => {
 
     expect(departures).not.toEqual([]);
     expect(departures.filter((departure) => departure.source !== "estimated")).toEqual([]);
+  });
+
+  it("não mostra partidas, nem estimadas, com a circulação encerrada", () => {
+    const closed = { resposta: [], isClosed: true };
+
+    expect(createDepartureGroups(closed, station, network, SERVICE_HOURS_INSTANT)).toEqual([]);
   });
 
   it("mantém o formato antigo com minutos legíveis", () => {

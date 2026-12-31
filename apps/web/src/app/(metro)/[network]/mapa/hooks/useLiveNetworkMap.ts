@@ -15,7 +15,7 @@ import {
   type MapSelectionAction,
 } from "@/app/(metro)/[network]/mapa/lib/map-selection";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
-import { isWaitingPayload } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, isWaitingPayload } from "@/app/lib/metro/waiting";
 
 const LIVE_REFRESH_INTERVAL_MS = 10_000;
 // Atualiza o relógio várias vezes por segundo para animar a posição estimada dos comboios.
@@ -91,9 +91,13 @@ function useLiveResponses({ network, followedTrainLink, preferredStationCode, di
 
   const acceptPayload = useEffectEvent((payload: unknown, link: LinkedTrain | null) => {
     const fetchedAt = Date.now();
-    const trains = liveTrainsFromPayload(payload, network, { fetchedAt });
-    const canGlide = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    dispatch({ type: "response", trains, link, options: { now: fetchedAt, canGlide } });
+    if (isClosedWaitingPayload(payload)) {
+      dispatch({ type: "closed", now: fetchedAt });
+    } else {
+      const trains = liveTrainsFromPayload(payload, network, { fetchedAt });
+      const canGlide = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      dispatch({ type: "response", trains, link, options: { now: fetchedAt, canGlide } });
+    }
     setWaitingPayload(payload);
     setError(false);
   });
@@ -110,13 +114,15 @@ function useLiveResponses({ network, followedTrainLink, preferredStationCode, di
       onPayload: (payload) => acceptPayload(payload, link),
       onFailure: () => {
         setError(true);
+        // Sem resposta, já não se sabe se o metro continua encerrado: os cartões voltam ao horário.
+        setWaitingPayload((current: unknown) => (isClosedWaitingPayload(current) ? null : current));
         dispatch({ type: "failure", now: Date.now() });
       },
       onSettled: () => setLoading(false),
     });
   }, [followedTrainLink, network, preferredStationCode, dispatch, supportsLiveMap]);
 
-  return { waitingPayload, loading, error };
+  return { waitingPayload, isClosed: isClosedWaitingPayload(waitingPayload), loading, error };
 }
 
 /** Pede já os tempos da rede e repete; devolve a função que para e ignora os pedidos em curso. */

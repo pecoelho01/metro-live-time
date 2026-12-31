@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJourney } from "@/app/(metro)/[network]/viagem/lib/journey-service";
 import type { ResolvedDestinationSuggestion } from "@/app/(metro)/[network]/viagem/lib/types";
 import { JourneyResults } from "@/app/(metro)/[network]/viagem/ui/JourneyResults";
 import { getNetworkById } from "@/app/lib/metro/config";
 import type { NetworkConfig } from "@/app/lib/metro/types";
+
+vi.mock("@/app/lib/metro/lisbon/timetable-data", () => import("../../../../../helpers/regular-timetable"));
 
 beforeEach(() => {
   // Meio-dia em Lisboa: o resultado não pode depender da hora a que os testes correm.
@@ -189,6 +191,15 @@ describe("aviso de falta de comboios", () => {
     expect(notice.textContent).toMatch(new RegExp(`A esta hora, a linha ${line}, sentido .+, já não passa em ${origin}\\.`));
     expect(notice.textContent).not.toContain("fechado");
     expect(screen.getByText("Sem comboios")).toBeTruthy();
+    expectNoTimes(container);
+  });
+
+  it("diz que o metro está fechado ao meio-dia quando a API o indica", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ resposta: [], isClosed: true })));
+    const { container } = await renderAt("12:00", lisbon, "Marquês de Pombal", "Oriente");
+
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("O metro está fechado"));
+    expect(screen.getByText("Metro fechado")).toBeTruthy();
     expectNoTimes(container);
   });
 

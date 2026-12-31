@@ -3,22 +3,36 @@
 import { useEffect, useState } from "react";
 import {
   createDepartureGroups,
-  directionSide,
+  isTrainReaching,
   type Departure,
 } from "@/app/(metro)/[network]/lib/departures";
 import { requestWaitingTimes } from "@/app/(metro)/[network]/lib/waiting-requests";
 import type { JourneySegment } from "@/app/(metro)/[network]/viagem/lib/journey-planner";
 import type { JourneyResult } from "@/app/(metro)/[network]/viagem/lib/types";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
+import { isClosedWaitingPayload } from "@/app/lib/metro/waiting";
 
 const LIVE_REFRESH_INTERVAL_MS = 10_000;
 const MAXIMUM_LIVE_WAITS_PER_SEGMENT = 3;
 
+interface SegmentLiveWaits {
+  waitsBySegment: Record<number, number[]>;
+  isClosed: boolean;
+}
+
+interface SegmentWaits {
+  waits: number[];
+  isClosed: boolean;
+}
+
+const NO_LIVE_WAITS: SegmentLiveWaits = { waitsBySegment: {}, isClosed: false };
+const NO_SEGMENT_WAITS: SegmentWaits = { waits: [], isClosed: false };
+
 export function useSegmentLiveWaits(
   result: JourneyResult,
   network: NetworkConfig,
-): Record<number, number[]> {
-  const [liveWaits, setLiveWaits] = useState<Record<number, number[]>>({});
+): SegmentLiveWaits {
+  const [liveWaits, setLiveWaits] = useState<SegmentLiveWaits>(NO_LIVE_WAITS);
 
   useEffect(() => {
     const canUseLiveTimes = (
@@ -29,17 +43,20 @@ export function useSegmentLiveWaits(
     if (!canUseLiveTimes) {
       // Remove tempos da viagem anterior quando o novo percurso não suporta dados em direto.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLiveWaits({});
+      setLiveWaits(NO_LIVE_WAITS);
       return;
     }
 
     const controller = new AbortController();
 
     async function refreshLiveTimes() {
-      const waits = await loadSegmentWaits(result.segments, network, controller.signal);
+      const segmentWaits = await loadSegmentWaits(result.segments, network, controller.signal);
 
       if (!controller.signal.aborted) {
-        setLiveWaits(Object.fromEntries(waits.map((values, index) => [index, values])));
+        setLiveWaits({
+          waitsBySegment: Object.fromEntries(segmentWaits.map((segment, index) => [index, segment.waits])),
+          isClosed: segmentWaits.some((segment) => segment.isClosed),
+        });
       }
     }
 
@@ -66,7 +83,9 @@ function loadSegmentWaits(segments: JourneySegment[], network: NetworkConfig, si
 
   return Promise.all(segments.map((segment, index) => {
     const startStation = startStations[index];
-    return startStation ? getLiveWaits(segment, startStation, loadStationPayload(startStation.code), network) : [];
+    return startStation
+      ? getLiveWaits(segment, startStation, loadStationPayload(startStation.code), network)
+      : NO_SEGMENT_WAITS;
   }));
 }
 
@@ -79,30 +98,27 @@ async function getLiveWaits(
   startStation: Station,
   payloadRequest: Promise<unknown>,
   network: NetworkConfig,
-): Promise<number[]> {
+): Promise<SegmentWaits> {
   try {
     const payload = await payloadRequest;
     const segmentEndCode = segment.codes.at(-1) ?? "";
-    const segmentSide = directionSide(segment.line, startStation.code, segmentEndCode, network);
 
     function isLiveTrainReachingSegmentEnd(train: Departure) {
       if (train.source !== "live" || train.line !== segment.line) return false;
 
       // O destino real, e não o terminal da direção, porque o comboio pode terminar a meio da linha.
-      // Um destino desconhecido não tem sentido na linha e é excluído: não há garantia de que lá chegue.
-      const trainDestination = train.destinationCode;
-      return trainDestination === segmentEndCode
-        || directionSide(segment.line, segmentEndCode, trainDestination, network) === segmentSide;
+      return isTrainReaching(segment.line, startStation.code, segmentEndCode, train.destinationCode, network);
     }
 
-    return createDepartureGroups(payload, startStation, network)
+    const waits = createDepartureGroups(payload, startStation, network)
       .flatMap((group) => group.trains)
       .filter(isLiveTrainReachingSegmentEnd)
       .flatMap((train) => (train.seconds == null ? [] : [train.seconds]))
       .sort((left, right) => left - right)
       .slice(0, MAXIMUM_LIVE_WAITS_PER_SEGMENT);
+    return { waits, isClosed: isClosedWaitingPayload(payload) };
   } catch {
     // Sem tempos em direto, a viagem continua a mostrar apenas a estimativa.
-    return [];
+    return NO_SEGMENT_WAITS;
   }
 }

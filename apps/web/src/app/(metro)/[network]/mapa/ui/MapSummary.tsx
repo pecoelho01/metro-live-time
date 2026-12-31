@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { hasServiceStarted } from "@/app/(metro)/[network]/lib/departures";
 import { liveUpdateLabel, type LiveDataStatus } from "@/app/(metro)/[network]/mapa/lib/live-data-status";
 import { ElevatorStatisticsCard } from "@/app/(metro)/[network]/mapa/ui/ElevatorStatisticsCard";
+import { averageHeadwaySeconds } from "@/app/lib/metro/timetable";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
 // Estreito ou baixo: nesses ecrãs, o resumo aberto tapava o mapa.
@@ -26,6 +28,42 @@ export function useMapSummary() {
   return { isCompact, isOpen: choice ?? !isCompact, setOpen: setChoice };
 }
 
+const MINUTE_MS = 60_000;
+
+function subscribeToMinute(listener: () => void) {
+  const timer = window.setInterval(listener, MINUTE_MS);
+  return () => window.clearInterval(timer);
+}
+
+function currentMinute() {
+  return Math.floor(Date.now() / MINUTE_MS);
+}
+
+/**
+ * Minutos entre comboios de cada linha, ou `null` sem comboios. Com horário oficial, muda com a hora; só o browser
+ * a conhece, por isso o HTML do servidor não mostra valores. O mapa redesenha várias vezes por segundo e o
+ * cálculo só se repete a cada minuto.
+ */
+function useLineFrequencies(network: NetworkConfig, isClosed: boolean): Record<string, number | null> {
+  const minute = useSyncExternalStore(subscribeToMinute, currentMinute, () => null);
+
+  return useMemo(() => {
+    const now = minute === null ? null : new Date(minute * MINUTE_MS);
+
+    function lineFrequency(line: string) {
+      const { timetable } = network;
+      if (!timetable) return network.lineHeadwayMinutes[line];
+      // Antes da abertura, a hora das 06:00 já teria intervalos das primeiras partidas.
+      if (isClosed || !now || !hasServiceStarted(now)) return null;
+
+      const seconds = averageHeadwaySeconds(timetable, line, now);
+      return seconds === null ? null : Math.max(1, Math.round(seconds / 60));
+    }
+
+    return Object.fromEntries(network.statusLines.map((line) => [line, lineFrequency(line)]));
+  }, [network, isClosed, minute]);
+}
+
 export function MapSummary({ network, trainCount, selectedLine, status, updatedAt, isOpen, onToggle }: {
   network: NetworkConfig;
   /** Comboios da linha escolhida, ou da rede toda. */
@@ -37,6 +75,7 @@ export function MapSummary({ network, trainCount, selectedLine, status, updatedA
   onToggle: () => void;
 }) {
   const hasNoData = status === "loading" || status === "unavailable" || status === "expired";
+  const frequencies = useLineFrequencies(network, status === "closed");
 
   return (
     <section className="map-summary" aria-label="Resumo operacional">
@@ -58,7 +97,7 @@ export function MapSummary({ network, trainCount, selectedLine, status, updatedA
               <span className="map-frequency-pill" key={line}>
                 <span className={`network-map__filter-dot ${network.lineClass[line] || ""}`} />
                 <small>{line}</small>
-                <strong>{network.lineHeadwayMinutes[line]} min</strong>
+                <strong>{frequencies[line] === null ? "–" : `${frequencies[line]} min`}</strong>
               </span>
             ))}
           </div>

@@ -531,3 +531,55 @@ describe("comboio selecionado sem dados", () => {
     expect(result.current.selectedTrain?.id).toBe(FOLLOWED_TRAIN_ID);
   });
 });
+
+describe("circulação encerrada no mapa", () => {
+  const trainPayload = { resposta: [{ stop_id: "MP", linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: 60 }] };
+
+  afterEach(() => respondWith(EMPTY_PAYLOAD));
+
+  it("retira logo os comboios, sem aviso de comboio perdido, e repõe-nos na resposta seguinte", async () => {
+    respondWith(trainPayload);
+    const { result } = await renderMap("lisbon");
+    act(() => result.current.selectTrain(result.current.trains[0]));
+
+    respondWith({ resposta: [], isClosed: true });
+    await advance(REFRESH_MS);
+
+    expect(result.current).toMatchObject({
+      isClosed: true,
+      error: false,
+      trains: [],
+      selectedTrain: null,
+      hasLostTrain: false,
+    });
+    expect(result.current.updatedAt).not.toBeNull();
+
+    respondWith(trainPayload);
+    await advance(REFRESH_MS);
+
+    expect(result.current.isClosed).toBe(false);
+    expect(result.current.trains).toHaveLength(1);
+  });
+
+  it("substitui uma falha pelo encerramento", async () => {
+    fetchMock.mockImplementation(async () => Response.json({ error: "upstream_error" }, { status: 503 }));
+    const { result } = await renderMap("lisbon");
+    expect(result.current).toMatchObject({ error: true, isClosed: false });
+
+    respondWith({ resposta: [], isClosed: true });
+    await advance(REFRESH_MS);
+
+    expect(result.current).toMatchObject({ error: false, isClosed: true });
+  });
+
+  it("uma falha depois do encerramento deixa de dar o metro como encerrado", async () => {
+    respondWith({ resposta: [], isClosed: true });
+    const { result } = await renderMap("lisbon");
+    expect(result.current.isClosed).toBe(true);
+
+    fetchMock.mockImplementation(async () => Response.json({ error: "upstream_error" }, { status: 503 }));
+    await advance(REFRESH_MS);
+
+    expect(result.current).toMatchObject({ error: true, isClosed: false, waitingPayload: null });
+  });
+});

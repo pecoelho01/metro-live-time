@@ -2,6 +2,7 @@ import type { HealthCheck, HealthLineCheck, HealthStatus } from "@/app/admin/sta
 import { getNetworkById } from "@/app/lib/metro/config";
 import { hasStatusText } from "@/app/lib/metro/line-status";
 import { destinationLineOptions, destinationLines } from "@/app/lib/metro/lisbon/data";
+import { isClosedWaitingPayload } from "@/app/lib/metro/waiting";
 import { normalizeText } from "@/app/lib/text";
 import { elevatorsService } from "@/server/features/elevators/elevators.service";
 import { lineStatusService } from "@/server/features/line-status/line-status.service";
@@ -92,6 +93,10 @@ async function checkLineStatus(): Promise<CheckResult> {
 
 async function checkWaitingTimes(): Promise<CheckResult> {
   const waitingPayload = await stationsService.getDepartures("ALL");
+  // Sem circulação não há previsões: marcar as linhas como indisponíveis seria um falso alarme.
+  if (isClosedWaitingPayload(waitingPayload)) {
+    return { detail: "Metro encerrado, segundo a API do Metro", status: "available" };
+  }
 
   const realtimeSummary = summarizeRealtimeStations(waitingPayload.resposta);
   const availableLines = realtimeSummary.lineChecks.filter(

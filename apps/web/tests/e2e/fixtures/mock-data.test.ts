@@ -22,8 +22,9 @@ import { autocompleteGooglePlaces } from "@/server/features/places/places.servic
 import type { GooglePlaceDetailsResult, GooglePlacePredictionResult } from "@/server/features/places/places.types";
 import { parseCatalogStationExits } from "@/server/features/station-exits/station-exits.mapper";
 import { isLineStatusPayload } from "@/app/lib/metro/line-status";
-import { isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
 import {
+  CLOSED_WAITING_RESPONSE,
   EMPTY_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
   LONG_WAITING_RESPONSE,
@@ -223,6 +224,11 @@ describe("dados de mock dos testes e2e", () => {
     expect(interruptedLines.map(({ line }) => line)).toEqual(["Verde"]);
   });
 
+  it("a resposta de circulação encerrada segue o contrato e não gera partidas", () => {
+    expect(isClosedWaitingPayload(CLOSED_WAITING_RESPONSE)).toBe(true);
+    expect(createDepartureGroups(CLOSED_WAITING_RESPONSE, marquesDePombal, lisbon, NOON_IN_LISBON)).toEqual([]);
+  });
+
   it("a resposta da rede junta as estações sem acrescentar comboios ao mapa", () => {
     expect(waitingPayloadForStation(NETWORK_WAITING_RESPONSE, marquesDePombal.code)).toEqual(marquesDePombalWaiting);
     expect(waitingPayloadForStation(NETWORK_WAITING_RESPONSE, saldanha.code)).toEqual(saldanhaWaiting);
@@ -283,11 +289,11 @@ describe("dados de mock dos testes e2e", () => {
   it("os tempos parciais só têm um sentido real; os restantes são estimados", () => {
     const groups = createDepartureGroups(PARTIAL_WAITING_RESPONSE, marquesDePombal, lisbon, NOON_IN_LISBON);
 
-    expect(groups.map(({ destination, source }) => [destination, source])).toEqual([
-      ["Odivelas", "live"],
-      ["Reboleira", "estimated"],
-      ["Santa Apolónia", "estimated"],
-      ["Rato", "estimated"],
+    expect(groups.map(({ directionKey, source }) => [directionKey, source])).toEqual([
+      ["Amarela toward-start", "live"],
+      ["Azul toward-start", "estimated"],
+      ["Azul toward-end", "estimated"],
+      ["Amarela toward-end", "estimated"],
     ]);
   });
 

@@ -1,4 +1,9 @@
-import { EMPTY_WAITING_RESPONSE, mockDistantPlace, mockPlacesNotConfigured } from "../fixtures/api-mocks";
+import {
+  CLOSED_WAITING_RESPONSE,
+  EMPTY_WAITING_RESPONSE,
+  mockDistantPlace,
+  mockPlacesNotConfigured,
+} from "../fixtures/api-mocks";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test";
 import { destinationOptions, planJourney, planJourneyToOceanario, PLANNER_MAINTENANCE_REASON } from "../helpers/journey";
@@ -8,7 +13,7 @@ const CAIS_DO_SODRE_COORDINATES = "38.7056,-9.1442";
 const CABO_DA_ROCA_COORDINATES = "38.7804,-9.4989";
 const MARQUES_DE_POMBAL_COORDINATES = "38.7246,-9.15";
 // Janeiro em Lisboa (UTC+0): já sem comboios da linha Vermelha no transbordo, e com o metro fechado.
-const LAST_TRAINS_INSTANT = new Date("2026-01-15T00:55:00Z");
+const LAST_TRAINS_INSTANT = new Date("2026-01-15T01:05:00Z");
 const CLOSED_METRO_INSTANT = new Date("2026-01-15T03:00:00Z");
 
 test.describe("planeador de viagem (dados)", () => {
@@ -139,6 +144,14 @@ test.describe("planeador de viagem (dados)", () => {
   test("avisa que o metro de Lisboa está fechado, sem horas nem esperas", async ({ page }) => {
     await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
     await page.clock.setFixedTime(CLOSED_METRO_INSTANT);
+
+    await planJourneyToOceanario(page);
+
+    await expectClosedMetro(page, "Marquês de Pombal");
+  });
+
+  test("com a circulação encerrada ao meio-dia, avisa que o metro está fechado", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
 
     await planJourneyToOceanario(page);
 

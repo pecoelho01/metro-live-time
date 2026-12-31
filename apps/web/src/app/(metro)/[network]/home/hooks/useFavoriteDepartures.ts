@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createDepartureGroups, type DepartureGroup } from "@/app/(metro)/[network]/lib/departures";
 import { requestWaitingTimes } from "@/app/(metro)/[network]/lib/waiting-requests";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
+import { isClosedWaitingPayload } from "@/app/lib/metro/waiting";
 
 const FAVORITE_DEPARTURES_REFRESH_MS = 10_000;
 // O servidor pode demorar até 8 s (4 s pelos tempos de toda a rede e mais 4 s pelos da estação). O limite cobre essa
@@ -14,6 +15,7 @@ export interface FavoriteDepartureState {
   groups: DepartureGroup[];
   loading: boolean;
   estimatedFallback: boolean;
+  isClosed: boolean;
 }
 
 export function useFavoriteDepartures(
@@ -34,11 +36,14 @@ export function useFavoriteDepartures(
 
     async function loadStation(station: Station, payloadRequest: Promise<unknown>, controller: AbortController) {
       try {
-        const groups = createDepartureGroups(await payloadRequest, station, network);
+        const payload = await payloadRequest;
+        const groups = createDepartureGroups(payload, station, network);
+        const isClosed = isClosedWaitingPayload(payload);
         setStationState(station, {
           groups,
           loading: false,
-          estimatedFallback: !groups.some((group) => group.source === "live"),
+          estimatedFallback: !isClosed && !groups.some((group) => group.source === "live"),
+          isClosed,
         });
       } catch {
         // Um pedido substituído por outro mais recente não deve sobrepor o seu resultado.
@@ -96,6 +101,7 @@ function createEstimatedState(station: Station, network: NetworkConfig): Favorit
     groups: createDepartureGroups([], station, network),
     loading: false,
     estimatedFallback: true,
+    isClosed: false,
   };
 }
 
@@ -107,6 +113,7 @@ function createLoadingStates(
     groups: [],
     loading: true,
     estimatedFallback: network.dataMode === "estimated",
+    isClosed: false,
   };
   return Object.fromEntries(stations.map((station) => [station.code, loadingState]));
 }

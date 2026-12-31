@@ -53,3 +53,24 @@ describe("ligação para um comboio no mapa", () => {
     expect(state).toMatchObject({ selectedStation: { code: "MP" }, liveMap: { selectedTrainId: null } });
   });
 });
+
+describe("circulação encerrada", () => {
+  const closed: MapSelectionAction = { type: "closed", now: start + 10_000 };
+
+  it("fecha o comboio seguido sem aviso e mantém a estação aberta", () => {
+    expect(run([response([train], link), closed])).toMatchObject({
+      isTrainUnavailable: false,
+      selectedStation: null,
+      liveMap: { trains: [], selectedTrainId: null, lostTrainAt: null, updatedAt: new Date(start + 10_000) },
+    });
+
+    expect(run([response([train], null), { type: "select-station", station: station! }, closed]).selectedStation?.code).toBe("MP");
+  });
+
+  it("não dá por desaparecido o comboio da ligação e segue-o quando a circulação volta", () => {
+    const state = run([closed]);
+    expect(state.isTrainUnavailable).toBe(false);
+
+    expect(mapSelectionReducer(state, response([train], link, 20)).liveMap.selectedTrainId).toBe(train.id);
+  });
+});

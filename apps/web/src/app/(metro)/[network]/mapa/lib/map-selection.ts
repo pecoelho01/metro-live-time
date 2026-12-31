@@ -35,6 +35,7 @@ export interface MapSelection {
 
 export type MapSelectionAction =
   | { type: "response"; trains: LiveTrain[]; link: LinkedTrain | null; options: UpdateOptions }
+  | { type: "closed"; now: number }
   | { type: "failure"; now: number }
   | { type: "restart-link" }
   | { type: "select-line"; frame: LineFrame }
@@ -57,6 +58,9 @@ export function mapSelectionReducer(state: MapSelection, action: MapSelectionAct
   switch (action.type) {
     case "response":
       return receiveTrains(state, action);
+    case "closed":
+      // Os comboios saem logo, sem o tempo de tolerância nem o aviso de comboio perdido.
+      return { ...state, liveMap: { ...EMPTY_LIVE_MAP_STATE, updatedAt: new Date(action.now) } };
     case "failure":
       return { ...state, liveMap: expireLiveMap(state.liveMap, action.now) };
     case "restart-link":

@@ -1,17 +1,23 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveDataStatus } from "@/app/(metro)/[network]/mapa/lib/live-data-status";
 import { MapSummary } from "@/app/(metro)/[network]/mapa/ui/MapSummary";
 import { getNetworkById } from "@/app/lib/metro/config";
 
 vi.mock("@/app/(metro)/[network]/mapa/ui/ElevatorStatisticsCard", () => ({ ElevatorStatisticsCard: () => null }));
+vi.mock("@/app/lib/metro/lisbon/timetable-data", () => import("../../../../../helpers/regular-timetable"));
 
-function renderSummary(status: LiveDataStatus, selectedLine = "all") {
+interface SummaryOptions {
+  selectedLine?: string;
+  networkId?: "lisbon" | "porto";
+}
+
+function renderSummary(status: LiveDataStatus, { selectedLine = "all", networkId = "lisbon" }: SummaryOptions = {}) {
   const { container } = render(
     <MapSummary
-      network={getNetworkById("lisbon")}
+      network={getNetworkById(networkId)}
       trainCount={7}
       selectedLine={selectedLine}
       status={status}
@@ -23,7 +29,20 @@ function renderSummary(status: LiveDataStatus, selectedLine = "all") {
   return container.querySelector(".map-live-dot");
 }
 
-afterEach(cleanup);
+function frequencies() {
+  return Array.from(document.querySelectorAll(".map-frequency-pill strong"), (value) => value.textContent);
+}
+
+beforeEach(() => {
+  // Dia útil ao meio-dia: as frequências de Lisboa vêm do horário e dependem da hora.
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(new Date("2026-01-15T12:00:00Z"));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("resumo do mapa", () => {
   it("só em tempo real mostra o ponto verde", () => {
@@ -41,7 +60,7 @@ describe("resumo do mapa", () => {
   });
 
   it("com uma linha escolhida diz de que linha são os comboios", () => {
-    renderSummary("live", "Azul");
+    renderSummary("live", { selectedLine: "Azul" });
 
     expect(screen.getByRole("button").textContent).toContain("7comboios na Azul");
   });
@@ -50,6 +69,46 @@ describe("resumo do mapa", () => {
     renderSummary("stale");
 
     expect(screen.getByRole("button").textContent).toContain("7comboios");
-    expect(screen.getAllByText(/^\d+ min$/)).toHaveLength(4);
+    expect(frequencies()).toEqual(["7 min", "7 min", "9 min", "10 min"]);
+  });
+
+  it.each([
+    ["com o metro fechado", "closed", "2026-01-15T12:00:00Z"],
+    ["antes da abertura", "loading", "2026-01-15T06:15:00Z"],
+    ["depois do último comboio, com a API a falhar", "unavailable", "2026-01-15T01:45:00Z"],
+    ["numa hora sem comboios", "unavailable", "2026-01-15T02:15:00Z"],
+  ] as const)("%s, Lisboa não mostra frequências", (_when, status, instant) => {
+    vi.setSystemTime(new Date(instant));
+
+    renderSummary(status);
+
+    expect(frequencies()).toEqual(["–", "–", "–", "–"]);
+  });
+
+  it("atualiza a frequência com o passar do tempo", () => {
+    vi.setSystemTime(new Date("2026-01-15T01:05:00Z"));
+    renderSummary("unavailable");
+    expect(frequencies()).toEqual(["7 min", "7 min", "9 min", "10 min"]);
+
+    act(() => vi.advanceTimersByTime(40 * 60_000));
+
+    expect(frequencies()).toEqual(["–", "–", "–", "–"]);
+  });
+
+  it("ao fim de semana usa o outro horário", () => {
+    vi.setSystemTime(new Date("2026-01-17T12:00:00Z"));
+
+    renderSummary("live");
+
+    expect(frequencies()).toEqual(["15 min", "15 min", "15 min", "15 min"]);
+  });
+
+  it("no Porto mostra o intervalo de cada linha, a qualquer hora", () => {
+    vi.setSystemTime(new Date("2026-01-15T04:00:00Z"));
+    const porto = getNetworkById("porto");
+
+    renderSummary("closed", { networkId: "porto" });
+
+    expect(frequencies()).toEqual(porto.statusLines.map((line) => `${porto.lineHeadwayMinutes[line]} min`));
   });
 });

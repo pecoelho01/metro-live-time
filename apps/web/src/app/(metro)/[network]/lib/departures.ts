@@ -4,21 +4,16 @@ import {
   destinationLines,
   destinationNames,
 } from "@/app/lib/metro/lisbon/data";
-import type { NetworkConfig, Station } from "@/app/lib/metro/types";
-import { isWaitingPayload } from "@/app/lib/metro/waiting";
+import { lisbonServiceClock, upcomingDepartures } from "@/app/lib/metro/timetable";
+import type { NetworkConfig, Station, Timetable } from "@/app/lib/metro/types";
+import { isClosedWaitingPayload, isWaitingPayload } from "@/app/lib/metro/waiting";
 import { isRecord } from "@/app/lib/records";
 
 const SERVICE_START_MINUTES = 6 * 60 + 30;
 const SERVICE_END_MINUTES = 25 * 60 + 5;
 const BETWEEN_STATIONS_SECONDS = 105;
 export const DEFAULT_HEADWAY_MINUTES = 9;
-const LISBON_TIME_FORMATTER = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Lisbon",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
+const MAXIMUM_TRAINS_PER_GROUP = 3;
 
 const LISBON_LINE_ALIASES: Record<string, string> = {
   am: "Amarela",
@@ -293,66 +288,99 @@ export function expectedDepartureGroupCount(station: Station, network: NetworkCo
 }
 
 function minutesSinceServiceDay(date: Date): number {
-  const timeParts = LISBON_TIME_FORMATTER.formatToParts(date);
-  const hour = Number(timeParts.find((part) => part.type === "hour")?.value);
-  const minute = Number(timeParts.find((part) => part.type === "minute")?.value);
-  const second = Number(timeParts.find((part) => part.type === "second")?.value);
-
-  if (![hour, minute, second].every(Number.isFinite)) {
-    throw new Error("Não foi possível calcular a hora local de Lisboa.");
-  }
-
-  const minutes = hour * 60 + minute + second / 60;
-  return minutes < 3 * 60 ? minutes + 24 * 60 : minutes;
+  return lisbonServiceClock(date).seconds / 60;
 }
 
-function estimateArrivals(
+/** Um comboio serve um troço quando termina na última estação dele ou mais à frente. */
+export function isTrainReaching(
   line: string,
-  station: Station,
-  destinationCode: string,
+  originCode: string,
+  targetCode: string,
+  trainDestinationCode: string,
   network: NetworkConfig,
-  now: Date,
-): Departure[] {
+): boolean {
+  // Um destino desconhecido não tem sentido na linha e é excluído: não há garantia de que lá chegue.
+  return trainDestinationCode === targetCode
+    || directionSide(line, targetCode, trainDestinationCode, network) === directionSide(line, originCode, targetCode, network);
+}
+
+export interface ArrivalQuery {
+  line: string;
+  station: Station;
+  /** Terminal que identifica o sentido. */
+  destinationCode: string;
+  network: NetworkConfig;
+  now: Date;
+  /** Exclui os comboios que terminam antes desta estação. */
+  segmentEndCode?: string;
+}
+
+interface EstimatedArrival {
+  seconds: number;
+  destinationCode: string;
+}
+
+/** Próximos comboios do sentido segundo o horário oficial, incluindo os que terminam a meio da linha. */
+function timetableArrivals(timetable: Timetable, query: ArrivalQuery): EstimatedArrival[] {
+  const { line, station, destinationCode, network, now, segmentEndCode } = query;
+  const side = directionSide(line, station.code, destinationCode, network);
+  const { nowSeconds, departures } = upcomingDepartures(timetable, line, station.code, now);
+
+  return departures
+    .filter((departure) => (
+      directionSide(line, station.code, departure.destinationCode, network) === side
+      && (!segmentEndCode || isTrainReaching(line, station.code, segmentEndCode, departure.destinationCode, network))
+    ))
+    .slice(0, MAXIMUM_TRAINS_PER_GROUP)
+    .map((departure) => ({ seconds: departure.time - nowSeconds, destinationCode: departure.destinationCode }));
+}
+
+/** Sem horário oficial, os comboios saem do terminal ao intervalo fixo da linha. */
+function headwayArrivals({ line, station, destinationCode, network, now }: ArrivalQuery): EstimatedArrival[] {
   const route = network.lineRoutes[line] || [];
   const stationIndex = route.indexOf(station.code);
-  const destinationIndex = route.indexOf(destinationCode);
+  const originIndex = route.indexOf(destinationCode) === 0 ? route.length - 1 : 0;
+  const headwaySeconds = (network.lineHeadwayMinutes[line] || DEFAULT_HEADWAY_MINUTES) * 60;
+  const offsetSeconds = Math.abs(stationIndex - originIndex) * BETWEEN_STATIONS_SECONDS;
+  const nowSeconds = lisbonServiceClock(now).seconds;
+  const arrivals: EstimatedArrival[] = [];
+
+  for (
+    let departure = SERVICE_START_MINUTES * 60;
+    departure <= SERVICE_END_MINUTES * 60 && arrivals.length < MAXIMUM_TRAINS_PER_GROUP;
+    departure += headwaySeconds
+  ) {
+    const seconds = departure + offsetSeconds - nowSeconds;
+    if (seconds >= 0) arrivals.push({ seconds, destinationCode });
+  }
+
+  return arrivals;
+}
+
+function estimateArrivals(query: ArrivalQuery): Departure[] {
+  const { line, station, destinationCode, network } = query;
+  const route = network.lineRoutes[line] || [];
   const cannotEstimate = (
     !isReachableDirection(line, station.code, destinationCode, network)
-    || stationIndex < 0
-    || destinationIndex < 0
+    || !route.includes(station.code)
+    || !route.includes(destinationCode)
   );
   if (cannotEstimate) {
     return [];
   }
 
-  const originIndex = destinationIndex === 0 ? route.length - 1 : 0;
-  const headwaySeconds = (network.lineHeadwayMinutes[line] || DEFAULT_HEADWAY_MINUTES) * 60;
-  const offsetSeconds = Math.abs(stationIndex - originIndex) * BETWEEN_STATIONS_SECONDS;
-  const nowSeconds = Math.round(minutesSinceServiceDay(now) * 60);
-  const arrivals: Departure[] = [];
-
-  for (
-    let departure = SERVICE_START_MINUTES * 60;
-    departure <= SERVICE_END_MINUTES * 60 && arrivals.length < 3;
-    departure += headwaySeconds
-  ) {
-    const seconds = departure + offsetSeconds - nowSeconds;
-    if (seconds >= 0) {
-      arrivals.push({
-        destination: destinationLabel(destinationCode, network),
-        destinationCode,
-        directionDestinationCode: destinationCode,
-        line,
-        vehicleId: "",
-        seconds,
-        minutes: null,
-        time: null,
-        source: "estimated",
-      });
-    }
-  }
-
-  return arrivals;
+  const arrivals = network.timetable ? timetableArrivals(network.timetable, query) : headwayArrivals(query);
+  return arrivals.map((arrival) => ({
+    destination: destinationLabel(arrival.destinationCode, network),
+    destinationCode: arrival.destinationCode,
+    directionDestinationCode: destinationCode,
+    line,
+    vehicleId: "",
+    seconds: arrival.seconds,
+    minutes: null,
+    time: null,
+    source: "estimated",
+  }));
 }
 
 /** Entre as 03:00 e a primeira partida dos terminais, o serviço do dia ainda não começou. */
@@ -372,14 +400,8 @@ export function isMetroClosed(station: Station, network: NetworkConfig, now: Dat
 }
 
 /** Segundos até aos próximos comboios segundo o horário; vazio quando já não há comboios. */
-export function estimateWaitSeconds(
-  line: string,
-  station: Station,
-  destinationCode: string,
-  network: NetworkConfig,
-  now: Date,
-): number[] {
-  return estimateArrivals(line, station, destinationCode, network, now)
+export function estimateWaitSeconds(query: ArrivalQuery): number[] {
+  return estimateArrivals(query)
     .flatMap((arrival) => (arrival.seconds == null ? [] : [arrival.seconds]));
 }
 
@@ -390,7 +412,6 @@ function directionKey(departure: Departure, station: Station, network: NetworkCo
 }
 
 const UNKNOWN_WAIT_SORT_VALUE = 99_999;
-const MAXIMUM_TRAINS_PER_GROUP = 3;
 
 export function createDepartureGroups(
   payload: unknown,
@@ -398,6 +419,9 @@ export function createDepartureGroups(
   network: NetworkConfig,
   now = new Date(),
 ): DepartureGroup[] {
+  // Com a circulação encerrada não há partidas, nem estimadas pelo horário.
+  if (isClosedWaitingPayload(payload)) return [];
+
   const departuresByDirection = new Map<string, Departure[]>();
   const liveDepartures = payloadRecords(payload)
     .flatMap((record) => expandDeparture(record, station, network))
@@ -431,7 +455,7 @@ function addMissingEstimatedDirections(
     for (const destinationCode of network.lineTerminals[line] || []) {
       if (!isReachableDirection(line, station.code, destinationCode, network)) continue;
 
-      const estimatedArrivals = estimateArrivals(line, station, destinationCode, network, now);
+      const estimatedArrivals = estimateArrivals({ line, station, destinationCode, network, now });
       if (estimatedArrivals.length === 0) continue;
 
       const key = directionKey(estimatedArrivals[0], station, network);

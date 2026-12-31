@@ -47,7 +47,7 @@ jobs:
       - name: Validar tipos, lint e testes
         run: |
           logs=$(mktemp -d)
-          checks=(typecheck lint test test:worktree-cleanup test:contrast test:e2e-scripts)
+          checks=(typecheck lint test test:worktree-cleanup test:contrast test:e2e-scripts test:lisbon-timetable)
           pids=()
           for check in "${checks[@]}"; do
             pnpm run "$check" > "$logs/$check" 2>&1 &

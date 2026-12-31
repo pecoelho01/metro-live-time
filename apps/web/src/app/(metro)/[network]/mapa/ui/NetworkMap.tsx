@@ -54,12 +54,12 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
   const detailsOriginRef = useRef<Element | null>(null);
   const activeTrains = liveMap.trains.filter((train) => liveTrainProgress(train, liveMap.now) !== null);
   const visibleTrains = activeTrains.filter((train) => lineIsVisible(train.line, liveMap.lineFilter));
-  const { selectTrain: chooseTrain, selectStation: chooseStation, loading, error, updatedAt } = liveMap;
+  const { selectTrain: chooseTrain, selectStation: chooseStation, loading, error, isClosed, updatedAt } = liveMap;
   const trainCount = activeTrains.length;
   // Sem comboios, confirmar o horário percorre todas as estações: não se repete a cada passo da animação.
   const dataStatus = useMemo(
-    () => liveDataStatus({ loading, error, updatedAt, trainCount, network }),
-    [loading, error, updatedAt, trainCount, network],
+    () => liveDataStatus({ loading, error, isClosed, updatedAt, trainCount, network }),
+    [loading, error, isClosed, updatedAt, trainCount, network],
   );
   // Os dois avisos ocupam o mesmo sítio: o do comboio perdido só cede a uma falha do tempo real.
   const isLostTrainShown = liveMap.hasLostTrain && !error;

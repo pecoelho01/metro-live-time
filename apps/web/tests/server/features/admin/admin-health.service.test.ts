@@ -5,6 +5,7 @@ import {
   summarizeRealtimeStations,
 } from "@/server/features/admin/admin-health.service";
 import { lineStatusService } from "@/server/features/line-status/line-status.service";
+import { stationsService } from "@/server/features/stations/stations.service";
 import { createHttpError } from "@/server/http";
 
 vi.mock("@/server/features/elevators/elevators.service", () => ({
@@ -143,6 +144,21 @@ describe("diagnóstico dos tempos em tempo real", () => {
       status: "available",
       detail: "1 / 13 estações",
     });
+  });
+});
+
+describe("diagnóstico com o metro encerrado", () => {
+  it("fica disponível e não marca as linhas como indisponíveis", async () => {
+    vi.mocked(stationsService.getDepartures).mockResolvedValueOnce({ resposta: [], isClosed: true });
+
+    const health = await getAdminHealth();
+
+    const waitingTimesCheck = health.checks.find((check) => check.id === "waiting-times");
+    expect(waitingTimesCheck).toMatchObject({
+      status: "available",
+      detail: "Metro encerrado, segundo a API do Metro",
+    });
+    expect(waitingTimesCheck?.lineChecks).toBeUndefined();
   });
 });
 
