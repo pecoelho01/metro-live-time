@@ -190,7 +190,8 @@ button {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    /* Zero, e não quase zero: senão o layout mantém o valor antigo até ao frame seguinte, e a câmara do mapa mede-o. */
+    transition-duration: 0s !important;
   }
 }
 

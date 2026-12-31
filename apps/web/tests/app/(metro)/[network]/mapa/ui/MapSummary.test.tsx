@@ -9,11 +9,17 @@ import { getNetworkById } from "@/app/lib/metro/config";
 vi.mock("@/app/(metro)/[network]/mapa/ui/ElevatorStatisticsCard", () => ({ ElevatorStatisticsCard: () => null }));
 vi.mock("@/app/lib/metro/lisbon/timetable-data", () => import("../../../../../helpers/regular-timetable"));
 
-function renderSummary(status: LiveDataStatus, networkId: "lisbon" | "porto" = "lisbon") {
+interface SummaryOptions {
+  selectedLine?: string;
+  networkId?: "lisbon" | "porto";
+}
+
+function renderSummary(status: LiveDataStatus, { selectedLine = "all", networkId = "lisbon" }: SummaryOptions = {}) {
   const { container } = render(
     <MapSummary
       network={getNetworkById(networkId)}
       trainCount={7}
+      selectedLine={selectedLine}
       status={status}
       updatedAt={new Date("2026-01-15T12:00:00Z")}
       isOpen
@@ -51,6 +57,12 @@ describe("resumo do mapa", () => {
     renderSummary(status);
 
     expect(screen.getByRole("button").textContent).toContain("–comboios");
+  });
+
+  it("com uma linha escolhida diz de que linha são os comboios", () => {
+    renderSummary("live", { selectedLine: "Azul" });
+
+    expect(screen.getByRole("button").textContent).toContain("7comboios na Azul");
   });
 
   it("com dados mostra o número e as frequências em minutos", () => {
@@ -95,7 +107,7 @@ describe("resumo do mapa", () => {
     vi.setSystemTime(new Date("2026-01-15T04:00:00Z"));
     const porto = getNetworkById("porto");
 
-    renderSummary("closed", "porto");
+    renderSummary("closed", { networkId: "porto" });
 
     expect(frequencies()).toEqual(porto.statusLines.map((line) => `${porto.lineHeadwayMinutes[line]} min`));
   });

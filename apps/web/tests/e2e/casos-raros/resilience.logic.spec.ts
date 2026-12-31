@@ -258,6 +258,21 @@ test.describe("movimento reduzido", () => {
     });
   }
 
+  test("com menos movimento, uma mudança de layout aplica-se logo, sem transição", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/lisboa/mapa");
+
+    // Mesmo quase instantânea, uma transição deixava medir o valor antigo, e o mapa ficava mal enquadrado.
+    const paddingBottom = await page.locator(".shell").evaluate((shell: HTMLElement) => {
+      const before = getComputedStyle(shell).paddingBottom;
+      shell.style.paddingBottom = "200px";
+      return { before, after: getComputedStyle(shell).paddingBottom };
+    });
+
+    expect(paddingBottom.before).not.toBe("200px");
+    expect(paddingBottom.after).toBe("200px");
+  });
+
   for (const { name, path, track } of [
     { name: "estação", path: MARQUES_DE_POMBAL_PATH, track: ".waiting-track" },
     { name: "favoritos", path: "/lisboa", track: ".waiting-mini-track" },

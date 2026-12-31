@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   liveDataStatus,
   liveStatusMessage,
@@ -12,7 +12,7 @@ import { liveTrainProgress, type LiveTrain } from "@/app/(metro)/[network]/mapa/
 import { createMapProjection } from "@/app/(metro)/[network]/mapa/lib/map-projection";
 import { useLiveNetworkMap } from "@/app/(metro)/[network]/mapa/hooks/useLiveNetworkMap";
 import { loadNetworkMap3D } from "@/app/(metro)/[network]/mapa/ui/load-network-map-3d";
-import { StationDetails, TrainDetails } from "@/app/(metro)/[network]/mapa/ui/MapDetails";
+import { MapDetailsPanel, unavailableTrainMessage } from "@/app/(metro)/[network]/mapa/ui/MapDetails";
 import { MapLineStatus } from "@/app/(metro)/[network]/mapa/ui/MapLineStatus";
 import { MapSummary, useMapSummary } from "@/app/(metro)/[network]/mapa/ui/MapSummary";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
@@ -78,6 +78,9 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
     chooseStation(station);
   }, [chooseStation, isCompact, setSummaryOpen]);
 
+  const hasOpenDetails = Boolean(liveMap.selectedTrain || liveMap.selectedStation || liveMap.isTrainUnavailable);
+  useCloseOnEscape(hasOpenDetails, closeDetails);
+
   function toggleSummary() {
     if (isCompact && !summary.isOpen) liveMap.clearSelection();
     setSummaryOpen(!summary.isOpen);
@@ -111,10 +114,14 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
               ) : null}
             </div>
           </div>
+          <p className="map-announcer" role="status">
+            {liveMap.isTrainUnavailable ? unavailableTrainMessage(liveMap.selectedStation) : ""}
+          </p>
           <LineFilters network={network} selectedLine={liveMap.lineFilter} onSelectLine={liveMap.selectLine} />
           <MapSummary
             network={network}
-            trainCount={trainCount}
+            trainCount={visibleTrains.length}
+            selectedLine={liveMap.lineFilter}
             status={dataStatus}
             updatedAt={updatedAt}
             isOpen={summary.isOpen}
@@ -134,6 +141,7 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
               network={network}
               trains={liveMap.trains}
               lineFilter={liveMap.lineFilter}
+              lineToFrame={liveMap.lineToFrame}
               selectedTrainId={liveMap.selectedTrain?.id ?? null}
               selectedStationCode={liveMap.selectedStation?.code ?? null}
               preferredStationCode={preferredStationCode}
@@ -142,16 +150,40 @@ function LiveNetworkMap({ network }: { network: NetworkConfig }) {
               onUnavailable={showDiagram}
             />
           )}
-          {liveMap.selectedTrain ? (
-            <TrainDetails train={liveMap.selectedTrain} network={network} now={liveMap.now} onClose={closeDetails} />
-          ) : null}
-          {liveMap.selectedStation ? (
-            <StationDetails station={liveMap.selectedStation} network={network} onClose={closeDetails} />
-          ) : null}
+          <MapDetailsPanel network={network} liveMap={liveMap} status={dataStatus} onClose={closeDetails} />
         </div>
       </section>
     </section>
   );
+}
+
+/** Escape fecha os detalhes, exceto quando pertence a um diálogo, a um menu ou a um campo. */
+function useCloseOnEscape(isOpen: boolean, onClose: () => void) {
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === "Escape" && !event.defaultPrevented && !isEscapeTaken()) {
+      onClose();
+    }
+  });
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const listener = (event: KeyboardEvent) => handleKeyDown(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, [isOpen]);
+}
+
+function isEscapeTaken(): boolean {
+  if (document.activeElement?.matches("input, textarea, select, [contenteditable='true']")) {
+    return true;
+  }
+
+  const overlays = document.querySelectorAll("dialog[open], [role='dialog'], [role='menu'], [aria-modal='true']");
+  // Sem retângulos, o elemento está escondido.
+  return [...overlays].some((overlay) => overlay.getClientRects().length > 0);
 }
 
 /** Troca para o diagrama quando o mapa 3D falha e volta a tentar se ele já tinha funcionado neste dispositivo. */
@@ -210,6 +242,7 @@ function DiagramMap({ network, liveMap, visibleTrains, preferredStationCode, onS
         visibleLines={visibleLines}
         visibleStations={visibleStations}
         visibleTrains={visibleTrains}
+        lineToFrame={liveMap.lineToFrame}
         selectedTrain={liveMap.selectedTrain}
         selectedStationCode={liveMap.selectedStation?.code ?? null}
         initialFocusPoint={projection.points[preferredStationCode] ?? null}

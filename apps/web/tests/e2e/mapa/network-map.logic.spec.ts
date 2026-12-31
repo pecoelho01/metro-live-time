@@ -13,16 +13,20 @@ import {
   mockMapStyleFailure,
   mockMissingTrain,
   mockMovingTrains,
+  NETWORK_WAITING_RESPONSE,
   restoreWaitingTimes,
 } from "../fixtures/api-mocks";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
+import { expectNoOverlap } from "../helpers/layout";
 import {
   countMapPixels,
   delayWorkerMessages,
+  diagramStationHitArea,
   diagramTrains,
   disableWebGL,
   distance,
   elementCenter,
+  mapScrollPosition,
   mapTrains,
   openDiagram,
   openMap3D,
@@ -36,6 +40,9 @@ import {
 
 const FOLLOWED_TRAIN_PATH = "/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C1A&estacao=MP";
 const ONE_MINUTE_MS = 60_000;
+/** Um comboio que não está nas respostas. */
+const MISSING_TRAIN_PATH = "/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C9Z&estacao=MP";
+const SHORT_SCREEN = { width: 844, height: 390 };
 // A centragem numa estação não é exata: o mapa está inclinado e o alvo tem 44 px.
 const CENTERING_TOLERANCE_PX = 30;
 /** Larguras de tablet logo acima do breakpoint de 760 px, com o resumo aberto ao abrir a página. */
@@ -254,6 +261,160 @@ test.describe("mapa da rede (dados)", () => {
     await page.goto("/lisboa/mapa");
 
     await expect(page.locator(".map-dashboard-card--elevators")).toContainText("Estado indisponível");
+  });
+
+  test("o cartão da estação mostra os mesmos tempos que a página da estação", async ({ page }) => {
+    await openMap3D(page);
+    await stationButton(page, "Marquês de Pombal").focus();
+    await page.keyboard.press("Enter");
+
+    const details = stationDetails(page, "Marquês de Pombal");
+    await expect(details).toContainText("Odivelas1m 29sdepois 6m 29s");
+    await expect(details.getByText("Estimado", { exact: true })).toHaveCount(0);
+
+    await details.getByRole("link", { name: "Ver tempos de espera" }).click();
+    await expect(page).toHaveURL(/marques-de-pombal$/);
+    await expect(page.locator(".results")).toContainText("1m 29s");
+    await expect(page.locator(".results")).toContainText("6m 29s");
+  });
+
+  test("o cartão da estação assinala dados antigos quando o tempo real falha", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await openMap3D(page);
+    await stationButton(page, "Marquês de Pombal").focus();
+    await page.keyboard.press("Enter");
+    const details = stationDetails(page, "Marquês de Pombal");
+    await expect(details).toContainText("1m 2");
+
+    await mockApiFailure(page, "waiting");
+    await page.clock.fastForward(ONE_MINUTE_MS);
+
+    await expect(details).toContainText("Sem tempo real. Tempos calculados com os dados das 12:00.");
+  });
+
+  test("sem tempo real, o cartão da estação mostra só estimativas", async ({ page }) => {
+    await mockApiFailure(page, "waiting");
+    await openMap3D(page);
+
+    await stationButton(page, "Marquês de Pombal").focus();
+    await page.keyboard.press("Enter");
+
+    const details = stationDetails(page, "Marquês de Pombal");
+    await expect(details).toContainText("Sem tempo real. Tempos estimados pelo horário.");
+    await expect(details.getByText("Estimado", { exact: true })).toHaveCount(4);
+  });
+
+  test("de madrugada, o cartão da estação diz que o metro está encerrado", async ({ page }) => {
+    await page.clock.setFixedTime(NIGHT_INSTANT);
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
+    await openMap3D(page);
+
+    await stationButton(page, "Marquês de Pombal").focus();
+    await page.keyboard.press("Enter");
+
+    await expect(stationDetails(page, "Marquês de Pombal")).toContainText("Metro encerrado.");
+  });
+
+  test("com a circulação encerrada ao meio-dia, o cartão da estação também diz que o metro está encerrado", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
+    await openMap3D(page);
+
+    await stationButton(page, "Marquês de Pombal").focus();
+    await page.keyboard.press("Enter");
+
+    const details = stationDetails(page, "Marquês de Pombal");
+    await expect(details).toContainText("Metro encerrado.");
+    await expect(details).not.toContainText("Estimado");
+  });
+
+  test("uma ligação para um comboio que já não existe avisa e mostra a estação, até dispensar", async ({ page }) => {
+    await page.goto(MISSING_TRAIN_PATH);
+
+    const details = stationDetails(page, "Marquês de Pombal");
+    const message = "Este comboio já não está disponível. Estes são os próximos tempos em Marquês de Pombal.";
+    await expect(details).toContainText("Este comboio já não está disponível.");
+    await expect(details).toContainText("Odivelas1m 29s");
+    await expect(page.getByRole("status").filter({ hasText: "já não está disponível" })).toHaveText(message);
+    await details.getByRole("button", { name: "Dispensar aviso" }).click();
+
+    await expect(details).not.toContainText("já não está disponível");
+    await expect(details).toBeVisible();
+    await expect(details.getByRole("button", { name: "Fechar detalhes" })).toBeFocused();
+  });
+
+  test("sem estação na ligação, o comboio que já não existe tem um cartão próprio", async ({ page }) => {
+    await page.goto("/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C9Z");
+
+    const details = page.getByRole("complementary", { name: "Comboio indisponível" });
+    await expect(details).toContainText("Este comboio já não está disponível.");
+    await details.getByRole("button", { name: "Fechar detalhes" }).click();
+    await expect(details).toBeHidden();
+  });
+
+  test("com o tempo real em baixo, uma ligação para um comboio não avisa que ele desapareceu", async ({ page }) => {
+    await mockApiFailure(page, "waiting");
+
+    await page.goto(MISSING_TRAIN_PATH);
+
+    await expect(page.getByText("Não foi possível carregar os comboios em tempo real.")).toBeVisible();
+    await expect(page.locator(".map-details")).toHaveCount(0);
+  });
+
+  test("uma ligação para um comboio segue-o sem enquadrar a linha toda", async ({ page }) => {
+    await openMap3D(page, FOLLOWED_TRAIN_PATH);
+
+    await expect(trainDetails(page)).toBeVisible();
+    await expect(stationButton(page, "Odivelas")).not.toBeInViewport();
+  });
+
+  test("se o comboio da ligação aparecer na resposta seguinte, o aviso dá lugar a ele", async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: EMPTY_WAITING_RESPONSE }));
+    await page.goto(FOLLOWED_TRAIN_PATH);
+    await expect(stationDetails(page, "Marquês de Pombal")).toContainText("Este comboio já não está disponível.");
+
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: NETWORK_WAITING_RESPONSE }));
+    await page.clock.fastForward(ONE_MINUTE_MS);
+
+    await expect(trainDetails(page)).toContainText("Odivelas");
+    await expect(page.getByText("Este comboio já não está disponível.")).toHaveCount(0);
+  });
+
+  for (const viewport of [SMALLEST_SCREEN, SHORT_SCREEN]) {
+    test(`em ${viewport.width} × ${viewport.height}, o cartão da Alameda cabe e tem scroll próprio`, async ({ page }) => {
+      await mockDenseNetwork(page);
+      await page.setViewportSize(viewport);
+      await openMap3D(page);
+      await stationButton(page, "Alameda").focus();
+      await page.keyboard.press("Enter");
+      const details = stationDetails(page, "Alameda");
+
+      await expect(details.getByRole("button", { name: "Fechar detalhes" })).toBeInViewport({ ratio: 1 });
+      await expectNoOverlap(details, page.locator(".network-map__filters"));
+      await expectNoOverlap(details, page.getByRole("group", { name: "Zoom do mapa" }));
+      const body = details.locator(".map-details__body");
+      expect(await body.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+      await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+      await expect(details.getByRole("link", { name: "Ver tempos de espera" })).toBeInViewport();
+    });
+  }
+
+  test("no diagrama, os cartões, o filtro e o Escape funcionam como no mapa 3D", async ({ page }) => {
+    await openDiagram(page);
+    await diagramStationHitArea(page, "Marquês de Pombal").click();
+    const details = stationDetails(page, "Marquês de Pombal");
+    await expect(details).toContainText("Odivelas1m 29sdepois 6m 29s");
+    const scrollBefore = await mapScrollPosition(page);
+
+    await page.locator(".network-map__filters").getByRole("button", { name: "Vermelha" }).click();
+
+    await expect(details).toBeHidden();
+    await expect.poll(() => mapScrollPosition(page)).not.toEqual(scrollBefore);
+    await expect(stationButton(page, "Aeroporto")).toBeInViewport();
+
+    await diagramStationHitArea(page, "Aeroporto").click();
+    await page.keyboard.press("Escape");
+    await expect(stationDetails(page, "Aeroporto")).toBeHidden();
   });
 
   test("explica que o mapa em tempo real não existe no Porto", async ({ page }) => {

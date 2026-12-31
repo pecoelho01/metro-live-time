@@ -127,6 +127,20 @@ describe("comboio indicado no endereço", () => {
     expect(result.current.selectedTrain).toMatchObject({ id: FOLLOWED_TRAIN_ID, seconds: 50 });
   });
 
+  it("a posição parte da previsão mais próxima, e não da estação da ligação", async () => {
+    const seconds = { MP: 30, PI: 115, SA: 200, CP: 285, EC: 370 };
+    respondWith({
+      resposta: Object.entries(seconds).map(([stop_id, tempoChegada1]) => (
+        { stop_id, linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1 }
+      )),
+    });
+    const network = getNetworkById("lisbon");
+    const { result } = renderHook(() => useLiveNetworkMap(network, FOLLOWED_TRAIN_LINK, "EC"));
+    await advance(0);
+
+    expect(result.current.selectedTrain?.stationCode).toBe("MP");
+  });
+
   it("não volta a abrir nem a repor o filtro depois de fechado", async () => {
     const { result } = await renderFollowedTrain();
     act(() => result.current.clearSelection());
@@ -308,6 +322,105 @@ describe("falhas do tempo real no mapa", () => {
   });
 });
 
+describe("filtro, comboio perdido e aviso", () => {
+  const onTheWay = { resposta: [{ stop_id: "MP", linha: "Amarela", destino: "OD", comboio: "1A", tempoChegada1: 60 }] };
+
+  function station(code: string): Station {
+    const found = getNetworkById("lisbon").stations.find((candidate) => candidate.code === code);
+    if (!found) throw new Error(`Estação ${code} em falta`);
+    return found;
+  }
+
+  async function renderLink(link: string, stationCode: string) {
+    const network = getNetworkById("lisbon");
+    const view = renderHook(() => useLiveNetworkMap(network, link, stationCode));
+    await advance(0);
+    return view;
+  }
+
+  beforeEach(() => respondWith(onTheWay));
+
+  afterEach(() => respondWith(EMPTY_PAYLOAD));
+
+  it("o filtro mantém o que pertence à linha e fecha o resto", async () => {
+    const { result } = await renderLink("", "");
+    act(() => result.current.selectStation(station("AL")));
+    act(() => result.current.selectLine("Verde"));
+    expect(result.current.selectedStation?.code).toBe("AL");
+    act(() => result.current.selectLine("Azul"));
+    expect(result.current.selectedStation).toBeNull();
+
+    act(() => result.current.selectTrain(result.current.trains[0]));
+    act(() => result.current.selectLine("Amarela"));
+    expect(result.current.selectedTrain?.id).toBe(FOLLOWED_TRAIN_ID);
+    act(() => result.current.selectLine("Azul"));
+    expect(result.current.selectedTrain).toBeNull();
+  });
+
+  it("só o filtro escolhido pela pessoa pede para enquadrar, e volta a pedir ao repetir", async () => {
+    const { result } = await renderLink(FOLLOWED_TRAIN_LINK, "MP");
+    expect(result.current).toMatchObject({ lineFilter: "Amarela", lineToFrame: null });
+
+    act(() => result.current.selectLine("Amarela"));
+    const firstFrame = result.current.lineToFrame;
+    act(() => result.current.selectLine("Amarela"));
+
+    expect(firstFrame).toEqual({ line: "Amarela" });
+    expect(result.current.lineToFrame).not.toBe(firstFrame);
+  });
+
+  it.each(["Azul|toward-start|RB|9Z", "formato-inválido"])(
+    "avisa logo quando o comboio da ligação (%s) não existe e abre a estação",
+    async (link) => {
+      const { result } = await renderLink(link, "MP");
+
+      expect(result.current.isTrainUnavailable).toBe(true);
+      expect(result.current.selectedStation?.code).toBe("MP");
+      act(() => result.current.dismissNotice());
+      expect(result.current.isTrainUnavailable).toBe(false);
+      expect(result.current.selectedStation?.code).toBe("MP");
+    },
+  );
+
+  it("sem resposta válida nunca há aviso", async () => {
+    fetchMock.mockImplementation(async () => { throw new TypeError("Sem rede"); });
+    const { result } = await renderLink(FOLLOWED_TRAIN_LINK, "MP");
+
+    expect(result.current).toMatchObject({ isTrainUnavailable: false, selectedStation: null });
+  });
+
+  it("o comboio da ligação que deixa de ter dados fecha com o aviso normal e não volta a abrir sozinho", async () => {
+    const { result } = await renderLink(FOLLOWED_TRAIN_LINK, "MP");
+    respondWith(EMPTY_PAYLOAD);
+    await advance(REFRESH_MS * 3);
+    expect(result.current.selectedTrain?.id).toBe(FOLLOWED_TRAIN_ID);
+
+    await advance(REFRESH_MS);
+    expect(result.current).toMatchObject({
+      selectedTrain: null,
+      selectedStation: null,
+      hasLostTrain: true,
+      isTrainUnavailable: false,
+    });
+
+    respondWith(onTheWay);
+    await advance(REFRESH_MS);
+    expect(result.current.trains).toHaveLength(1);
+    expect(result.current.selectedTrain).toBeNull();
+  });
+
+  it("segue o comboio da ligação que só aparece numa resposta seguinte", async () => {
+    respondWith(EMPTY_PAYLOAD);
+    const { result } = await renderLink(FOLLOWED_TRAIN_LINK, "MP");
+    expect(result.current.isTrainUnavailable).toBe(true);
+
+    respondWith(onTheWay);
+    await advance(REFRESH_MS);
+    expect(result.current).toMatchObject({ isTrainUnavailable: false, selectedStation: null, lineFilter: "Amarela" });
+    expect(result.current.selectedTrain?.id).toBe(FOLLOWED_TRAIN_ID);
+  });
+});
+
 describe("comboio selecionado sem dados", () => {
   const LOST_NOTICE_MS = 10_000;
   const CLOCK_MS = 250;
@@ -457,5 +570,16 @@ describe("circulação encerrada no mapa", () => {
     await advance(REFRESH_MS);
 
     expect(result.current).toMatchObject({ error: false, isClosed: true });
+  });
+
+  it("uma falha depois do encerramento deixa de dar o metro como encerrado", async () => {
+    respondWith({ resposta: [], isClosed: true });
+    const { result } = await renderMap("lisbon");
+    expect(result.current.isClosed).toBe(true);
+
+    fetchMock.mockImplementation(async () => Response.json({ error: "upstream_error" }, { status: 503 }));
+    await advance(REFRESH_MS);
+
+    expect(result.current).toMatchObject({ error: true, isClosed: false, waitingPayload: null });
   });
 });

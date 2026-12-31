@@ -465,20 +465,48 @@
 }
 
 .map-details__state {
-  font-size: 14px;
+  font-size: 15px;
   margin: 8px 0 0;
 }
 
-.map-details__lines {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
+.map-details__body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* O contorno exterior seria cortado pelo scroll. */
+.map-details__body:focus-visible {
+  outline-offset: -2px;
+}
+
+.map-details__message,
+.map-details__next,
+.map-details__stops,
+.map-details__directions,
+.map-details__notice {
+  font-size: 15px;
+}
+
+.map-details__message {
+  margin: 8px 0 0;
+}
+
+.map-details__lines,
+.map-details__directions,
+.map-details__stops {
   list-style: none;
-  margin: 10px 0 0;
+  margin: 0;
   padding: 0;
 }
 
-.map-details__lines li {
+.map-details__lines {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.map-details__line-name {
   align-items: center;
   color: var(--muted);
   display: inline-flex;
@@ -486,6 +514,119 @@
   font-weight: 800;
   gap: 6px;
   text-transform: uppercase;
+}
+
+.map-details__directions li,
+.map-details__next,
+.map-details__stops li {
+  align-items: baseline;
+  display: flex;
+  gap: 4px 10px;
+  justify-content: space-between;
+}
+
+.map-details__directions li {
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.map-details__destination,
+.map-details__next > span:first-child,
+.map-details__stops li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.map-details__departures,
+.map-details__time {
+  display: grid;
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  justify-items: end;
+  white-space: nowrap;
+}
+
+.map-details__departures {
+  margin-left: auto;
+}
+
+/* Cabe a palavra mais comprida ("Telheiras"): o nome parte entre palavras e os tempos só descem se nem assim couberem. */
+.map-details__destination {
+  flex: 1 1 5.6em;
+}
+
+.map-details__departures strong,
+.map-details__next .map-details__time {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.map-details__estimated {
+  display: block;
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.map-details__next {
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+}
+
+.map-details__stops {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+p.map-details__estimated {
+  margin: 8px 0 0;
+}
+
+/* Opaco dentro do cartão: nunca vidro sobre vidro. */
+.map-details__notice {
+  align-items: center;
+  background: var(--notice-bg);
+  border: 1px solid var(--notice-border);
+  border-radius: var(--radius);
+  color: var(--notice-ink);
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 4px 4px 4px 10px;
+}
+
+.map-details__notice p {
+  flex: 1;
+  margin: 0;
+}
+
+.map-details__notice button {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  cursor: pointer;
+  flex: 0 0 44px;
+  font-size: 18px;
+  height: 44px;
+  padding: 0;
+}
+
+.map-details__next .map-details__time {
+  margin-left: auto;
+}
+
+/* Lido uma vez pelos leitores de ecrã; o aviso visível está no cartão. */
+.map-announcer {
+  clip-path: inset(50%);
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
 }
 
 .map-details__action {
@@ -794,11 +935,19 @@
   display: none;
 }
 
+/* O cabeçalho e o botão de fechar ficam sempre visíveis; o resto do cartão faz scroll. */
 .map-details {
   bottom: var(--map-inset);
-  max-height: calc(100% - 2 * var(--map-inset));
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  /* Por baixo dos botões de zoom, no canto superior direito. */
+  max-height: calc(100% - var(--map-inset) - 190px);
+  overflow: hidden;
   right: var(--map-inset);
+}
+
+.map-details__top {
+  flex: 0 0 auto;
 }
 
 .map-summary {
@@ -831,6 +980,16 @@
 
 .map-summary__chevron {
   margin-left: auto;
+}
+
+/* "comboios na Vermelha" parte em duas linhas em vez de alargar o resumo para cima dos filtros ou do zoom. */
+.map-summary:not(:has(.map-summary__content:not([hidden]))) {
+  max-width: var(--map-summary-width, 190px);
+}
+
+.map-live-metric > span {
+  min-width: 0;
+  text-align: left;
 }
 
 .map-summary__content {
@@ -1129,11 +1288,34 @@
     font-size: 15px;
   }
 
+  /* Abaixo dos controlos do topo e com mapa à vista: nos 270 px cabe a rede inteira ao "Centrar a rede". */
   .map-details {
     left: var(--map-inset);
-    padding: 12px 12px 14px 16px;
+    max-height: max(148px, min(55%, calc(100% - var(--map-inset) - 270px)));
+    padding: 8px 12px 10px 16px;
     right: var(--map-inset);
     width: auto;
+  }
+
+  /* O cartão já o diz, e com aviso sobe até tapar parte do estado geral. */
+  .network-map:has(.map-details__message) .network-map__status {
+    display: none;
+  }
+
+  /* Um aviso não pode empurrar os tempos para fora do cartão. */
+  .map-details:has(.map-details__notice, .map-details__message) {
+    max-height: max(212px, min(55%, calc(100% - var(--map-inset) - 270px)));
+  }
+
+  /* Ao lado dos três botões de zoom do diagrama, o número fica por cima do texto. */
+  .network-map--diagram .map-summary__toggle {
+    padding: 0 10px;
+  }
+
+  .network-map--diagram .map-summary:not(:has(.map-summary__content:not([hidden]))) .map-live-metric {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0;
   }
 
   /* No fundo só cabem os detalhes; os créditos voltam ao fechá-los. */
@@ -1150,6 +1332,10 @@
 @media (max-width: 760px), (max-height: 500px) {
   .map-full .network-map {
     --map-zoom-width: 104px;
+  }
+
+  .map-summary:not(:has(.map-summary__content:not([hidden]))) {
+    max-width: var(--map-summary-width, calc(100% - 2 * var(--map-inset) - var(--map-zoom-width) - 8px));
   }
 
   .map-full .network-map--diagram {
@@ -1177,6 +1363,31 @@
   .map-details__close {
     flex: 0 0 44px;
     height: 44px;
+  }
+
+  /* Os dois tempos na mesma linha, para caberem mais sentidos num cartão baixo. */
+  .map-details__departures {
+    align-items: baseline;
+    column-gap: 6px;
+    grid-auto-flow: column;
+  }
+
+  .map-details__after {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    width: 1px;
+  }
+
+  .map-details__lines {
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .map-details__directions li {
+    column-gap: 6px;
+    margin-top: 2px;
   }
 
   .map-summary__toggle {
@@ -1270,6 +1481,11 @@
 
   .map-full .map-summary:has(.map-summary__content:not([hidden])) {
     width: 300px;
+  }
+
+  /* A largura que os filtros deixam livre. */
+  .map-full .map-summary:not(:has(.map-summary__content:not([hidden]))) {
+    max-width: var(--map-summary-width, 160px);
   }
 
   /* Ao lado dos detalhes só cabem os filtros e a câmara. */

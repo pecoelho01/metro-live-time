@@ -16,6 +16,7 @@ import {
   MINIMUM_ZOOM,
   TRACK_LAYERS,
 } from "@/app/(metro)/[network]/mapa/lib/map-style";
+import type { LineFrame } from "@/app/(metro)/[network]/mapa/lib/map-selection";
 import type { Coordinate } from "@/app/(metro)/[network]/mapa/lib/track-geometry";
 import { trainLane, trainScale } from "@/app/(metro)/[network]/mapa/lib/train-shapes";
 import { MapAttribution } from "@/app/(metro)/[network]/mapa/ui/MapAttribution";
@@ -32,6 +33,7 @@ interface NetworkMap3DProps {
   network: NetworkConfig;
   trains: LiveTrain[];
   lineFilter: string;
+  lineToFrame: LineFrame | null;
   selectedTrainId: string | null;
   selectedStationCode: string | null;
   preferredStationCode: string;
@@ -41,7 +43,7 @@ interface NetworkMap3DProps {
 }
 
 export const NetworkMap3D = memo(function NetworkMap3D(props: NetworkMap3DProps) {
-  const { network, trains, lineFilter, selectedTrainId, selectedStationCode } = props;
+  const { network, trains, lineFilter, lineToFrame, selectedTrainId, selectedStationCode } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const markersRef = useRef(new Map<string, Marker>());
   const { map, cameraMap, styleRevision, isStyleReady, isContextLostRef } = useMapLibre(containerRef, {
@@ -50,7 +52,7 @@ export const NetworkMap3D = memo(function NetworkMap3D(props: NetworkMap3DProps)
     onUnavailable: props.onUnavailable,
   });
   const camera = useMapCamera(cameraMap, { startsOnNetwork: !stationCoordinate(props.preferredStationCode) });
-  const { startFollowing, stopFollowing, focusPoint } = camera;
+  const { startFollowing, stopFollowing, focusPoint, showLine } = camera;
   const visibleTrains = useVisibleTrains(trains, lineFilter);
   const labelLevel = useStationLabelLevel(map);
 
@@ -65,6 +67,13 @@ export const NetworkMap3D = memo(function NetworkMap3D(props: NetworkMap3DProps)
   });
 
   useLineFilter(map, styleRevision, lineFilter);
+
+  // Antes dos efeitos da seleção, para ela ganhar quando o mapa volta a ser montado.
+  useEffect(() => {
+    if (lineToFrame) {
+      showLine(lineToFrame.line);
+    }
+  }, [lineToFrame, showLine]);
 
   // Também cobre o comboio do endereço, que é selecionado sem passar por um clique no mapa.
   const trainsRef = useRef(trains);

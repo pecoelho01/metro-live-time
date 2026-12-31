@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   liveDataStatus,
   liveStatusMessage,
+  liveTimesNotice,
   liveUpdateLabel,
 } from "@/app/(metro)/[network]/mapa/lib/live-data-status";
 import { getNetworkById } from "@/app/lib/metro/config";
@@ -29,6 +30,24 @@ describe("estado dos dados em tempo real do mapa", () => {
   ])("fica %s", (status, changes) => {
     expect(liveDataStatus({ ...loaded, ...changes })).toBe(status);
   });
+
+  it("os cartões só avisam com dados antigos ou sem dados", () => {
+    expect(liveTimesNotice("stale", noon)).toMatch(/^Sem tempo real\. Tempos calculados com os dados das \d{2}:00\.$/);
+    expect(liveTimesNotice("unavailable", null)).toBe("Sem tempo real. Tempos estimados pelo horário.");
+    expect(liveTimesNotice("expired", noon)).toBe(liveTimesNotice("stale", noon));
+    for (const status of ["loading", "live", "empty", "closed"] as const) {
+      expect(liveTimesNotice(status, noon)).toBeNull();
+    }
+  });
+
+  it.each([["live", /com os dados das/], ["estimated", /pelo horário/]] as const)(
+    "com dados antigos, uma estação com tempos %s diz de onde eles vêm",
+    (source, message) => {
+      const directions = [{ directionKey: "od", destination: "Odivelas", source, departures: [] }];
+
+      expect(liveTimesNotice("expired", noon, { isClosed: false, lines: [{ line: "Amarela", directions }] })).toMatch(message);
+    },
+  );
 
   it("tem um texto próprio em cada estado", () => {
     expect(liveStatusMessage("loading", null, 0)).toBe("A carregar comboios em tempo real…");
