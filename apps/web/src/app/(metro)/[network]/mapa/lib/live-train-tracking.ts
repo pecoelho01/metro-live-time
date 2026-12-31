@@ -108,7 +108,8 @@ function isReversalConfirmed(train: LiveTrain, stationsLeft: number, now: number
 /** Mantém a viagem mostrada, porque a resposta no sentido contrário pode ser um erro dos dados. */
 function holdTrip(train: LiveTrain, stationsLeft: number, now: number): LiveTrain {
   const oppositeSince = isLastStretch(stationsLeft) ? train.oppositeSince : train.oppositeSince ?? now;
-  return { ...train, missingSince: null, oppositeSince };
+  // As previsões guardadas são de uma resposta anterior: os tempos do cartão passam a estimativas.
+  return { ...train, predictions: [], missingSince: null, oppositeSince };
 }
 
 /** Devolve o comboio enquanto a falta for curta, e uma lista vazia quando tem de sair do mapa. */

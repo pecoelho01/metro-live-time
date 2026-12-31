@@ -175,6 +175,24 @@ test.describe("mapa da rede", () => {
     });
   }
 
+  test("em 320 × 568, com uma interrupção e sem tempo real, os detalhes não tapam o aviso das linhas", async ({ page }) => {
+    await mockInterruptedLines(page, ["verde"]);
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openMap3D(page);
+    await openTrainDetailsWithKeyboard(page);
+
+    await mockApiFailure(page, "waiting");
+    await page.clock.fastForward(DATA_FAILURE_WAIT_MS);
+
+    await expect(trainDetails(page)).toContainText("Sem tempo real.");
+    const notice = page.locator(".network-map__line-notices");
+    await expect(notice).toBeVisible();
+    await expectNoOverlap(notice, trainDetails(page));
+    // O cartão já diz que não há tempo real: o estado geral não pode ficar meio tapado por ele.
+    await expectNoOverlap(page.locator(".network-map__notices"), trainDetails(page));
+  });
+
   for (const viewport of [...SMALL_SCREENS, ...SHORT_SCREENS]) {
     const size = `${viewport.width} × ${viewport.height}`;
     test(`em ${size}, os detalhes não tapam os controlos, o resumo nem a navegação`, async ({ page }) => {

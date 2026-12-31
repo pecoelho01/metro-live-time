@@ -28,7 +28,7 @@ export function MapDetailsPanel({ network, liveMap, status, onClose }: {
 }) {
   const { selectedTrain, selectedStation, isTrainUnavailable, updatedAt, now } = liveMap;
   const times = useStationTimes(network, liveMap);
-  const liveNotice = liveTimesNotice(status, updatedAt);
+  const liveNotice = liveTimesNotice(status, updatedAt, times);
 
   if (selectedTrain) {
     return <TrainDetails train={selectedTrain} network={network} now={now} liveNotice={liveNotice} onClose={onClose} />;

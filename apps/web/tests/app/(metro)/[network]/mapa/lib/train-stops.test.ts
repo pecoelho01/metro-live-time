@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { liveTrainsFromPayload } from "@/app/(metro)/[network]/mapa/lib/live-map";
+import { EMPTY_LIVE_MAP_STATE, updateLiveMap } from "@/app/(metro)/[network]/mapa/lib/live-train-tracking";
 import { trainStops } from "@/app/(metro)/[network]/mapa/lib/train-stops";
 import { getNetworkById } from "@/app/lib/metro/config";
 
@@ -68,5 +69,27 @@ describe("próximas paragens de um comboio", () => {
     const journey = trainStops(train({ SR: 0 }), fetchedAt + 130_000);
 
     expect(journey).toMatchObject({ state: "finished", currentStationCode: "OD", stops: [] });
+  });
+
+  it("à espera na estação por uma correção, concorda com o marcador", () => {
+    const now = fetchedAt + 10_000;
+    const later = train({ MP: 15 });
+    const delayed = { ...later, anchorArrivalAt: now + 15_000, predictions: [{ stationIndex: later.anchorStationIndex, arrivalAt: now + 15_000 }] };
+    const before = updateLiveMap(EMPTY_LIVE_MAP_STATE, [train({ MP: 2 })], { now: fetchedAt, canGlide: true });
+    const [waiting] = updateLiveMap(before, [delayed], { now, canGlide: true }).trains;
+
+    expect(waiting.correction?.kind).toBe("wait");
+    expect(trainStops(waiting, now)).toMatchObject({ state: "at-station", currentStationCode: "MP", stops: [{ stationCode: "PI" }, {}, {}, {}] });
+  });
+
+  it("com o sentido contrário por confirmar, não dá como reais as previsões antigas", () => {
+    const shown = updateLiveMap(EMPTY_LIVE_MAP_STATE, [train({ MP: 60, PI: 185 })], { now: fetchedAt, canGlide: true });
+    const resposta = [{ stop_id: "MP", linha: "Amarela", destino: "RA", comboio: "1A", tempoChegada1: 60 }];
+    const now = fetchedAt + 10_000;
+    const opposite = liveTrainsFromPayload({ resposta }, network, { fetchedAt: now });
+    const [held] = updateLiveMap(shown, opposite, { now, canGlide: true }).trains;
+
+    expect(held.directionSign).toBe(shown.trains[0].directionSign);
+    expect(trainStops(held, now)?.stops[0]).toEqual({ stationCode: "MP", seconds: 50, isEstimated: true });
   });
 });

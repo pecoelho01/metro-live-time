@@ -1297,6 +1297,11 @@ p.map-details__estimated {
     width: auto;
   }
 
+  /* O cartão já o diz, e com aviso sobe até tapar parte do estado geral. */
+  .network-map:has(.map-details__message) .network-map__status {
+    display: none;
+  }
+
   /* Um aviso não pode empurrar os tempos para fora do cartão. */
   .map-details:has(.map-details__notice, .map-details__message) {
     max-height: max(212px, min(55%, calc(100% - var(--map-inset) - 270px)));
