@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDepartures } from "@/app/(metro)/[network]/home/hooks/useDepartures";
@@ -221,6 +222,28 @@ describe("pedido partilhado entre a página inicial e a página da estação", (
     await advance(LATENCY_MS - 100);
 
     expect(result.current).toMatchObject({ loading: true, groups: [] });
+  });
+
+  it("ao mudar de estação nunca devolve os tempos da anterior", async () => {
+    fetchMock.mockImplementation(async () => Response.json(marquesDePombalWaiting));
+    const renders: { code: string; groups: number; updatedAt: Date | null }[] = [];
+    const { result, rerender } = renderHook(({ station }) => {
+      const departures = useDepartures(station, lisbon);
+      // Num efeito, para guardar só o que chega ao ecrã: os desenhos que o React descarta não contam.
+      useLayoutEffect(() => {
+        renders.push({ code: station.code, groups: departures.groups.length, updatedAt: departures.updatedAt });
+      });
+      return departures;
+    }, { initialProps: { station: marquesDePombal } });
+    await advance(LATENCY_MS);
+    expect(result.current.groups.length).toBeGreaterThan(0);
+
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    rerender({ station: secondStation });
+
+    const rendersOfNewStation = renders.filter(({ code }) => code === secondStation.code);
+    expect(rendersOfNewStation.every(({ groups, updatedAt }) => groups === 0 && updatedAt === null)).toBe(true);
+    expect(result.current.loading).toBe(true);
   });
 
   it("conta o primeiro intervalo a partir do pedido original e não reutiliza nada no polling", async () => {

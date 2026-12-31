@@ -38,6 +38,15 @@ export function useDepartures(station: Station | null, network: NetworkConfig): 
   const [loading, setLoading] = useState(Boolean(station) && !snapshot.updatedAt);
   const lastRequestAt = useRef(0);
   const activeStation = useRef(station);
+  const [shownStation, setShownStation] = useState(station);
+
+  // Ao trocar de estação sem desmontar, os tempos da anterior saem logo, antes de o ecrã ser desenhado.
+  if (shownStation !== station) {
+    const nextSnapshot = initialSnapshot(station, network);
+    setShownStation(station);
+    setSnapshot(nextSnapshot);
+    setLoading(Boolean(station) && !nextSnapshot.updatedAt);
+  }
 
   const load = useCallback(async (reusableRequest: DeparturesRequest | null) => {
     if (!station) {
