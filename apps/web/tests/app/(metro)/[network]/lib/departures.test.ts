@@ -5,6 +5,7 @@ import {
   expectedDepartureGroupCount,
   formatWait,
   isMetroClosed,
+  isWithinServiceHours,
   liveMapTrainId,
   type Departure,
 } from "@/app/(metro)/[network]/lib/departures";
@@ -212,6 +213,24 @@ describe("metro fechado numa estação", () => {
       .map((time) => isMetroClosed(station, network, new Date(`2026-01-15T${time}:00Z`)));
 
     expect(closed).toEqual([false, true, true, true, false]);
+  });
+});
+
+describe("horário de serviço com margem", () => {
+  it.each([
+    ["06:59:00", false],
+    ["07:00:00", true],
+    ["00:35:00", true],
+    ["00:36:00", false],
+    ["03:00:00", false],
+  ])("às %s está dentro do serviço: %s", (time, expected) => {
+    // Em janeiro, a hora de Lisboa é igual à UTC.
+    expect(isWithinServiceHours(new Date(`2026-01-15T${time}Z`), 30)).toBe(expected);
+  });
+
+  it("usa a hora de Lisboa no verão", () => {
+    expect(isWithinServiceHours(new Date("2026-07-15T06:00:00Z"), 30)).toBe(true);
+    expect(isWithinServiceHours(new Date("2026-07-15T05:59:00Z"), 30)).toBe(false);
   });
 });
 
