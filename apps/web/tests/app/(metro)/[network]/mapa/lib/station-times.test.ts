@@ -24,8 +24,9 @@ function directions(times: StationTimes, line: string) {
   return times.lines.find((candidate) => candidate.line === line)?.directions ?? [];
 }
 
+/** Pelo sentido e não pelo destino: no horário oficial há comboios que terminam a meio da linha. */
 function toOdivelas(times: StationTimes) {
-  const direction = directions(times, "Amarela").find((candidate) => candidate.destination === "Odivelas");
+  const direction = directions(times, "Amarela").find((candidate) => candidate.directionKey === "Amarela toward-start");
   if (!direction) throw new Error("Sentido Odivelas em falta");
   return direction;
 }
@@ -85,6 +86,11 @@ describe("tempos de uma estação no mapa", () => {
     expect(stationTimes({ resposta: [] }, station("MP"), network, { fetchedAt: night, now: night }))
       .toEqual({ isClosed: true });
     expect(stationTimes(null, station("MP"), network, { fetchedAt: 0, now: night })).toEqual({ isClosed: true });
+  });
+
+  it("com a circulação encerrada segundo a API, diz que o metro está encerrado mesmo ao meio-dia", () => {
+    expect(stationTimes({ resposta: [], isClosed: true }, station("MP"), network, { fetchedAt: noon, now: noon }))
+      .toEqual({ isClosed: true });
   });
 
   it("sem resposta mostra só estimativas", () => {

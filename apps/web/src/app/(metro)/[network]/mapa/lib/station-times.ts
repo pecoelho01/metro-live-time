@@ -6,7 +6,7 @@ import {
 } from "@/app/(metro)/[network]/lib/departures";
 import { STATION_DWELL_SECONDS } from "@/app/(metro)/[network]/mapa/lib/live-map";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
-import { waitingPayloadForStation } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
 
 /** A próxima partida e a seguinte. */
 const DEPARTURES_PER_DIRECTION = 2;
@@ -38,6 +38,10 @@ export function stationTimes(
   network: NetworkConfig,
   { fetchedAt, now }: Instants,
 ): StationTimes {
+  if (isClosedWaitingPayload(payload)) {
+    return { isClosed: true };
+  }
+
   const date = new Date(now);
   const stationPayload = waitingPayloadForStation(payload, station.code);
   const groups = createDepartureGroups(stationPayload, station, network, date);

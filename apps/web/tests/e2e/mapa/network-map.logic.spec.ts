@@ -315,6 +315,18 @@ test.describe("mapa da rede (dados)", () => {
     await expect(stationDetails(page, "Marquês de Pombal")).toContainText("Metro encerrado.");
   });
 
+  test("com a circulação encerrada ao meio-dia, o cartão da estação também diz que o metro está encerrado", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
+    await openMap3D(page);
+
+    await stationButton(page, "Marquês de Pombal").focus();
+    await page.keyboard.press("Enter");
+
+    const details = stationDetails(page, "Marquês de Pombal");
+    await expect(details).toContainText("Metro encerrado.");
+    await expect(details).not.toContainText("Estimado");
+  });
+
   test("uma ligação para um comboio que já não existe avisa e mostra a estação, até dispensar", async ({ page }) => {
     await page.goto(MISSING_TRAIN_PATH);
 
