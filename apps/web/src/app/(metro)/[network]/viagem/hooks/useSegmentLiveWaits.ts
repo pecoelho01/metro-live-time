@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   createDepartureGroups,
-  directionSide,
+  isTrainReaching,
   type Departure,
 } from "@/app/(metro)/[network]/lib/departures";
 import { requestWaitingTimes } from "@/app/(metro)/[network]/lib/waiting-requests";
@@ -102,16 +102,12 @@ async function getLiveWaits(
   try {
     const payload = await payloadRequest;
     const segmentEndCode = segment.codes.at(-1) ?? "";
-    const segmentSide = directionSide(segment.line, startStation.code, segmentEndCode, network);
 
     function isLiveTrainReachingSegmentEnd(train: Departure) {
       if (train.source !== "live" || train.line !== segment.line) return false;
 
       // O destino real, e não o terminal da direção, porque o comboio pode terminar a meio da linha.
-      // Um destino desconhecido não tem sentido na linha e é excluído: não há garantia de que lá chegue.
-      const trainDestination = train.destinationCode;
-      return trainDestination === segmentEndCode
-        || directionSide(segment.line, segmentEndCode, trainDestination, network) === segmentSide;
+      return isTrainReaching(segment.line, startStation.code, segmentEndCode, train.destinationCode, network);
     }
 
     const waits = createDepartureGroups(payload, startStation, network)

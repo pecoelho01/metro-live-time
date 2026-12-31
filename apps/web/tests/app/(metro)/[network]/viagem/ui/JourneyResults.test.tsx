@@ -8,6 +8,8 @@ import { JourneyResults } from "@/app/(metro)/[network]/viagem/ui/JourneyResults
 import { getNetworkById } from "@/app/lib/metro/config";
 import type { NetworkConfig } from "@/app/lib/metro/types";
 
+vi.mock("@/app/lib/metro/lisbon/timetable-data", () => import("../../../../../helpers/regular-timetable"));
+
 beforeEach(() => {
   // Meio-dia em Lisboa: o resultado não pode depender da hora a que os testes correm.
   vi.useFakeTimers({ toFake: ["Date"] });

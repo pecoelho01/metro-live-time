@@ -1,5 +1,7 @@
+import { createDepartureGroups, formatWait } from "@/app/(metro)/[network]/lib/departures";
+import { getNetworkById } from "@/app/lib/metro/config";
 import { CLOSED_WAITING_RESPONSE, mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
-import { expect, test } from "../fixtures/test";
+import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 
@@ -21,6 +23,22 @@ test.describe("partidas", () => {
 
     await expect(page.getByText("Sem dados em tempo real. A mostrar estimativas por horário/intervalo.")).toBeVisible();
     await expect(page.locator(".source-badge").first()).toHaveText("Estimado");
+  });
+
+  test("as estimativas seguem o horário oficial, com o destino de cada comboio", async ({ page }) => {
+    // O valor esperado vem da tabela, para o teste não mudar quando o Metro publica um horário novo.
+    const lisbon = getNetworkById("lisbon");
+    const station = lisbon.stations.find(({ name }) => name === "Marquês de Pombal")!;
+    const expected = createDepartureGroups([], station, lisbon, SERVICE_HOURS_INSTANT)
+      .find((group) => group.directionKey === "Amarela toward-start")!;
+    await page.clock.setFixedTime(SERVICE_HOURS_INSTANT);
+    await mockApiFailure(page, "waiting");
+
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    const direction = page.locator("article.direction").filter({ hasText: `Sentido - ${expected.destination}` });
+    await expect(direction.locator(".source-badge")).toHaveText("Estimado");
+    await expect(direction.locator(".time")).toHaveText(expected.trains.map(formatWait));
   });
 
   test("mostra só estimativas quando a resposta de tempos é inválida", async ({ page }) => {
