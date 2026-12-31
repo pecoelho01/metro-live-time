@@ -21,14 +21,14 @@ export function JourneyResults({ result, network }: {
   result: JourneyResult;
   network: NetworkConfig;
 }) {
-  const liveWaits = useSegmentLiveWaits(result, network);
+  const { waitsBySegment, isClosed } = useSegmentLiveWaits(result, network);
 
   if (result.fullTransitOnly) {
     return <FullTransitResult result={result} network={network} />;
   }
 
   const journeyStart = new Date();
-  const renderedSegments = buildRenderedSegments(result.segments, liveWaits, network, journeyStart);
+  const renderedSegments = buildRenderedSegments(result.segments, waitsBySegment, network, journeyStart);
   const finalArrival = renderedSegments.at(-1)?.arrival ?? journeyStart;
   const durationMinutes = calculateDurationMinutes(
     journeyStart,
@@ -39,11 +39,13 @@ export function JourneyResults({ result, network }: {
     (total, segment) => total + segment.codes.length - 1,
     0,
   );
-  const blockedIndex = renderedSegments.findIndex((segment) => !segment.hasTrain);
+  // Com o metro encerrado, o aviso é o do primeiro troço, mesmo que o horário preveja comboios.
+  const blockedIndex = isClosed ? 0 : renderedSegments.findIndex((segment) => !segment.hasTrain);
   const blockedSegment = renderedSegments[blockedIndex];
-  const noService = blockedSegment
-    ? describeNoService(blockedSegment, blockedIndex > 0, network, journeyStart)
-    : null;
+  const isStartClosed = blockedSegment
+    ? isClosed || isMetroClosed(blockedSegment.start, network, journeyStart)
+    : false;
+  const noService = blockedSegment ? describeNoService(blockedSegment, blockedIndex > 0, isStartClosed) : null;
 
   return (
     <section className="results visible journey-results">
@@ -225,7 +227,7 @@ function UpcomingTrains({ waits, usingLiveData }: { waits: number[]; usingLiveDa
 }
 
 /** O aviso só afirma o que se sabe da linha escolhida: outra linha pode ainda fazer o percurso. */
-function describeNoService(blockedSegment: RenderedSegment, isTransfer: boolean, network: NetworkConfig, now: Date) {
+function describeNoService(blockedSegment: RenderedSegment, isTransfer: boolean, isStartClosed: boolean) {
   const { start, segment, direction } = blockedSegment;
   const lineDirection = `linha ${segment.line}, sentido ${direction?.name || "terminal"}`;
 
@@ -236,7 +238,7 @@ function describeNoService(blockedSegment: RenderedSegment, isTransfer: boolean,
       detail: `Quando chegares a ${start.name}, não há comboios da ${lineDirection}.`,
     };
   }
-  if (isMetroClosed(start, network, now)) {
+  if (isStartClosed) {
     return {
       label: "Metro fechado",
       title: "O metro está fechado",

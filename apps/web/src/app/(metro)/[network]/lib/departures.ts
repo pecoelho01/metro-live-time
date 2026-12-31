@@ -5,7 +5,7 @@ import {
   destinationNames,
 } from "@/app/lib/metro/lisbon/data";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
-import { isWaitingPayload } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, isWaitingPayload } from "@/app/lib/metro/waiting";
 import { isRecord } from "@/app/lib/records";
 
 const SERVICE_START_MINUTES = 6 * 60 + 30;
@@ -398,6 +398,9 @@ export function createDepartureGroups(
   network: NetworkConfig,
   now = new Date(),
 ): DepartureGroup[] {
+  // Com a circulação encerrada não há partidas, nem estimadas pelo horário.
+  if (isClosedWaitingPayload(payload)) return [];
+
   const departuresByDirection = new Map<string, Departure[]>();
   const liveDepartures = payloadRecords(payload)
     .flatMap((record) => expandDeparture(record, station, network))

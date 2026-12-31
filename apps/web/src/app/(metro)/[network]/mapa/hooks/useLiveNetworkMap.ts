@@ -14,7 +14,7 @@ import {
   type LiveMapState,
 } from "@/app/(metro)/[network]/mapa/lib/live-train-tracking";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
-import { isWaitingPayload } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, isWaitingPayload } from "@/app/lib/metro/waiting";
 
 const LIVE_REFRESH_INTERVAL_MS = 10_000;
 // Atualiza o relógio várias vezes por segundo para animar a posição estimada dos comboios.
@@ -33,6 +33,7 @@ export function useLiveNetworkMap(
   const [liveMap, setLiveMap] = useState<LiveMapState>(EMPTY_LIVE_MAP_STATE);
   const [loading, setLoading] = useState(supportsLiveMap);
   const [error, setError] = useState(false);
+  const [isClosed, setIsClosed] = useState(false);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
   // O comboio do endereço é selecionado uma só vez, e apenas se o utilizador ainda não escolheu nada no mapa.
   const shouldFollowTrainRef = useRef(false);
@@ -69,6 +70,15 @@ export function useLiveNetworkMap(
         }
 
         const fetchedAt = Date.now();
+        const isNetworkClosed = isClosedWaitingPayload(payload);
+        setIsClosed(isNetworkClosed);
+        if (isNetworkClosed) {
+          // Os comboios saem logo, sem o tempo de tolerância nem o aviso de comboio perdido.
+          setError(false);
+          setLiveMap({ ...EMPTY_LIVE_MAP_STATE, updatedAt: new Date(fetchedAt) });
+          return;
+        }
+
         const nextTrains = liveTrainsFromPayload(payload, network, {
           fetchedAt,
           followedTrainId: followedId,
@@ -146,6 +156,7 @@ export function useLiveNetworkMap(
     trains,
     loading,
     error,
+    isClosed,
     updatedAt,
     now,
     selectedTrain,

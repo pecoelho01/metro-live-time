@@ -2,7 +2,7 @@ import { createDepartureGroups } from "@/app/(metro)/[network]/lib/departures";
 import { parseLisbonStatus } from "@/app/(metro)/[network]/lib/status-utils";
 import { getNetworkById, getNetworkBySlug, getNetworks } from "@/app/lib/metro/config";
 import type { NetworkConfig, NetworkSlug, Station } from "@/app/lib/metro/types";
-import type { WaitingPayload } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, type WaitingPayload } from "@/app/lib/metro/waiting";
 import { normalizeText } from "@/app/lib/text";
 import {
   cachedInterruptionSummary,
@@ -36,6 +36,7 @@ const LIVE_UNAVAILABLE_WARNING =
   `A API do Metro não respondeu, por isso não há tempos em tempo real. ${ESTIMATE_LIMITATION}`;
 const PARTIALLY_ESTIMATED_WARNING =
   `Há direções sem dados em tempo real, apresentadas com tempos estimados. ${ESTIMATE_LIMITATION}`;
+const CLOSED_WARNING = "O Metro de Lisboa indica que a circulação está encerrada. Não há partidas.";
 const NO_DEPARTURES_WARNING = "Não há partidas previstas neste momento.";
 const STATS_UNAVAILABLE_WARNING = "O estado das linhas e as interrupções não estão disponíveis para esta rede.";
 const STATUS_FAILED_WARNING = "Não foi possível obter o estado atual das linhas.";
@@ -83,7 +84,7 @@ export class McpService {
       station: { code: station.code, name: station.name, network: network.slug },
       checkedAt: now.toISOString(),
       directions,
-      warnings: stationTimesWarnings(network, hasFailed, directions),
+      warnings: stationTimesWarnings(network, hasFailed, directions, isClosedWaitingPayload(payload)),
     };
   }
 
@@ -288,7 +289,9 @@ function resolveStatusLine(key: string, network: NetworkConfig): string {
   return line;
 }
 
-function stationTimesWarnings(network: NetworkConfig, hasFailed: boolean, directions: Direction[]) {
+function stationTimesWarnings(network: NetworkConfig, hasFailed: boolean, directions: Direction[], isClosed: boolean) {
+  if (isClosed) return [CLOSED_WARNING];
+
   const warnings: string[] = [];
   const hasEstimates = directions.some((direction) => direction.source === "estimated");
 

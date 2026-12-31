@@ -81,6 +81,7 @@ export function StationResults({
                     station={station}
                     network={network}
                     loading={departures.loading}
+                    isClosed={departures.isClosed}
                   />
                 </>
               )}

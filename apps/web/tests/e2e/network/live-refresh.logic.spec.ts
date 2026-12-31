@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  CLOSED_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
   mockApiFailure,
   mockInterruptedLines,
@@ -104,6 +105,19 @@ test.describe("atualização automática", () => {
     await respondWithWaitingTimes(page, marquesDePombalWaiting);
     await page.clock.runFor(WAITING_REFRESH_MS);
     await expect(sourceBadge).toHaveText("Tempo real");
+  });
+
+  test("a estação fechada volta a mostrar tempos reais quando o metro reabre", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    const closedNotice = page.getByText("Metro encerrado.");
+    await expect(closedNotice).toBeVisible();
+
+    await respondWithWaitingTimes(page, marquesDePombalWaiting);
+    await page.clock.runFor(WAITING_REFRESH_MS);
+
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    await expect(closedNotice).toHaveCount(0);
   });
 
   test("os favoritos mostram os novos tempos reais", async ({ page }) => {

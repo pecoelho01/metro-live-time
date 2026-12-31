@@ -3,9 +3,10 @@ import type { NetworkConfig } from "@/app/lib/metro/types";
 
 export type LiveDataStatus = "loading" | "live" | "empty" | "closed" | "stale" | "expired" | "unavailable";
 
-export function liveDataStatus({ loading, error, updatedAt, trainCount, network }: {
+export function liveDataStatus({ loading, error, isClosed, updatedAt, trainCount, network }: {
   loading: boolean;
   error: boolean;
+  isClosed: boolean;
   updatedAt: Date | null;
   trainCount: number;
   network: NetworkConfig;
@@ -20,12 +21,15 @@ export function liveDataStatus({ loading, error, updatedAt, trainCount, network 
   if (loading || !updatedAt) {
     return "loading";
   }
+  if (isClosed) {
+    return "closed";
+  }
   if (trainCount > 0) {
     return "live";
   }
 
-  const isNetworkClosed = network.stations.every((station) => isMetroClosed(station, network, updatedAt));
-  return isNetworkClosed ? "closed" : "empty";
+  const isOutsideSchedule = network.stations.every((station) => isMetroClosed(station, network, updatedAt));
+  return isOutsideSchedule ? "closed" : "empty";
 }
 
 /** Texto da caixa de estado sobre o mapa. */

@@ -12,12 +12,22 @@ import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 const trainLabels = ["1.º comboio", "2.º comboio", "3.º comboio"];
 
-export function DepartureCards({ groups, station, network, loading }: {
+export function DepartureCards({ groups, station, network, loading, isClosed }: {
   groups: DepartureGroup[];
   station: Station;
   network: NetworkConfig;
   loading: boolean;
+  isClosed: boolean;
 }) {
+  // Antes do esqueleto: sem grupos, ele piscaria em cada atualização.
+  if (isClosed) {
+    return (
+      <div className="trains empty">
+        <p>Metro encerrado.</p>
+      </div>
+    );
+  }
+
   if (loading && groups.length === 0) {
     return (
       <DepartureCardsSkeleton

@@ -477,6 +477,14 @@ function FavoriteStationTimes({ departureState, savedDirectionKey, lineClass }: 
     .filter((departureGroup) => !savedDirectionKey || departureGroup.directionKey === savedDirectionKey)
     .slice(0, MAXIMUM_FAVORITE_DIRECTIONS);
 
+  if (departureState?.isClosed) {
+    return (
+      <span className="favorite-times">
+        <span className="favorite-times__values">Metro encerrado</span>
+      </span>
+    );
+  }
+
   if (visibleGroups.length === 0) {
     return (
       <FavoriteTimes isEstimated={departureState?.estimatedFallback ?? false}>

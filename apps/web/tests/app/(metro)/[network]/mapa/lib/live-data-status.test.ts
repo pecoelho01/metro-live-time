@@ -12,7 +12,7 @@ const noon = new Date("2026-01-15T12:00:00Z");
 const night = new Date("2026-01-15T03:00:00Z");
 // Fim do serviço: já há estações fechadas, mas não todas.
 const lastTrains = new Date("2026-01-15T01:10:00Z");
-const loaded = { loading: false, error: false, updatedAt: noon, trainCount: 3, network };
+const loaded = { loading: false, error: false, isClosed: false, updatedAt: noon, trainCount: 3, network };
 
 describe("estado dos dados em tempo real do mapa", () => {
   it.each([
@@ -24,6 +24,8 @@ describe("estado dos dados em tempo real do mapa", () => {
     ["empty", { trainCount: 0 }],
     ["empty", { trainCount: 0, updatedAt: lastTrains }],
     ["closed", { trainCount: 0, updatedAt: night }],
+    ["closed", { isClosed: true, trainCount: 0 }],
+    ["expired", { isClosed: true, error: true, trainCount: 0 }],
   ])("fica %s", (status, changes) => {
     expect(liveDataStatus({ ...loaded, ...changes })).toBe(status);
   });

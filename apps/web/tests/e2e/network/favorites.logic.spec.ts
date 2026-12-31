@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 import { FAVORITE_GROUP_COLORS } from "@/app/(metro)/[network]/home/lib/favorite-group-appearance";
-import { mockApiFailure, mockMetroApi, mockNearbyTrains, mockPartialWaitingTimes } from "../fixtures/api-mocks";
+import {
+  CLOSED_WAITING_RESPONSE,
+  mockApiFailure,
+  mockMetroApi,
+  mockNearbyTrains,
+  mockPartialWaitingTimes,
+} from "../fixtures/api-mocks";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import {
   blockFavoriteWrites,
@@ -122,6 +128,17 @@ test.describe("favoritos (dados)", () => {
     const favoriteTimes = page.getByLabel("Tempos em tempo real");
     await expect(favoriteTimes).toContainText("Tempo real");
     await expect(favoriteTimes).toContainText("1m 29s");
+  });
+
+  test("com a circulação encerrada, o favorito diz que o metro está fechado", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+
+    await page.goto("/lisboa");
+
+    await expect(page.locator(".favorite-times")).toHaveText("Metro encerrado");
+    await expect(page.getByLabel("Tempos estimados")).toHaveCount(0);
+    await expect(page.locator(".favorite-direction-time")).toHaveCount(0);
   });
 
   test("separa os tempos reais dos estimados no mesmo favorito", async ({ page }) => {

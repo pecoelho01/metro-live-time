@@ -1,4 +1,4 @@
-import { mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
+import { CLOSED_WAITING_RESPONSE, mockApiFailure, mockInterruptedLines } from "../fixtures/api-mocks";
 import { expect, test } from "../fixtures/test";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
@@ -31,6 +31,16 @@ test.describe("partidas", () => {
     await expect(page.getByText("Sem dados em tempo real. A mostrar estimativas por horário/intervalo.")).toBeVisible();
     await expect(page.locator(".source-badge").first()).toHaveText("Estimado");
     await expect(page.locator(".source-badge").filter({ hasText: "Tempo real" })).toHaveCount(0);
+  });
+
+  test("com a circulação encerrada, diz que o metro está fechado sem estimativas", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
+
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+
+    await expect(page.getByText("Metro encerrado.")).toBeVisible();
+    await expect(page.locator("article.direction")).toHaveCount(0);
+    await expect(page.getByText("A mostrar estimativas")).toHaveCount(0);
   });
 
   test("não avisa de perturbações numa linha sem estado", async ({ page }) => {
