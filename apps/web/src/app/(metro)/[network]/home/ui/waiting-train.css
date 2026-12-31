@@ -1,0 +1,269 @@
+/* Espera pelos primeiros tempos: uma carruagem a passar nos carris. */
+
+@layer refinements {
+  /* O comboio ocupa o lugar do primeiro cartão cinzento: o esqueleto, invisível, dá a altura à cena. */
+  .waiting-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .waiting-card > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .waiting-card > .departure-card-skeleton {
+    visibility: hidden;
+  }
+
+  .waiting-scene {
+    background: var(--content-bg-soft);
+    border: 1px solid var(--content-border);
+    border-radius: var(--glass-radius-card);
+    box-shadow: var(--content-shadow-tight);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* O espaço fica reservado desde o início; o texto e o comboio só aparecem se a espera passar dos 300 ms. */
+  .waiting-message,
+  .waiting-track,
+  .waiting-mini-track {
+    animation: waiting-appear 1ms linear 300ms both;
+  }
+
+  .waiting-message {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
+    margin: 0;
+    padding: 0 12px;
+    text-align: center;
+  }
+
+  .waiting-track,
+  .waiting-mini-track {
+    display: block;
+    overflow: hidden;
+  }
+
+  .waiting-track {
+    --waiting-train-width: 232px;
+    height: 66px;
+    position: relative;
+  }
+
+  .waiting-mini-track {
+    --waiting-train-width: 46px;
+    height: 20px;
+    inset: 50% 0 auto;
+    position: absolute;
+    transform: translateY(-50%);
+  }
+
+  /* Carril e travessas. */
+  .waiting-track::before,
+  .waiting-track::after,
+  .waiting-mini-track::after {
+    content: "";
+    left: 0;
+    position: absolute;
+    right: 0;
+  }
+
+  .waiting-track::after,
+  .waiting-mini-track::after {
+    background: color-mix(in srgb, var(--ink) 38%, transparent);
+  }
+
+  .waiting-track::after {
+    bottom: 10px;
+    height: 3px;
+  }
+
+  .waiting-track::before {
+    background: repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--ink) 14%, transparent) 0 12px,
+      transparent 12px 24px
+    );
+    bottom: 3px;
+    height: 5px;
+  }
+
+  .waiting-mini-track::after {
+    bottom: 2px;
+    height: 2px;
+  }
+
+  /*
+   * O invólucro tem a largura do carril e leva a carruagem no início: `translateX(100%)` é a largura do carril, sem
+   * medir nada em JavaScript.
+   */
+  .waiting-train {
+    display: flex;
+    left: 0;
+    position: absolute;
+    right: 0;
+    z-index: 1;
+  }
+
+  .waiting-train svg {
+    flex: none;
+    width: var(--waiting-train-width);
+  }
+
+  .waiting-track .waiting-train {
+    animation: waiting-pass 3.4s linear 300ms infinite;
+    bottom: 13px;
+  }
+
+  .waiting-mini-track .waiting-train {
+    animation: waiting-pass 2.4s linear 300ms infinite;
+    bottom: 4px;
+  }
+
+  /* Duas linhas: cada carruagem passa em metade do ciclo e espera fora do carril na outra. */
+  .waiting-track--alternate .waiting-train {
+    animation-duration: 6.8s;
+    animation-name: waiting-pass-alternate;
+  }
+
+  .waiting-track--alternate .waiting-train:nth-child(2) {
+    animation-delay: -3.1s;
+  }
+
+  .waiting-train.line-blue {
+    color: var(--blue);
+  }
+
+  .waiting-train.line-yellow {
+    color: var(--yellow);
+  }
+
+  .waiting-train.line-green {
+    color: var(--green);
+  }
+
+  .waiting-train.line-red {
+    color: var(--red);
+  }
+
+  /* Cores fixas, em hex: a carruagem é um desenho e é igual nos dois temas, como uma carruagem real. */
+  .waiting-car__body {
+    fill: #eef2f4;
+    stroke: #7b878d;
+  }
+
+  .waiting-car__glass {
+    fill: #26343b;
+  }
+
+  .waiting-car__doors {
+    fill: none;
+    stroke: #7b878d;
+    stroke-width: 1.2;
+  }
+
+  .waiting-car__light {
+    fill: #fff6c8;
+  }
+
+  .waiting-car__bogies {
+    fill: #4c585e;
+  }
+
+  .waiting-car__wheels {
+    fill: #333d42;
+    stroke: #8b969c;
+  }
+
+  /* O favorito à espera mantém o rótulo e a ficha dos tempos, invisíveis, para ter a mesma altura. */
+  .favorite-times.favorite-times--waiting {
+    position: relative;
+  }
+
+  .favorite-times--waiting > .favorite-times__label,
+  .favorite-times--waiting > .favorite-times__values {
+    visibility: hidden;
+  }
+
+  /* Fora do fluxo, ao lado do título: quando desaparece, os favoritos não se mexem. */
+  .favorites-heading {
+    position: relative;
+  }
+
+  .favorites-heading .favorites-waiting {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    left: 80px;
+    line-height: 1.2;
+    margin: 0;
+    position: absolute;
+    right: 0;
+    text-align: right;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  /* Com cores forçadas, o desenho mantém as suas cores e o carril, que é um fundo, usa a cor do texto. */
+  @media (forced-colors: active) {
+    .waiting-train svg {
+      forced-color-adjust: none;
+    }
+
+    .waiting-track::after,
+    .waiting-mini-track::after {
+      background: CanvasText;
+    }
+  }
+
+  /* Comboio parado e centrado. */
+  @media (prefers-reduced-motion: reduce) {
+    .waiting-track .waiting-train,
+    .waiting-mini-track .waiting-train {
+      animation: none;
+      justify-content: center;
+    }
+
+    .waiting-track .waiting-train:nth-child(2) {
+      display: none;
+    }
+  }
+}
+
+@keyframes waiting-appear {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes waiting-pass {
+  from {
+    transform: translateX(calc(-1 * var(--waiting-train-width)));
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes waiting-pass-alternate {
+  from {
+    transform: translateX(calc(-1 * var(--waiting-train-width)));
+  }
+
+  50%,
+  to {
+    transform: translateX(100%);
+  }
+}

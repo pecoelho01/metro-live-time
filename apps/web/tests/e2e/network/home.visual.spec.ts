@@ -1,12 +1,19 @@
 import type { Locator, Page } from "@playwright/test";
 import { mockInterruptedLines, mockLongWaitingTimes, mockPartialWaitingTimes } from "../fixtures/api-mocks";
-import { defaultFavoriteGroup, lisbonFavoriteGroups, networkFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
+import {
+  defaultFavoriteGroup,
+  homeFavoriteGroup,
+  lisbonFavoriteGroups,
+  networkFavoriteGroups,
+  seedLocalStorage,
+} from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import { expectNoHorizontalScroll, expectTargetsOfMinimumSize, expectTouchHitArea } from "../helpers/layout";
 import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const TWO_COLUMN_WIDTHS = [981, 1024];
+const SMALLEST_WIDTH_PX = 320;
 /** Larguras máximas dos breakpoints em que as alterações de layout se aplicam. */
 const SMALL_MOBILE_MAX_WIDTH_PX = 520;
 const MOBILE_MAX_WIDTH_PX = 760;
@@ -25,6 +32,21 @@ const FAVORITE_GROUPS = lisbonFavoriteGroups([
   defaultFavoriteGroup(["MP"]),
   { id: "trabalho", name: "Trabalho", stationCodes: ["MP"], icon: "work", color: "petrol" },
 ]);
+
+/** Retém os pedidos de tempos até a função devolvida ser chamada. */
+async function holdWaitingTimes(page: Page) {
+  let releaseWaitingTimes = () => {};
+  const waitingTimesReleased = new Promise<void>((resolve) => { releaseWaitingTimes = resolve; });
+  await page.route("**/api/waiting/*", async (route) => {
+    await waitingTimesReleased;
+    await route.fallback();
+  });
+  return releaseWaitingTimes;
+}
+
+function elementHeight(element: Locator) {
+  return element.evaluate((node) => Math.round(node.getBoundingClientRect().height));
+}
 
 async function waitForFavoriteTimes(page: Page) {
   await expect(page.getByLabel("Tempos em tempo real").first()).toContainText("1m 29s");
@@ -389,17 +411,14 @@ test.describe("início da rede (aspeto)", () => {
     await expectNoHorizontalScroll(page);
   });
 
-  test("o esqueleto das partidas tem a forma dos cartões finais", async ({ page }) => {
-    let releaseWaitingTimes = () => {};
-    const waitingTimesReleased = new Promise<void>((resolve) => { releaseWaitingTimes = resolve; });
-    await page.route("**/api/waiting/*", async (route) => {
-      await waitingTimesReleased;
-      await route.fallback();
-    });
+  test("o esqueleto e o comboio têm a forma dos cartões finais", async ({ page }) => {
+    const releaseWaitingTimes = await holdWaitingTimes(page);
     await page.goto(MARQUES_DE_POMBAL_PATH);
 
-    const skeletonCard = page.locator(".departure-card-skeleton").first();
+    // O primeiro cartão é o do comboio; os cinzentos à vista são filhos diretos da lista.
+    const skeletonCard = page.locator(".departure-cards-skeleton > .departure-card-skeleton").first();
     await expect(skeletonCard).toBeVisible();
+    await expect(page.locator(".waiting-scene")).toBeVisible();
     await waitForStableRender(page);
     const headerBlocks = skeletonCard.locator(".direction-header .skeleton-block");
     await expect(headerBlocks).toHaveCount(2);
@@ -407,12 +426,40 @@ test.describe("início da rede (aspeto)", () => {
       await expect(headerBlock).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     }
     const skeletonShape = await departureCardShape(skeletonCard);
+    const sceneHeight = await elementHeight(page.locator(".waiting-scene"));
+    const waitingHeight = await elementHeight(page.locator(".departure-cards-skeleton"));
+    await expectNoHorizontalScroll(page);
 
     releaseWaitingTimes();
     await waitForStationData(page);
     await waitForStableRender(page);
 
-    expect(skeletonShape).toEqual(await departureCardShape(page.locator("article.direction.live").first()));
+    const liveCard = page.locator("article.direction.live").first();
+    expect(skeletonShape).toEqual(await departureCardShape(liveCard));
+    expect(sceneHeight).toBe(await elementHeight(liveCard));
+    // A 320 px, o título "Sentido - Santa Apolónia" passa a duas linhas, o que o esqueleto não pode prever.
+    if ((page.viewportSize()?.width ?? 0) > SMALLEST_WIDTH_PX) {
+      expect(waitingHeight).toBe(await elementHeight(page.locator("#homeView .trains")));
+    }
+  });
+
+  test("um favorito com sentido guardado não muda de altura quando chegam os tempos", async ({ page }) => {
+    const releaseWaitingTimes = await holdWaitingTimes(page);
+    await seedLocalStorage(page, lisbonFavoriteGroups([homeFavoriteGroup(["MP"], { MP: "Amarela toward-start" })]));
+    await page.goto("/lisboa");
+    const favoriteRow = page.locator(".favorite-station-row");
+    await expect(favoriteRow.locator(".waiting-mini-track")).toBeVisible();
+    await waitForStableRender(page);
+    const waitingHeight = await elementHeight(favoriteRow);
+    const listHeight = await elementHeight(page.locator(".favorites-card"));
+    await expectNoHorizontalScroll(page);
+
+    releaseWaitingTimes();
+    await waitForFavoriteTimes(page);
+    await waitForStableRender(page);
+
+    expect(await elementHeight(favoriteRow)).toBe(waitingHeight);
+    expect(await elementHeight(page.locator(".favorites-card"))).toBe(listHeight);
   });
 
   test("cada tempo de partida cabe na sua coluna", async ({ page }) => {
@@ -450,15 +497,10 @@ test.describe("início da rede (aspeto)", () => {
   }
 
   test("o botão de remover fica na fila do nome enquanto os tempos carregam e depois", async ({ page }) => {
-    let releaseWaitingTimes = () => {};
-    const waitingTimesReleased = new Promise<void>((resolve) => { releaseWaitingTimes = resolve; });
-    await page.route("**/api/waiting/*", async (route) => {
-      await waitingTimesReleased;
-      await route.fallback();
-    });
+    const releaseWaitingTimes = await holdWaitingTimes(page);
     await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
     await page.goto("/lisboa");
-    await expect(page.locator(".favorite-times")).toContainText("…");
+    await expect(page.locator(".waiting-mini-track")).toBeVisible();
     await waitForStableRender(page);
 
     await expectRemoveButtonBesideStation(page);

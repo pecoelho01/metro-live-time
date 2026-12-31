@@ -421,7 +421,7 @@ test.describe("favoritos (dados)", () => {
       const pageTime = await page.evaluate(() => Date.now());
       await page.clock.pauseAt(pageTime + 1_000);
       const requestCount = waitingRequests.length;
-      // Se os tempos fossem limpos e pedidos de novo, sem resposta ficariam em "…".
+      // Se os tempos fossem limpos e pedidos de novo, sem resposta voltariam à espera.
       await holdWaitingResponse(page);
 
       const dialog = await openGroupDialog(page, "Casa");
@@ -474,7 +474,7 @@ test.describe("favoritos (dados)", () => {
     await page.goto("/lisboa");
 
     const favoritesCard = page.locator(".favorites-card");
-    await expect(favoritesCard.getByRole("status")).toHaveText(STORAGE_WARNING);
+    await expect(favoritesCard.getByRole("status").filter({ hasText: STORAGE_WARNING })).toBeVisible();
     await expect(favoritesCard.getByRole("button", { name: "Marquês de Pombal", exact: true })).toBeVisible();
   });
 

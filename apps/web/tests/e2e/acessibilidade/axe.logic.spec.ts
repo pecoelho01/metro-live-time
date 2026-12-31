@@ -55,6 +55,23 @@ const APP_SCREENS: Screen[] = [
   ...["/lisboa/sobre", "/lisboa/definicoes", "/privacidade", "/termos", "/lisboa/nao-existe"].map(route),
   { name: "estação com tempos reais", open: openStation },
   {
+    name: "estação à espera dos tempos",
+    open: async (page) => {
+      await page.route("**/api/waiting/*", () => {});
+      await page.goto(MARQUES_DE_POMBAL_PATH);
+      await expect(page.locator(".waiting-message")).toHaveCSS("opacity", "1");
+    },
+  },
+  {
+    name: "favoritos à espera dos tempos",
+    open: async (page) => {
+      await page.route("**/api/waiting/*", () => {});
+      await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP", "OR"])]));
+      await page.goto("/lisboa");
+      await expect(page.locator(".waiting-mini-track").first()).toHaveCSS("opacity", "1");
+    },
+  },
+  {
     name: "viagem com os passos do Claude",
     open: async (page) => {
       await page.goto("/lisboa/viagem");
