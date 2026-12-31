@@ -13,7 +13,7 @@ const CAIS_DO_SODRE_COORDINATES = "38.7056,-9.1442";
 const CABO_DA_ROCA_COORDINATES = "38.7804,-9.4989";
 const MARQUES_DE_POMBAL_COORDINATES = "38.7246,-9.15";
 // Janeiro em Lisboa (UTC+0): já sem comboios da linha Vermelha no transbordo, e com o metro fechado.
-const LAST_TRAINS_INSTANT = new Date("2026-01-15T00:55:00Z");
+const LAST_TRAINS_INSTANT = new Date("2026-01-15T01:05:00Z");
 const CLOSED_METRO_INSTANT = new Date("2026-01-15T03:00:00Z");
 
 test.describe("planeador de viagem (dados)", () => {

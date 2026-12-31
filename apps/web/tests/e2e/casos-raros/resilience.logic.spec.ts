@@ -7,7 +7,8 @@ const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
 const TRINDADE_PATH = "/porto/estacoes/trindade";
 const NO_TIMES_MESSAGE = "Sem tempos disponíveis para esta estação neste momento.";
 const ESTIMATES_MESSAGE = "Sem dados em tempo real. A mostrar estimativas por horário/intervalo.";
-// Janeiro em Lisboa (UTC+0). As últimas partidas estimadas saem do terminal à 01:05 e as primeiras às 06:30.
+// Janeiro em Lisboa (UTC+0). Às 00:50 ainda há partidas e às 02:30 já não, nas duas redes: em Lisboa pelo horário
+// oficial (as últimas pouco depois da 01:30) e no Porto com saídas do terminal até à 01:05. Abrem às 06:30.
 const BEFORE_LAST_TRAINS = new Date("2026-01-15T00:50:00Z");
 const AFTER_LAST_TRAINS = new Date("2026-01-15T02:30:00Z");
 const BEFORE_FIRST_TRAINS = new Date("2026-01-15T06:00:00Z");

@@ -6,9 +6,11 @@ Ler `.agents/domain/metro-networks.md` antes de alterar esta pasta.
 ## Ficheiros
 
 - `config.ts`: configuração de cada rede e funções de acesso (`getNetworkById`, `getNetworkBySlug`, `getNetworks`).
-- `types.ts`: `NetworkConfig`, `NetworkId`, `NetworkSlug` e `Station`.
+- `types.ts`: `NetworkConfig`, `NetworkId`, `NetworkSlug`, `Station`, `Timetable`, `TimetablePeriod` e `DayType`.
 - `lisbon/data.ts` e `porto/data.ts`: dados estáticos de estações, linhas, coordenadas, rotas, terminais e intervalos.
 - `lisbon/tracks.ts`: traçado real das linhas de Lisboa e paragem de cada estação, usados pelo mapa 3D. Gerado a partir do OpenStreetMap.
+- `timetable.ts`: tipo de dia, feriados, próximas partidas e intervalo médio a partir de um horário oficial.
+- `lisbon/timetable-data.ts`: horário de Lisboa gerado por `scripts/generate-lisbon-timetable.mjs`; não editar (ver `Horário oficial` em `.agents/domain/metro-networks.md`).
 - `routing.ts`: conversão entre estações e slugs de URL (`stationSlug`, `stationFromSlug`). Só os slugs de `stationSlug` são endereços válidos; os códigos de estação devolvem 404.
 - `line-status.ts`: validação da resposta do estado das linhas de Lisboa, usada pelo servidor e pelo cliente. Basta uma linha com estado para a resposta ser válida.
 - `waiting.ts`: validação da resposta de tempos de espera e filtro dos registos de uma estação, usados pelo servidor e pelo cliente. A resposta de toda a rede tem de ser filtrada antes de `createDepartureGroups`, que não separa estações. O campo `isClosed` indica que o Metro tem a circulação encerrada (ver `.agents/domain/metro-networks.md`).

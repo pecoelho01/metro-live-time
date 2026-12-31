@@ -286,11 +286,11 @@ describe("dados de mock dos testes e2e", () => {
   it("os tempos parciais só têm um sentido real; os restantes são estimados", () => {
     const groups = createDepartureGroups(PARTIAL_WAITING_RESPONSE, marquesDePombal, lisbon, NOON_IN_LISBON);
 
-    expect(groups.map(({ destination, source }) => [destination, source])).toEqual([
-      ["Odivelas", "live"],
-      ["Reboleira", "estimated"],
-      ["Santa Apolónia", "estimated"],
-      ["Rato", "estimated"],
+    expect(groups.map(({ directionKey, source }) => [directionKey, source])).toEqual([
+      ["Amarela toward-start", "live"],
+      ["Azul toward-start", "estimated"],
+      ["Azul toward-end", "estimated"],
+      ["Amarela toward-end", "estimated"],
     ]);
   });
 

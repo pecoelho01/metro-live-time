@@ -24,6 +24,8 @@
     "test:e2e:update": "pnpm --filter @metrolivetime/web run test:e2e:update",
     "test:worktree-cleanup": "node --test scripts/worktree-cleanup.test.mjs",
     "test:e2e-scripts": "node --test scripts/check-e2e-routes.test.mjs scripts/summarize-e2e-perf.test.mjs scripts/e2e-device-selection.test.mjs",
+    "generate:lisbon-timetable": "node scripts/generate-lisbon-timetable.mjs",
+    "test:lisbon-timetable": "node --test scripts/generate-lisbon-timetable.test.mjs",
     "test:contrast": "node --test scripts/contrast.test.mjs scripts/check-contrast-options.test.mjs scripts/contrast-favorites.test.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:e2e-routes": "node scripts/check-e2e-routes.mjs",

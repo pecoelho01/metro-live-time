@@ -51,7 +51,8 @@ async function delayTrains(page: Page) {
 }
 
 function odivelasDirection(page: Page) {
-  return page.locator("article.direction").filter({ hasText: "Sentido - Odivelas" });
+  // Nas estimativas, o comboio seguinte pode ficar no Campo Grande e aparecer antes de Odivelas.
+  return page.locator("article.direction").filter({ hasText: /Sentido - .*Odivelas/ });
 }
 
 /** Guarda os caminhos dos pedidos de dados em tempo real feitos a partir deste momento. */
