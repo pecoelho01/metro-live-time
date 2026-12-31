@@ -15,6 +15,8 @@ O MetroLiveTime serve duas redes com fontes de dados diferentes. Código comum t
 - O estado das linhas tem duas fontes, ambas em `apps/web/src/server/features/line-status`: `getLinhas.php` (principal) e `estadoLinha/todos` da API do Metro (alternativa, quando a principal falha). O texto da alternativa durante uma perturbação ou um fecho ainda não foi observado.
 - O estado das linhas, as interrupções, os elevadores e as notificações web push existem apenas para Lisboa.
 - Quando a API falha ou não devolve tempos, a interface recorre a estimativas e tem de as identificar como estimadas, não como tempo real.
+- Com o metro fechado, a API de tempos pode responder com o texto "Circulação encerrada". O servidor (`stations.mapper.ts`) reconhece só essa frase (ignorando maiúsculas, acentos, espaços nas pontas e um ponto final) e devolve `200` com `{ "resposta": [], "isClosed": true }`, sem segunda tentativa. A estação, os favoritos, o mapa, a viagem e o MCP indicam então que o metro está fechado, sem estimativas nem comboios. Qualquer outro texto continua a ser uma falha, tal como a frase vinda de uma só estação quando a rede tem registos de outras.
+- Sem esse sinal, o fecho continua a ser deduzido do horário fixo (`isMetroClosed`). A frase ainda não foi observada por nós.
 
 ## Porto (`dataMode: "estimated"`)
 
