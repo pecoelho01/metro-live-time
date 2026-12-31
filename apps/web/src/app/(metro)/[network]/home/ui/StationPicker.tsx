@@ -538,7 +538,11 @@ function FavoriteWaitingTimes({ lineClass }: { lineClass: string }) {
     <span className="favorite-times favorite-times--waiting" aria-hidden="true">
       <span className="favorite-times__label">&nbsp;</span>
       <span className="favorite-times__values">
-        <span className={`favorite-direction-time line-${lineClass}`}>&nbsp;</span>
+        {/* O destino e o tempo têm alturas de linha diferentes: com os dois, a altura é a final em qualquer fonte. */}
+        <span className={`favorite-direction-time line-${lineClass}`}>
+          <span className="favorite-direction-time__destination">&nbsp;</span>
+          <strong>&nbsp;</strong>
+        </span>
       </span>
       <MiniWaitingTrack lineClass={lineClass} />
     </span>
