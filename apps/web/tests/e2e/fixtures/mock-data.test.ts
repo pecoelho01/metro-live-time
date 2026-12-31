@@ -23,8 +23,10 @@ import type { GooglePlaceDetailsResult, GooglePlacePredictionResult } from "@/se
 import { parseCatalogStationExits } from "@/server/features/station-exits/station-exits.mapper";
 import { isLineStatusPayload } from "@/app/lib/metro/line-status";
 import { isClosedWaitingPayload, isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
+import { parseServiceStatus } from "@/app/status/lib/service-status-payload";
 import {
   CLOSED_WAITING_RESPONSE,
+  EMPTY_SERVICE_STATUS_RESPONSE,
   EMPTY_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
   LONG_WAITING_RESPONSE,
@@ -32,6 +34,7 @@ import {
   NETWORK_WAITING_RESPONSE,
   PARTIAL_WAITING_RESPONSE,
   PLACES_NOT_CONFIGURED_RESPONSE,
+  SERVICE_STATUS_RESPONSE,
   stationExitsNear,
   waitingResponseAfter,
   waitingResponseWithout,
@@ -216,6 +219,18 @@ describe("dados de mock dos testes e2e", () => {
   it.each(Object.entries(CONTRACT_CHECKS))("%s respeita o contrato da aplicação", async (_path, check) => {
     await check();
   });
+
+  it.each([SERVICE_STATUS_RESPONSE, EMPTY_SERVICE_STATUS_RESPONSE])(
+    "o estado das fontes $status é aceite e tem 90 dias seguidos por fonte",
+    (response) => {
+      expect(parseServiceStatus(response)).toEqual(response);
+      for (const { days } of response.services) {
+        const times = days.map(({ date }) => Date.parse(date));
+        expect(days).toHaveLength(90);
+        expect(times.slice(1).map((time, index) => time - times[index])).toEqual(Array(89).fill(86_400_000));
+      }
+    },
+  );
 
   it("as linhas interrompidas são lidas como interrompidas", () => {
     const lines = parseLisbonStatus(lisbonStatusWithInterruptions(["verde"]));

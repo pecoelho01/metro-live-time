@@ -16,6 +16,7 @@ comandos do dia a dia estão no [README](../README.md#comandos) e os testes e2e 
 │       │   │   ├── (homepage)/     # Escolha da rede
 │       │   │   ├── (metro)/[network]/ # Rotas comuns a Lisboa e Porto
 │       │   │   ├── admin/status/   # Diagnóstico administrativo
+│       │   │   ├── status/         # Estado público das fontes de dados
 │       │   │   ├── lib/            # Configuração global das redes
 │       │   │   ├── styles/         # Fundação visual global
 │       │   │   ├── ui/             # Componentes globais

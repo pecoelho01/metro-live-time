@@ -27,6 +27,13 @@
   margin: 0;
 }
 
+.about-status-link {
+  align-items: center;
+  display: flex;
+  min-height: 44px;
+  width: fit-content;
+}
+
 .feedback-box {
   background: var(--panel);
   border: 1px solid var(--line);

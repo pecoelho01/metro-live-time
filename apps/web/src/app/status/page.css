@@ -1,0 +1,227 @@
+/* Estado público das fontes de dados. */
+
+@layer features {
+  .service-status__intro,
+  .service-status__dashboard {
+    display: grid;
+    gap: 12px;
+  }
+
+  .service-status__intro {
+    justify-items: start;
+    margin-bottom: 18px;
+  }
+
+  .service-status__text,
+  .service-status__state,
+  .service-status__range,
+  .service-status__legend {
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  .service-status a {
+    align-items: center;
+    color: var(--ink);
+    display: inline-flex;
+    font-weight: 800;
+    min-height: 44px;
+    text-underline-offset: 4px;
+  }
+
+  .service-status__dashboard .notice {
+    font-size: 15px;
+    margin: 0;
+  }
+
+  .service-status__summary,
+  .service-status__header {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    justify-content: space-between;
+  }
+
+  .service-status__summary .refresh-button {
+    margin-left: auto;
+  }
+
+  .service-status__state {
+    align-items: center;
+    color: var(--ink);
+    display: flex;
+    font-weight: 800;
+    gap: 8px;
+  }
+
+  .service-status__services,
+  .service-status__incidents ul,
+  .service-status__legend {
+    list-style: none;
+    padding: 0;
+  }
+
+  .service-status__services,
+  .service-status__incidents ul {
+    margin: 0;
+  }
+
+  /* Sem lista, o texto fica com o mesmo espaço até à legenda que um incidente. */
+  .service-status__incidents > p {
+    margin-bottom: 16px;
+  }
+
+  .service-status__service,
+  .service-status__incidents li {
+    border-top: 1px solid var(--content-border);
+    display: grid;
+    gap: 6px;
+    padding: 16px 0;
+  }
+
+  .service-status h3 {
+    font-size: 17px;
+    margin: 0;
+  }
+
+  .service-status__incidents {
+    border-top: 1px solid var(--content-border);
+    padding-top: 18px;
+  }
+
+  .service-status [data-status="operational"] {
+    --service-status-color: var(--ok);
+  }
+
+  .service-status [data-status="degraded"] {
+    --service-status-color: var(--warn);
+  }
+
+  .service-status [data-status="outage"] {
+    --service-status-color: var(--red);
+  }
+
+  .service-status [data-status="no_data"] {
+    --service-status-color: var(--subtle);
+  }
+
+  .service-status__dot {
+    background: var(--service-status-color);
+    border-radius: 999px;
+    flex: 0 0 auto;
+    height: 10px;
+    width: 10px;
+  }
+
+  .service-status__bars {
+    align-items: end;
+    display: grid;
+    gap: 2px;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-template-rows: 100%;
+    height: 36px;
+  }
+
+  .service-status__bars span,
+  .service-status__swatch span {
+    background: var(--service-status-color);
+  }
+
+  /* A altura também distingue os estados, para não depender só da cor. */
+  .service-status [data-status="operational"]:is(.service-status__bars span),
+  .service-status__swatch[data-status="operational"] span {
+    height: 100%;
+  }
+
+  .service-status [data-status="degraded"]:is(.service-status__bars span),
+  .service-status__swatch[data-status="degraded"] span {
+    height: 75%;
+  }
+
+  .service-status [data-status="outage"]:is(.service-status__bars span),
+  .service-status__swatch[data-status="outage"] span {
+    height: 50%;
+  }
+
+  .service-status [data-status="no_data"]:is(.service-status__bars span),
+  .service-status__swatch[data-status="no_data"] span {
+    height: 20%;
+  }
+
+  .service-status__range {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+  }
+
+  .service-status__legend {
+    border-top: 1px solid var(--content-border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    margin: 0 0 8px;
+    padding-top: 16px;
+  }
+
+  .service-status__legend li {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+  }
+
+  .service-status__swatch {
+    align-items: flex-end;
+    display: flex;
+    height: 20px;
+    width: 6px;
+  }
+
+  .service-status__swatch span {
+    width: 100%;
+  }
+
+  @media (forced-colors: active) {
+    .service-status__dot,
+    .service-status__bars span,
+    .service-status__swatch span {
+      forced-color-adjust: none;
+    }
+  }
+}
+
+/* Nesta camada para ganhar às regras globais de `.shell`, dos títulos e do botão. */
+@layer refinements {
+  .service-status {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 auto;
+    max-width: 920px;
+    width: 100%;
+  }
+
+  .service-status h1 {
+    font-size: clamp(24px, 4vw, 34px);
+  }
+
+  .service-status h2 {
+    font-size: 20px;
+    line-height: 1.25;
+  }
+
+  .service-status .service-status__incidents h2 {
+    margin-bottom: 12px;
+  }
+
+  .service-status .refresh-button {
+    min-height: 44px;
+  }
+
+  @media (max-width: 760px) {
+    .service-status__bars {
+      gap: 1px;
+    }
+  }
+}

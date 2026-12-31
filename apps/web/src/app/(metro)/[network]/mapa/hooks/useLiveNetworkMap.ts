@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useReducer, useState, type Dispatch } from "react";
-import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
+import { startVisiblePolling } from "@/app/lib/visible-polling";
 import {
   liveTrainIdFromLink,
   liveTrainsFromPayload,

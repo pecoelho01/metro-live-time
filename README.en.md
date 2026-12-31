@@ -125,6 +125,7 @@ Formats, restrictions and security: [Configuration and deployment](docs/configur
 | `/{network}/viagem` | How to connect ChatGPT or Claude to ask for routes (journey planner under maintenance) |
 | `/{network}/definicoes` | Appearance and notifications |
 | `/{network}/sobre` | About the project |
+| `/status` | Status of the Lisbon Metro data sources |
 | `/privacidade` and `/termos` | Legal information |
 | `/admin/status` | PIN-protected diagnostics |
 | `/mcp` | MCP server, `POST` only |

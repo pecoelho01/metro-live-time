@@ -15,5 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     }));
   });
 
-  return [...networkPages, ...legalPages];
+  const serviceStatusPage = { url: `${baseUrl}/status`, changeFrequency: "daily" as const, priority: 0.3 };
+
+  return [...networkPages, ...legalPages, serviceStatusPage];
 }

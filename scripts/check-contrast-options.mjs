@@ -11,6 +11,7 @@ export const DEFAULT_PAGES = [
   "/lisboa/mapa",
   "/lisboa/sobre",
   "/lisboa/definicoes",
+  "/status",
   "/porto/linhas",
   "/porto/estacoes/trindade",
   "/lisboa#favoritos",

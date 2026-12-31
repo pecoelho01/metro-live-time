@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startVisiblePolling } from "@/app/(metro)/[network]/lib/visible-polling";
-import { setTabHidden } from "../../../../helpers/tab-visibility";
+import { startVisiblePolling } from "@/app/lib/visible-polling";
+import { setTabHidden } from "../../helpers/tab-visibility";
 
 const INTERVAL_MS = 10_000;
 
