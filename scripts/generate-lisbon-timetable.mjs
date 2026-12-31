@@ -81,6 +81,11 @@ function formatDate(date) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10).replaceAll("-", "");
 }
 
+/** Ordem cronológica de datas AAAAMMDD. */
+function compareDates(left, right) {
+  return Number(left) - Number(right);
+}
+
 function addDays(date, days) {
   return formatDate(new Date(dateToTime(date) + days * DAY_MS));
 }
@@ -111,7 +116,7 @@ function readServices(calendar, referenceDate) {
  */
 function selectPeriods(calendar, referenceDate) {
   const services = readServices(calendar, referenceDate);
-  const changeDates = [...new Set(services.flatMap(({ start, end }) => [start, addDays(end, 1)]))].sort();
+  const changeDates = [...new Set(services.flatMap(({ start, end }) => [start, addDays(end, 1)]))].sort(compareDates);
   const periods = changeDates.slice(0, -1).map((validFrom, index) => {
     const validUntil = addDays(changeDates[index + 1], -1);
     const active = services.filter(({ start, end }) => start <= validFrom && end >= validUntil);
@@ -163,7 +168,7 @@ function buildExceptions(calendarDates, { services, validFrom, validUntil }) {
     servicesByDate.set(date, activeIds);
   }
 
-  return Object.fromEntries([...servicesByDate].sort().map(([date, activeIds]) => (
+  return Object.fromEntries([...servicesByDate].sort(([left], [right]) => compareDates(left, right)).map(([date, activeIds]) => (
     [date, exceptionDayType(services, activeIds, date)]
   )));
 }
