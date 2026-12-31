@@ -23,6 +23,7 @@ function train(overrides: Partial<LiveTrain>): LiveTrain {
     anchorStationIndex: 1,
     anchorArrivalAt: NOW,
     seconds: 0,
+    predictions: [],
     correction: null,
     missingSince: null,
     oppositeSince: null,

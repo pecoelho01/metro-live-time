@@ -14,7 +14,7 @@ import {
   openLinesWithActiveNotifications,
   openWithLostNotifications,
 } from "../helpers/web-push";
-import { mapTrains, openMap3D } from "../helpers/map";
+import { mapTrains, openMap3D, openTrainDetailsWithKeyboard, stationDetails, trainDetails } from "../helpers/map";
 import { waitForStableRender } from "../helpers/visual";
 
 const MARQUES_DE_POMBAL_PATH = "/lisboa/estacoes/marques-de-pombal";
@@ -60,6 +60,23 @@ const APP_SCREENS: Screen[] = [
   ...["/", "/lisboa", "/porto", "/porto/estacoes/trindade", "/porto/linhas", "/porto/mapa", "/porto/viagem", "/lisboa/viagem"].map(route),
   ...["/lisboa/sobre", "/lisboa/definicoes", "/privacidade", "/termos", "/lisboa/nao-existe"].map(route),
   { name: "estação com tempos reais", open: openStation },
+  {
+    name: "estação à espera dos tempos",
+    open: async (page) => {
+      await page.route("**/api/waiting/*", () => {});
+      await page.goto(MARQUES_DE_POMBAL_PATH);
+      await expect(page.locator(".waiting-message")).toHaveCSS("opacity", "1");
+    },
+  },
+  {
+    name: "favoritos à espera dos tempos",
+    open: async (page) => {
+      await page.route("**/api/waiting/*", () => {});
+      await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP", "OR"])]));
+      await page.goto("/lisboa");
+      await expect(page.locator(".waiting-mini-track").first()).toHaveCSS("opacity", "1");
+    },
+  },
   {
     name: "viagem com os passos do Claude",
     open: async (page) => {
@@ -181,6 +198,30 @@ const APP_SCREENS: Screen[] = [
       await mockServiceStatus(page, EMPTY_SERVICE_STATUS_RESPONSE);
       await page.goto("/status");
       await expect(page.getByRole("heading", { name: "Sem dados de uma ou mais fontes" })).toBeVisible();
+    },
+  },
+  {
+    name: "mapa com o cartão da estação",
+    open: async (page) => {
+      await openMap3D(page);
+      await page.getByRole("button", { name: "Estação Marquês de Pombal", exact: true }).focus();
+      await page.keyboard.press("Enter");
+      await expect(stationDetails(page, "Marquês de Pombal")).toContainText("1m 29s");
+    },
+  },
+  {
+    name: "mapa com o cartão do comboio",
+    open: async (page) => {
+      await openMap3D(page);
+      await openTrainDetailsWithKeyboard(page);
+      await expect(trainDetails(page)).toBeVisible();
+    },
+  },
+  {
+    name: "mapa com o aviso de comboio indisponível",
+    open: async (page) => {
+      await openMap3D(page, "/lisboa/mapa?comboio=Amarela%7Ctoward-start%7COD%7C9Z&estacao=MP");
+      await expect(page.getByRole("button", { name: "Dispensar aviso" })).toBeVisible();
     },
   },
   {

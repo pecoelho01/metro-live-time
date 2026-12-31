@@ -5,6 +5,8 @@ import { SCREENSHOT_TAG, waitForStableRender } from "../helpers/visual";
 
 test.describe("mapa da rede (aspeto)", () => {
   test("mapa com comboios", { tag: SCREENSHOT_TAG }, async ({ page }) => {
+    // Sem a animação de entrada do resumo: a câmara inicial mede-o e a rede ficava 1 a 2 px mais abaixo.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await openMap3D(page);
     await expect(mapTrains(page)).toHaveCount(12);
     await expect(page.locator(".network-map__canvas")).toHaveAttribute("data-trains", "12");

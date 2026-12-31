@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useEffectEvent } from "react";
 import { useMapPanAndZoom } from "@/app/(metro)/[network]/mapa/hooks/useMapPanAndZoom";
 import { MapZoomControls } from "@/app/(metro)/[network]/mapa/ui/MapZoomControls";
 import {
@@ -17,6 +18,7 @@ import {
   type MapProjection,
   type ProjectedPoint,
 } from "@/app/(metro)/[network]/mapa/lib/map-projection";
+import type { LineFrame } from "@/app/(metro)/[network]/mapa/lib/map-selection";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 
 // Os nomes mantêm este tamanho no ecrã seja qual for o zoom.
@@ -32,6 +34,7 @@ export function NetworkMapDiagram({
   visibleLines,
   visibleStations,
   visibleTrains,
+  lineToFrame,
   selectedTrain,
   selectedStationCode,
   initialFocusPoint,
@@ -44,6 +47,7 @@ export function NetworkMapDiagram({
   visibleLines: Array<[string, string[]]>;
   visibleStations: Station[];
   visibleTrains: LiveTrain[];
+  lineToFrame: LineFrame | null;
   selectedTrain: LiveTrain | null;
   selectedStationCode: string | null;
   initialFocusPoint: ProjectedPoint | null;
@@ -55,6 +59,13 @@ export function NetworkMapDiagram({
   const map = useMapPanAndZoom({ mapSize, initialFocusPoint });
   const { scrollerRef, zoom, isDragging, scrollerHandlers } = map;
   const markerScale = mapMarkerScale(zoom);
+  useFrameLine(lineToFrame, (line) => {
+    if (line === "all") {
+      map.recenterNetwork();
+    } else {
+      map.showPoints((network.lineRoutes[line] ?? []).flatMap((code) => projection.points[code] ?? []));
+    }
+  });
 
   return (
     <>
@@ -158,6 +169,17 @@ export function NetworkMapDiagram({
       </div>
     </>
   );
+}
+
+/** Só quando a pessoa escolhe um filtro, e não a cada passo do relógio. */
+function useFrameLine(lineToFrame: LineFrame | null, frameLine: (line: string) => void) {
+  const handleFrame = useEffectEvent(frameLine);
+
+  useEffect(() => {
+    if (lineToFrame) {
+      handleFrame(lineToFrame.line);
+    }
+  }, [lineToFrame]);
 }
 
 function MapStation({ station, point, zoom, markerScale, selected, onSelect }: {

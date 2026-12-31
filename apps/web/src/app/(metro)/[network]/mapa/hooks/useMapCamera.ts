@@ -66,8 +66,8 @@ function visiblePadding(container: HTMLElement) {
   };
 }
 
-/** Câmara que mostra a rede toda na parte livre do ecrã. */
-export function networkCamera(container: HTMLElement, angles: ViewAngles) {
+/** Câmara que mostra a rede toda, ou uma linha, na parte livre do ecrã. */
+export function networkCamera(container: HTMLElement, angles: ViewAngles, line = "all") {
   const covered = visiblePadding(container);
   const isCompact = window.matchMedia(`${COMPACT_SCREEN_QUERY}, ${SHORT_SCREEN_QUERY}`).matches;
   const margin = isCompact ? COMPACT_NETWORK_PADDING_PX : NETWORK_PADDING_PX;
@@ -78,7 +78,8 @@ export function networkCamera(container: HTMLElement, angles: ViewAngles) {
     bottom: covered.bottom + margin,
     left: covered.left + margin,
   };
-  const points = Object.values(lisbonTracks).flatMap((track) => track.points);
+  const tracks = line === "all" ? Object.values(lisbonTracks) : [lisbonTracks[line]];
+  const points = tracks.flatMap((track) => track.points);
 
   return {
     ...angles,
@@ -107,8 +108,8 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
   const isPointerDownRef = useRef(false);
   /** Ângulos para onde a câmara está a rodar, para outro movimento a meio não a deixar inclinada pela metade. */
   const targetAnglesRef = useRef<ViewAngles | null>(null);
-  /** Enquanto ninguém mexer, a rede volta a ser enquadrada quando o ecrã muda de tamanho. */
-  const isNetworkFramedRef = useRef(startsOnNetwork);
+  /** Enquanto ninguém mexer, a linha enquadrada ("all" é a rede) volta a sê-lo quando o ecrã muda de tamanho. */
+  const framedLineRef = useRef<string | null>(startsOnNetwork ? "all" : null);
   const [isTilted, setIsTilted] = useState(true);
   const [zoom, setZoom] = useState<number | null>(null);
 
@@ -126,7 +127,7 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
     if (!map) {
       return;
     }
-    isNetworkFramedRef.current = false;
+    framedLineRef.current = null;
     easeTo({
       center,
       zoom: Math.max(map.getZoom(), minimumZoom),
@@ -148,6 +149,16 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
   const stopFollowing = useCallback(() => {
     followedTrainRef.current = null;
   }, []);
+
+  /** Enquadra uma linha, ou a rede toda, deixando de seguir o comboio. */
+  const showLine = useCallback((line: string) => {
+    if (!map) {
+      return;
+    }
+    followedTrainRef.current = null;
+    framedLineRef.current = line;
+    easeTo(networkCamera(map.getContainer(), targetAnglesRef.current ?? currentAngles(map), line));
+  }, [map, easeTo]);
 
   const followTrain = useCallback((trainId: string, coordinate: Coordinate) => {
     // `setCenter` interrompe os gestos em curso, por isso espera que o mapa fique livre.
@@ -185,7 +196,7 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
     function handleMoveStart(event: MapLibreEvent) {
       // Só os gestos e o teclado trazem o evento que lhes deu origem.
       if (event.originalEvent) {
-        isNetworkFramedRef.current = false;
+        framedLineRef.current = null;
         // O gesto pode ter parado a mudança entre 3D e 2D a meio.
         setIsTilted((map?.getPitch() ?? 0) >= TILTED_MINIMUM_PITCH);
       }
@@ -197,19 +208,22 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
       const pitch = targetAnglesRef.current?.pitch ?? map?.getPitch() ?? 0;
       setIsTilted(pitch >= TILTED_MINIMUM_PITCH);
     }
-    function handleResize() {
+    function reframe() {
       const container = map?.getContainer();
       // Escondido ou já retirado da página, o mapa não tem tamanho e não há câmara que enquadre a rede.
-      if (map && container?.clientWidth && container.clientHeight && isNetworkFramedRef.current) {
-        map.jumpTo(networkCamera(container, targetAnglesRef.current ?? currentAngles(map)));
+      const framedLine = framedLineRef.current;
+      if (map && container?.clientWidth && container.clientHeight && framedLine) {
+        map.jumpTo(networkCamera(container, targetAnglesRef.current ?? currentAngles(map), framedLine));
       }
     }
 
+    // Criado durante a hidratação, o mapa mediu os controlos com o resumo ainda aberto e os créditos escondidos.
+    reframe();
     map.on("dragstart", stopFollowing);
     map.on("movestart", handleMoveStart);
     map.on("moveend", handleMoveEnd);
     map.on("pitchend", handlePitchEnd);
-    map.on("resize", handleResize);
+    map.on("resize", reframe);
     map.on("zoomend", handleZoomEnd);
     canvasContainer.addEventListener("pointerdown", handlePointerDown);
     canvasContainer.addEventListener("keydown", handleKeyDown);
@@ -221,7 +235,7 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
       map.off("movestart", handleMoveStart);
       map.off("moveend", handleMoveEnd);
       map.off("pitchend", handlePitchEnd);
-      map.off("resize", handleResize);
+      map.off("resize", reframe);
       map.off("zoomend", handleZoomEnd);
       canvasContainer.removeEventListener("pointerdown", handlePointerDown);
       canvasContainer.removeEventListener("keydown", handleKeyDown);
@@ -232,19 +246,9 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
 
   function zoomBy(levels: number) {
     if (map) {
-      isNetworkFramedRef.current = false;
+      framedLineRef.current = null;
       easeTo({ zoom: map.getZoom() + levels, duration: cameraDuration(ZOOM_DURATION_MS) });
     }
-  }
-
-  function showNetwork() {
-    if (!map) {
-      return;
-    }
-    stopFollowing();
-    isNetworkFramedRef.current = true;
-    const angles = targetAnglesRef.current ?? currentAngles(map);
-    easeTo(networkCamera(map.getContainer(), angles));
   }
 
   function toggleTilt() {
@@ -254,7 +258,8 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
     const angles = isTilted ? FLAT_VIEW : tiltedView();
     targetAnglesRef.current = angles;
     setIsTilted(!isTilted);
-    easeTo(isNetworkFramedRef.current ? networkCamera(map.getContainer(), angles) : angles);
+    const framedLine = framedLineRef.current;
+    easeTo(framedLine ? networkCamera(map.getContainer(), angles, framedLine) : angles);
   }
 
   const currentZoom = zoom ?? map?.getZoom() ?? null;
@@ -265,7 +270,8 @@ export function useMapCamera(map: MapLibreMap | null, { startsOnNetwork }: { sta
     canZoomOut: currentZoom !== null && currentZoom > MINIMUM_ZOOM,
     zoomIn: () => zoomBy(1),
     zoomOut: () => zoomBy(-1),
-    showNetwork,
+    showNetwork: () => showLine("all"),
+    showLine,
     toggleTilt,
     focusPoint,
     startFollowing,

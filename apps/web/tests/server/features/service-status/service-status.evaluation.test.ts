@@ -144,6 +144,15 @@ describe("avaliação dos tempos de espera fora de serviço", () => {
   });
 });
 
+describe("avaliação da circulação encerrada", () => {
+  it.each([
+    ["em serviço", DURING_SERVICE],
+    ["fora de serviço", CLOSED],
+  ])("é operacional %s", (_description, now) => {
+    expect(evaluateWaitingTimes({ resposta: "Circulação encerrada", codigo: "200" }, now)).toEqual(OPERATIONAL);
+  });
+});
+
 describe("avaliação das falhas do pedido", () => {
   it.each([
     ["JSON inválido", createHttpError("", 502, { error: "invalid_upstream_response" }), "invalid_response"],

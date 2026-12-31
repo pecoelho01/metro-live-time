@@ -184,6 +184,39 @@ describe("tempos dos favoritos", () => {
     expect(result.current.MP).toMatchObject({ loading: false, estimatedFallback: true });
   });
 
+  it("uma atualização não volta a pôr um favorito sem partidas à espera", async () => {
+    // De madrugada não há comboios, nem reais nem no horário.
+    vi.setSystemTime(new Date("2026-01-15T02:30:00Z"));
+    stubFetch(() => Response.json({ resposta: [] }));
+    const { result } = renderFavorites(["MP"]);
+    await advance(0);
+    expect(result.current.MP).toMatchObject({ groups: [], loading: false });
+
+    stubFetch((_url, signal) => pendingUntilAborted(signal));
+    await advance(REFRESH_MS);
+
+    expect(result.current.MP.loading).toBe(false);
+  });
+
+  it("ao mudar a lista, só o favorito novo fica à espera", async () => {
+    stubFetch(() => Response.json({ resposta: [MARQUES_RECORD] }));
+    const { result, rerender } = renderHook(({ stations }) => useFavoriteDepartures(stations, lisbon), {
+      initialProps: { stations: stationsOf(lisbon, ["MP"]) },
+    });
+    await advance(0);
+    stubFetch((_url, signal) => pendingUntilAborted(signal));
+
+    rerender({ stations: stationsOf(lisbon, ["MP", "SA"]) });
+
+    expect(result.current.MP.loading).toBe(false);
+    expect(liveSeconds(result, "MP")).toEqual([89]);
+    expect(result.current.SA.loading).toBe(true);
+
+    rerender({ stations: stationsOf(lisbon, ["SA"]) });
+
+    expect(Object.keys(result.current)).toEqual(["SA"]);
+  });
+
   it("não faz pedidos com o separador escondido", async () => {
     const requests = stubFetch(() => Response.json(NETWORK_PAYLOAD));
     renderFavorites(["MP", "SA"]);
@@ -207,6 +240,25 @@ describe("tempos dos favoritos", () => {
 
     expect(requests.signals()[0].aborted).toBe(true);
     expect(requests.urls()).toEqual(["/api/waiting/ALL"]);
+  });
+
+  it("com a circulação encerrada não estima, recupera e volta a estimar numa falha", async () => {
+    let respond = () => Response.json({ resposta: [], isClosed: true });
+    stubFetch(() => respond());
+    const { result } = renderFavorites(["MP", "SA"]);
+
+    await advance(0);
+    expect(result.current.MP).toEqual({ groups: [], loading: false, estimatedFallback: false, isClosed: true });
+    expect(result.current.SA).toEqual(result.current.MP);
+
+    respond = () => Response.json(NETWORK_PAYLOAD);
+    await advance(REFRESH_MS);
+    expect(result.current.MP.isClosed).toBe(false);
+    expect(liveSeconds(result, "MP")).toEqual([89]);
+
+    respond = () => Response.json({}, { status: 503 });
+    await advance(REFRESH_MS);
+    expect(result.current.MP).toMatchObject({ isClosed: false, estimatedFallback: true });
   });
 
   it("no Porto mostra estimativas sem pedidos", async () => {

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  CLOSED_WAITING_RESPONSE,
   lisbonStatusWithInterruptions,
   mockApiFailure,
   mockInterruptedLines,
@@ -7,7 +8,11 @@ import {
 } from "../fixtures/api-mocks";
 import marquesDePombalWaiting from "../fixtures/data/lisboa/waiting-marques-de-pombal.json";
 import saldanhaWaiting from "../fixtures/data/lisboa/waiting-saldanha.json";
-import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
+import {
+  defaultFavoriteGroup,
+  lisbonFavoriteGroups,
+  seedLocalStorage,
+} from "../fixtures/storage";
 import { expect, SERVICE_HOURS_INSTANT, test } from "../fixtures/test";
 import { PLANNER_MAINTENANCE_REASON, planJourneyToOceanario } from "../helpers/journey";
 import { openMap3D, waitForMap3D } from "../helpers/map";
@@ -26,6 +31,9 @@ const SLOW_RESPONSE_MS = 5_000;
 const FAVORITES_TIMEOUT_MS = 9_000;
 const STATUS_REFRESH_MS = 30_000;
 const ONE_MINUTE_MS = 60_000;
+const SLOW_WAITING_TEXT_AFTER_MS = 4_000;
+const WAITING_TEXT = "À procura dos próximos metros…";
+const SLOW_WAITING_TEXT = "Está a demorar mais do que o normal…";
 // O primeiro comboio para Odivelas passa de 89 s ("1m 29s") para 209 s ("3m 29s").
 const TRAIN_DELAY_SECONDS = 120;
 const INITIAL_WAIT = "1m 29s";
@@ -50,7 +58,19 @@ async function delayTrains(page: Page) {
 }
 
 function odivelasDirection(page: Page) {
-  return page.locator("article.direction").filter({ hasText: "Sentido - Odivelas" });
+  // Nas estimativas, o comboio seguinte pode ficar no Campo Grande e aparecer antes de Odivelas.
+  return page.locator("article.direction").filter({ hasText: /Sentido - .*Odivelas/ });
+}
+
+/** Retém os pedidos de tempos até a função devolvida ser chamada. */
+async function holdWaitingResponses(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/waiting/*", async (route) => {
+    await released;
+    await route.fallback();
+  });
+  return release;
 }
 
 /** Guarda os caminhos dos pedidos de dados em tempo real feitos a partir deste momento. */
@@ -106,6 +126,19 @@ test.describe("atualização automática", () => {
     await expect(sourceBadge).toHaveText("Tempo real");
   });
 
+  test("a estação fechada volta a mostrar tempos reais quando o metro reabre", async ({ page }) => {
+    await page.route("**/api/waiting/*", (route) => route.fulfill({ json: CLOSED_WAITING_RESPONSE }));
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    const closedNotice = page.getByText("Metro encerrado.");
+    await expect(closedNotice).toBeVisible();
+
+    await respondWithWaitingTimes(page, marquesDePombalWaiting);
+    await page.clock.runFor(WAITING_REFRESH_MS);
+
+    await expect(odivelasDirection(page).locator(".time").first()).toHaveText(INITIAL_WAIT);
+    await expect(closedNotice).toHaveCount(0);
+  });
+
   test("os favoritos mostram os novos tempos reais", async ({ page }) => {
     await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
     await page.goto("/lisboa");
@@ -131,7 +164,8 @@ test.describe("atualização automática", () => {
     await waitingRequest;
 
     await page.clock.runFor(SLOW_RESPONSE_MS);
-    await expect(page.locator(".favorite-times")).toContainText("…");
+    await expect(page.locator(".waiting-mini-track")).toBeVisible();
+    await expect(page.locator(".favorites-waiting")).toHaveText(SLOW_WAITING_TEXT);
     respond();
 
     await expect(page.getByLabel("Tempos em tempo real")).toContainText(INITIAL_WAIT);
@@ -548,5 +582,62 @@ test.describe("vários tempos num só pedido", () => {
 
     await page.clock.runFor(WAITING_REFRESH_MS);
     await expect.poll(() => onlyWaitingPaths(liveRequests)).toEqual([NETWORK_WAITING_PATH, NETWORK_WAITING_PATH]);
+  });
+});
+
+test.describe("espera pelos primeiros tempos", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install({ time: SERVICE_HOURS_INSTANT });
+  });
+
+  test("os tempos substituem o comboio assim que a resposta chega, sem esperar por temporizadores", async ({ page }) => {
+    const releaseResponses = await holdWaitingResponses(page);
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    await expect(page.getByRole("status").filter({ hasText: WAITING_TEXT })).toBeVisible();
+    // Só o CSS adia o comboio e o texto.
+    await expect(page.locator(".waiting-track")).toHaveCSS("animation-delay", "0.3s");
+    await expect(page.locator(".waiting-message")).toHaveCSS("animation-delay", "0.3s");
+    // Com o relógio parado, um temporizador que adiasse os tempos deixava o comboio no ecrã.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1_000);
+
+    releaseResponses();
+
+    await expect(odivelasDirection(page).locator(".time").first()).toBeVisible();
+    await expect(page.locator(".waiting-scene")).toHaveCount(0);
+  });
+
+  test("o texto muda aos 4 s e volta ao inicial noutra estação", async ({ page }) => {
+    await holdWaitingResponses(page);
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    const message = page.locator(".waiting-message");
+    await expect(message).toHaveText(WAITING_TEXT);
+
+    await page.clock.fastForward(SLOW_WAITING_TEXT_AFTER_MS);
+    await expect(message).toHaveText(SLOW_WAITING_TEXT);
+
+    await page.getByRole("link", { name: "Mudar estação" }).click();
+    await page.getByRole("combobox", { name: "Escolher estação" }).selectOption("OR");
+
+    await expect(page.getByRole("heading", { name: "Oriente" })).toBeVisible();
+    await expect(message).toHaveText(WAITING_TEXT);
+    await expect(page.locator(".waiting-track .waiting-train")).toHaveClass("waiting-train line-red");
+  });
+
+  test("os favoritos têm um comboio cada um e um só texto no topo", async ({ page }) => {
+    const releaseResponses = await holdWaitingResponses(page);
+    await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP", "OR"])]));
+    await page.goto("/lisboa");
+
+    await expect(page.locator(".waiting-mini-track")).toHaveCount(2);
+    await expect(page.locator(".favorites-card").getByRole("status")).toHaveText(WAITING_TEXT);
+    await expect(page.getByLabel("Tempos em tempo real")).toHaveCount(0);
+    await page.clock.fastForward(SLOW_WAITING_TEXT_AFTER_MS);
+    await expect(page.locator(".favorites-card").getByRole("status")).toHaveText(SLOW_WAITING_TEXT);
+
+    releaseResponses();
+
+    await expect(page.getByLabel("Tempos em tempo real").first()).toContainText(INITIAL_WAIT);
+    await expect(page.locator(".waiting-mini-track")).toHaveCount(0);
+    await expect(page.locator(".favorites-waiting")).toHaveCount(0);
   });
 });

@@ -1,5 +1,6 @@
-import { isWaitingPayload, waitingPayloadForStation, type WaitingPayload } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, waitingPayloadForStation, type WaitingPayload } from "@/app/lib/metro/waiting";
 import { stationsGateway, type StationsGateway } from "@/server/features/stations/stations.gateway";
+import { mapWaitingResponse } from "@/server/features/stations/stations.mapper";
 import { createInvalidMetroResponseError } from "@/server/shared/metro-api/metro-api.client";
 
 const WAITING_SNAPSHOT_CACHE_MS = 5_000;
@@ -23,6 +24,7 @@ export class StationsService {
       return this.getWaitingSnapshot();
     }
 
+    let hasNetworkRecords = false;
     try {
       const snapshot = await this.getWaitingSnapshot();
       const stationPayload = waitingPayloadForStation(snapshot, normalizedStationCode);
@@ -30,12 +32,16 @@ export class StationsService {
       if (stationPayload) {
         return stationPayload;
       }
+      hasNetworkRecords = snapshot.resposta.length > 0;
     } catch {
       // Mantém disponível a consulta isolada quando o snapshot global falha.
     }
 
     const response = await this.gateway.fetchWaitingTimes(normalizedStationCode, WAITING_ATTEMPT_TIMEOUT_MS);
-    return requireWaitingPayload(response);
+    const stationPayload = mapWaitingResponse(response);
+    // A frase numa só estação não fecha a rede quando há registos de outras.
+    if (hasNetworkRecords && isClosedWaitingPayload(stationPayload)) throw createInvalidMetroResponseError();
+    return stationPayload;
   }
 
   private async getWaitingSnapshot(): Promise<WaitingPayload> {
@@ -50,7 +56,7 @@ export class StationsService {
     this.snapshotRequest = this.gateway
       .fetchWaitingTimes("ALL", WAITING_ATTEMPT_TIMEOUT_MS)
       .then((response) => {
-        const snapshot = requireWaitingPayload(response);
+        const snapshot = mapWaitingResponse(response);
         this.cachedSnapshot = {
           value: snapshot,
           expiresAt: Date.now() + WAITING_SNAPSHOT_CACHE_MS,
@@ -64,11 +70,6 @@ export class StationsService {
 
     return this.snapshotRequest;
   }
-}
-
-function requireWaitingPayload(response: unknown): WaitingPayload {
-  if (!isWaitingPayload(response)) throw createInvalidMetroResponseError();
-  return response;
 }
 
 export const stationsService = new StationsService(stationsGateway);

@@ -78,6 +78,8 @@ const WAITING_BY_STATION_CODE: Record<string, unknown> = {
   ALL: NETWORK_WAITING_RESPONSE,
 };
 export const EMPTY_WAITING_RESPONSE = { resposta: [], codigo: "200" };
+/** O Metro indica a circulação encerrada. */
+export const CLOSED_WAITING_RESPONSE = { resposta: [], isClosed: true };
 export const WEB_NOTIFICATIONS_RESPONSE = { ok: true };
 export const PLACES_NOT_CONFIGURED_RESPONSE = { error: "places_not_configured" };
 // Desvio pequeno para a saída ficar a poucos metros do centro da estação.

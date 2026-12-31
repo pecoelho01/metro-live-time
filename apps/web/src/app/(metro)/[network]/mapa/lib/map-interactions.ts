@@ -96,6 +96,24 @@ export function scrollPositionToCenter(
   };
 }
 
+// Folga à volta do que se enquadra, em píxeis do mapa sem zoom, para os terminais não ficarem na borda.
+const FRAME_MARGIN = 60;
+
+/** Zoom e scroll que mostram os pontos (em coordenadas sem zoom) centrados. */
+export function mapFrameForPoints(points: Array<{ x: number; y: number }>, viewport: MapSize, minimumZoom: number) {
+  const horizontal = points.map((point) => point.x);
+  const vertical = points.map((point) => point.y);
+  const left = Math.min(...horizontal);
+  const right = Math.max(...horizontal);
+  const top = Math.min(...vertical);
+  const bottom = Math.max(...vertical);
+  const framed = { width: right - left + 2 * FRAME_MARGIN, height: bottom - top + 2 * FRAME_MARGIN };
+  const zoom = Math.max(minimumZoom, mapZoomToFit(viewport, framed, "contain"));
+  const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+
+  return { zoom, scroll: scrollPositionToCenter(center, zoom, viewport) };
+}
+
 export function mapMarkerScale(zoom: number): number {
   if (zoom <= 0) {
     return MAXIMUM_MARKER_SCALE;

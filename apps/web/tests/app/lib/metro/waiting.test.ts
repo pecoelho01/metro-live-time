@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
+import { isClosedWaitingPayload, isWaitingPayload, waitingPayloadForStation } from "@/app/lib/metro/waiting";
 
 describe("respostas de tempos de espera", () => {
   const payload = {
@@ -16,6 +16,22 @@ describe("respostas de tempos de espera", () => {
 
   it("devolve null quando a estação não tem registos", () => {
     expect(waitingPayloadForStation(payload, "SA")).toBeNull();
+  });
+
+  it("devolve o encerramento a qualquer estação, sem filtrar", () => {
+    const closed = { resposta: [], isClosed: true };
+
+    expect(waitingPayloadForStation(closed, "am")).toBe(closed);
+  });
+
+  it("só considera encerrado com o campo do contrato", () => {
+    expect(isClosedWaitingPayload({ resposta: [], isClosed: true })).toBe(true);
+    expect(isClosedWaitingPayload({ resposta: [] })).toBe(false);
+    expect(isClosedWaitingPayload({ resposta: [], isClosed: "true" })).toBe(false);
+    expect(isClosedWaitingPayload(null)).toBe(false);
+    // O texto do fornecedor só é reconhecido no servidor.
+    expect(isWaitingPayload({ resposta: "Circulação encerrada" })).toBe(false);
+    expect(isClosedWaitingPayload({ resposta: "Circulação encerrada" })).toBe(false);
   });
 
   it("recusa respostas sem lista de registos", () => {

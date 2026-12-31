@@ -54,7 +54,14 @@ export function buildRenderedSegments(
     const liveWaits = waitsFromPlatformArrival(liveWaitsBySegment[index] ?? [], secondsUntilPlatform);
     const waits = liveWaits.length
       ? liveWaits
-      : estimateWaitSeconds(segment.line, start, direction?.code ?? "", network, currentTime);
+      : estimateWaitSeconds({
+        line: segment.line,
+        station: start,
+        destinationCode: direction?.code ?? "",
+        network,
+        now: currentTime,
+        segmentEndCode: end.code,
+      });
     const hasTrain = liveWaits.length > 0 || isTrainExpected(waits, segment, network, currentTime);
     const waitSeconds = waits[0] ?? 0;
     const departure = addSeconds(currentTime, waitSeconds);

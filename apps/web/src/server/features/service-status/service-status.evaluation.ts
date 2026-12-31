@@ -6,6 +6,7 @@ import { isRecord } from "@/app/lib/records";
 import { parseElevatorStatus } from "@/server/features/elevators/elevators.mapper";
 import type { MeasurementErrorType, ServiceEvaluation } from "@/server/features/service-status/service-status.types";
 import { hasFreshTimestamp, stationCodeFromRecord } from "@/server/features/stations/stations.freshness";
+import { isClosedMetroResponse } from "@/server/features/stations/stations.mapper";
 import { asRecord, readHttpError } from "@/server/http";
 
 const LISBON_NETWORK = getNetworkById("lisbon");
@@ -46,6 +47,9 @@ export function evaluateElevators(html: string): ServiceEvaluation {
 }
 
 export function evaluateWaitingTimes(payload: unknown, now: Date): ServiceEvaluation {
+  // A circulação encerrada é uma resposta correta, a qualquer hora.
+  if (isClosedMetroResponse(payload)) return OPERATIONAL;
+
   const isInService = isWithinServiceHours(now, SERVICE_HOURS_MARGIN_MINUTES);
   if (!isWaitingPayload(payload)) {
     return !isInService && isServiceMessage(payload) ? OPERATIONAL : outage("invalid_response");

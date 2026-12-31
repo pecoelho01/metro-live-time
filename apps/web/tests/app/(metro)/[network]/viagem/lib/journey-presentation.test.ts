@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { findJourneyPath, type JourneySegment } from "@/app/(metro)/[network]/viagem/lib/journey-planner";
 import { buildRenderedSegments, formatTime } from "@/app/(metro)/[network]/viagem/lib/journey-presentation";
 import { getNetworkById } from "@/app/lib/metro/config";
 import type { NetworkConfig } from "@/app/lib/metro/types";
+
+vi.mock("@/app/lib/metro/lisbon/timetable-data", () => import("../../../../../helpers/regular-timetable"));
 
 const lisbon = getNetworkById("lisbon");
 const porto = getNetworkById("porto");
@@ -111,6 +113,15 @@ describe("troços segundo o horário", () => {
 
     expect(firstSegment.hasTrain).toBe(true);
     expect(firstSegment.waits).toEqual(waits);
+  });
+
+  it("não propõe um comboio que fica no Campo Grande a quem segue para Odivelas", () => {
+    const toOdivelas = journeyBetween(lisbon, "Marquês de Pombal", "Odivelas");
+    const toCampoGrande = journeyBetween(lisbon, "Marquês de Pombal", "Campo Grande");
+
+    // O primeiro comboio, daqui a 45 s, só vai até ao Campo Grande.
+    expect(buildRenderedSegments(toOdivelas, {}, lisbon, at("10:00"))[0].waits).toEqual([105, 525, 945]);
+    expect(buildRenderedSegments(toCampoGrande, {}, lisbon, at("10:00"))[0].waits).toEqual([45, 105, 465]);
   });
 
   it("marca o transbordo que já não tem comboio em Lisboa", () => {

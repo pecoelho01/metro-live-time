@@ -47,6 +47,17 @@ describe("pedidos de tempos de espera", () => {
     expect(requestedUrls()).toEqual(["/api/waiting/ALL"]);
   });
 
+  it("com a circulação encerrada, todas as estações recebem o aviso num só pedido", async () => {
+    const closed = { resposta: [], isClosed: true };
+    const requestedUrls = stubResponses({ "/api/waiting/ALL": () => Response.json(closed) });
+
+    const loadStationPayload = requestWaitingTimes(["AM", "MP"], new AbortController().signal);
+
+    await expect(loadStationPayload("AM")).resolves.toEqual(closed);
+    await expect(loadStationPayload("MP")).resolves.toEqual(closed);
+    expect(requestedUrls()).toEqual(["/api/waiting/ALL"]);
+  });
+
   it.each([
     ["falha de rede", () => Promise.reject(new TypeError("Failed to fetch"))],
     ["erro HTTP", () => Response.json({ error: "indisponível" }, { status: 503 })],

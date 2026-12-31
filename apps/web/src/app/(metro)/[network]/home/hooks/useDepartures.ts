@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createDepartureGroups, type DepartureGroup } from "@/app/(metro)/[network]/lib/departures";
 import { startVisiblePolling } from "@/app/lib/visible-polling";
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
+import { isClosedWaitingPayload } from "@/app/lib/metro/waiting";
 
 const DEPARTURES_REFRESH_INTERVAL_MS = 10_000;
 const REUSABLE_REQUEST_MAX_AGE_MS = 5_000;
@@ -11,6 +12,7 @@ const REUSABLE_REQUEST_MAX_AGE_MS = 5_000;
 interface DeparturesSnapshot {
   groups: DepartureGroup[];
   estimatedFallback: boolean;
+  isClosed: boolean;
   updatedAt: Date | null;
 }
 
@@ -36,10 +38,19 @@ export function useDepartures(station: Station | null, network: NetworkConfig): 
   const [loading, setLoading] = useState(Boolean(station) && !snapshot.updatedAt);
   const lastRequestAt = useRef(0);
   const activeStation = useRef(station);
+  const [shownStation, setShownStation] = useState(station);
+
+  // Ao trocar de estação sem desmontar, os tempos da anterior saem logo, antes de o ecrã ser desenhado.
+  if (shownStation !== station) {
+    const nextSnapshot = initialSnapshot(station, network);
+    setShownStation(station);
+    setSnapshot(nextSnapshot);
+    setLoading(Boolean(station) && !nextSnapshot.updatedAt);
+  }
 
   const load = useCallback(async (reusableRequest: DeparturesRequest | null) => {
     if (!station) {
-      setSnapshot((current) => ({ ...current, groups: [] }));
+      setSnapshot((current) => ({ ...current, groups: [], isClosed: false }));
       setLoading(false);
       return;
     }
@@ -83,7 +94,7 @@ export function useDepartures(station: Station | null, network: NetworkConfig): 
 
 function initialSnapshot(station: Station | null, network: NetworkConfig): DeparturesSnapshot {
   return findReusableRequest(station, network)?.snapshot
-    ?? { groups: [], estimatedFallback: network.dataMode === "estimated", updatedAt: null };
+    ?? { groups: [], estimatedFallback: network.dataMode === "estimated", isClosed: false, updatedAt: null };
 }
 
 function findReusableRequest(station: Station | null, network: NetworkConfig) {
@@ -125,9 +136,11 @@ async function fetchSnapshot(station: Station, network: NetworkConfig) {
 
 function createSnapshot(payload: unknown, station: Station, network: NetworkConfig): DeparturesSnapshot {
   const groups = createDepartureGroups(payload, station, network);
+  const isClosed = isClosedWaitingPayload(payload);
   return {
     groups,
-    estimatedFallback: !groups.some((group) => group.source === "live"),
+    estimatedFallback: !isClosed && !groups.some((group) => group.source === "live"),
+    isClosed,
     updatedAt: new Date(),
   };
 }

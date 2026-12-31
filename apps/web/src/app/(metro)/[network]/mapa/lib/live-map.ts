@@ -10,8 +10,8 @@ import {
 import type { NetworkConfig, Station } from "@/app/lib/metro/types";
 import { isRecord } from "@/app/lib/records";
 
-const BETWEEN_STATIONS_SECONDS = 105;
-const STATION_DWELL_SECONDS = 20;
+export const BETWEEN_STATIONS_SECONDS = 105;
+export const STATION_DWELL_SECONDS = 20;
 const GLIDE_DURATION_MS = 5_000;
 
 type DataRecord = Record<string, unknown>;
@@ -52,6 +52,8 @@ export interface LiveTrain {
   anchorStationIndex: number;
   anchorArrivalAt: number;
   seconds: number;
+  /** Previsões reais da viagem atual, uma por estação, por ordem de `stationIndex`. */
+  predictions: Array<{ stationIndex: number; arrivalAt: number }>;
   correction: PositionCorrection | null;
   /** Resposta desde a qual se conta a falta deste comboio nos dados. */
   missingSince: number | null;
@@ -84,7 +86,7 @@ export interface LiveTrainTrackPosition {
 export function liveTrainsFromPayload(
   payload: unknown,
   network: NetworkConfig,
-  options: { fetchedAt?: number; followedTrainId?: string; preferredStationCode?: string } = {},
+  options: { fetchedAt?: number } = {},
 ): LiveTrain[] {
   const fetchedAt = options.fetchedAt ?? Date.now();
   const trains = new Map<string, GroupedTrain>();
@@ -111,7 +113,7 @@ export function liveTrainsFromPayload(
   }
 
   return currentTrips([...trains.values()])
-    .map((train) => finalizeTrain(train, fetchedAt, options))
+    .map((train) => finalizeTrain(train, fetchedAt))
     .sort((left, right) => (
       network.statusLines.indexOf(left.line)
       - network.statusLines.indexOf(right.line)
@@ -288,15 +290,9 @@ function secondsToNextStation(train: GroupedTrain): number {
   return Math.min(...train.samples.map((sample) => sample.seconds));
 }
 
-function finalizeTrain(
-  train: GroupedTrain,
-  fetchedAt: number,
-  options: { followedTrainId?: string; preferredStationCode?: string },
-): LiveTrain {
-  const preferredSample = train.id === options.followedTrainId
-    ? train.samples.find((sample) => sample.stationCode === options.preferredStationCode)
-    : undefined;
-  const anchor = preferredSample ?? train.samples
+/** A posição parte da previsão mais próxima: recuar de uma mais distante, com durações fixas, saltava paragens. */
+function finalizeTrain(train: GroupedTrain, fetchedAt: number): LiveTrain {
+  const anchor = train.samples
     .slice()
     .sort((left, right) => left.seconds - right.seconds)[0];
 
@@ -312,10 +308,23 @@ function finalizeTrain(
     anchorStationIndex: anchor.stationIndex,
     anchorArrivalAt: fetchedAt + anchor.seconds * 1_000,
     seconds: secondsToNextStation(train),
+    predictions: tripPredictions(train.samples, fetchedAt),
     correction: null,
     missingSince: null,
     oppositeSince: null,
   };
+}
+
+/** Com várias previsões para a mesma estação, conta a mais próxima. */
+function tripPredictions(samples: TrainSample[], fetchedAt: number): LiveTrain["predictions"] {
+  const secondsByStation = new Map<number, number>();
+  for (const { stationIndex, seconds } of samples) {
+    secondsByStation.set(stationIndex, Math.min(seconds, secondsByStation.get(stationIndex) ?? seconds));
+  }
+
+  return [...secondsByStation]
+    .sort(([left], [right]) => left - right)
+    .map(([stationIndex, seconds]) => ({ stationIndex, arrivalAt: fetchedAt + seconds * 1_000 }));
 }
 
 function field(record: DataRecord, names: string[]): unknown {

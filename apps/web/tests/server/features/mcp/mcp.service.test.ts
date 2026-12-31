@@ -172,6 +172,16 @@ describe("tempos de uma estação", () => {
     expect(JSON.stringify(times)).not.toContain(SUPPLIER_TEXT);
   });
 
+  it("não estima partidas com a circulação encerrada, mesmo ao meio-dia", async () => {
+    const { service, stationsService } = createService();
+    stationsService.getDepartures.mockResolvedValue({ resposta: [], isClosed: true });
+
+    const times = await service.getStationTimes({ station: "MP" }, MIDDAY);
+
+    expect(times.directions).toEqual([]);
+    expect(times.warnings).toEqual(["O Metro de Lisboa indica que a circulação está encerrada. Não há partidas."]);
+  });
+
   it("estima sempre o Porto sem consultar serviços de Lisboa", async () => {
     const { service, stationsService, lineStatusService, cachedInterruptionSummary } = createService();
 

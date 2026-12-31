@@ -11,6 +11,7 @@ import type {
   FavoriteGroupAppearance,
   FavoriteGroupDirection,
 } from "@/app/(metro)/[network]/home/hooks/useFavoriteGroups";
+import { MiniWaitingTrack, WaitingMessage } from "@/app/(metro)/[network]/home/ui/WaitingTrain";
 import { FavoriteGroupDialog } from "@/app/(metro)/[network]/home/ui/FavoriteGroupDialog";
 import { FavoriteGroupBadge, PencilIcon } from "@/app/(metro)/[network]/home/ui/FavoriteGroupIcon";
 import {
@@ -284,6 +285,8 @@ function FavoritesCard({
   const selectedIsFavorite = selectedStation
     ? isFavorite(selectedStation)
     : false;
+  const isWaitingForTimes = network.dataMode === "live"
+    && favoriteStations.some((station) => departureStates[station.code]?.loading);
 
   function handleCreateGroup(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -298,6 +301,8 @@ function FavoritesCard({
     <section className="favorites-card">
       <div className="favorites-heading">
         <span id={FAVORITES_TITLE_ID} tabIndex={-1}>Favoritos</span>
+        {/* Um só texto para todos os favoritos à espera. */}
+        {isWaitingForTimes ? <p className="favorites-waiting" role="status"><WaitingMessage /></p> : null}
         {selectedStation ? (
           <SaveStationMenu
             key={`favorites-${selectedStation.code}`}
@@ -451,9 +456,10 @@ function FavoriteStationRow({
         <span className="favorite-item__name">{station.name}</span>
       </button>
       <FavoriteStationTimes
+        station={station}
+        network={network}
         departureState={departureState}
         savedDirectionKey={savedDirectionKey}
-        lineClass={network.lineClass}
       />
       <button
         className="favorite-remove-station"
@@ -467,20 +473,36 @@ function FavoriteStationRow({
   );
 }
 
-function FavoriteStationTimes({ departureState, savedDirectionKey, lineClass }: {
+function FavoriteStationTimes({ station, network, departureState, savedDirectionKey }: {
+  station: Station;
+  network: NetworkConfig;
   departureState: FavoriteDepartureState | undefined;
   savedDirectionKey: string | undefined;
-  lineClass: NetworkConfig["lineClass"];
 }) {
   // Sem sentido guardado, o favorito mostra todos os sentidos da estação.
   const visibleGroups = (departureState?.groups ?? [])
     .filter((departureGroup) => !savedDirectionKey || departureGroup.directionKey === savedDirectionKey)
     .slice(0, MAXIMUM_FAVORITE_DIRECTIONS);
 
+  if (departureState?.isClosed) {
+    return (
+      <span className="favorite-times">
+        <span className="favorite-times__values">Metro encerrado</span>
+      </span>
+    );
+  }
+
+  // No Porto as estimativas são imediatas, por isso não há espera.
+  if (departureState?.loading && network.dataMode === "live") {
+    // Linha do sentido guardado ou, sem ele, a primeira da estação. A chave do sentido começa pelo nome da linha.
+    const line = station.lines.find((candidate) => savedDirectionKey?.startsWith(`${candidate} `)) ?? station.lines[0];
+    return <FavoriteWaitingTimes lineClass={network.lineClass[line] || ""} />;
+  }
+
   if (visibleGroups.length === 0) {
     return (
       <FavoriteTimes isEstimated={departureState?.estimatedFallback ?? false}>
-        {departureState?.loading ? "…" : "Sem tempos"}
+        Sem tempos
       </FavoriteTimes>
     );
   }
@@ -494,7 +516,7 @@ function FavoriteStationTimes({ departureState, savedDirectionKey, lineClass }: 
         {sectionGroups.map(summarizeDirection).map((direction) => (
           <FavoriteDirectionTime
             direction={direction}
-            lineClass={lineClass[direction.line] || ""}
+            lineClass={network.lineClass[direction.line] || ""}
             key={direction.directionKey}
           />
         ))}
@@ -506,6 +528,23 @@ function FavoriteStationTimes({ departureState, savedDirectionKey, lineClass }: 
     <span className="favorite-times-sections">
       {renderSection("live")}
       {renderSection("estimated")}
+    </span>
+  );
+}
+
+/** Comboio pequeno no lugar dos tempos. Sem rótulo: ainda não se sabe se serão reais ou estimados. */
+function FavoriteWaitingTimes({ lineClass }: { lineClass: string }) {
+  return (
+    <span className="favorite-times favorite-times--waiting" aria-hidden="true">
+      <span className="favorite-times__label">&nbsp;</span>
+      <span className="favorite-times__values">
+        {/* O destino e o tempo têm alturas de linha diferentes: com os dois, a altura é a final em qualquer fonte. */}
+        <span className={`favorite-direction-time line-${lineClass}`}>
+          <span className="favorite-direction-time__destination">&nbsp;</span>
+          <strong>&nbsp;</strong>
+        </span>
+      </span>
+      <MiniWaitingTrack lineClass={lineClass} />
     </span>
   );
 }
