@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import { EMPTY_WAITING_RESPONSE } from "../fixtures/api-mocks";
+import { defaultFavoriteGroup, lisbonFavoriteGroups, seedLocalStorage } from "../fixtures/storage";
 import { expect, test } from "../fixtures/test";
 import { isRscRequestFor, menuLink } from "../helpers/navigation";
 
@@ -13,6 +14,7 @@ const BEFORE_LAST_TRAINS = new Date("2026-01-15T00:50:00Z");
 const AFTER_LAST_TRAINS = new Date("2026-01-15T02:30:00Z");
 const BEFORE_FIRST_TRAINS = new Date("2026-01-15T06:00:00Z");
 const PROVOKED_ERROR = "falha provocada pelo teste";
+const WAITING_REFRESH_MS = 10_000;
 const OFFLINE_HEADING = "Sem ligação à internet";
 const GENERIC_ERROR_HEADING = "Não foi possível abrir esta página";
 
@@ -27,6 +29,23 @@ async function mockNoLiveTrains(page: Page) {
 test.describe("fim do serviço", () => {
   test.beforeEach(async ({ page }) => {
     await mockNoLiveTrains(page);
+  });
+
+  test("uma atualização sem partidas não volta a mostrar a espera", async ({ page }) => {
+    await page.clock.install({ time: AFTER_LAST_TRAINS });
+    await page.goto(MARQUES_DE_POMBAL_PATH);
+    const noTimes = page.getByText(NO_TIMES_MESSAGE);
+    await expect(noTimes).toBeVisible();
+
+    // O pedido seguinte fica sem resposta, para a atualização continuar em curso.
+    await page.route("**/api/waiting/*", () => {});
+    const refreshRequest = page.waitForRequest("**/api/waiting/*");
+    await page.clock.runFor(WAITING_REFRESH_MS);
+    await refreshRequest;
+
+    await expect(page.getByRole("button", { name: "A atualizar" })).toBeVisible();
+    await expect(noTimes).toBeVisible();
+    await expect(page.locator(".departure-cards-skeleton")).toHaveCount(0);
   });
 
   for (const path of [MARQUES_DE_POMBAL_PATH, TRINDADE_PATH]) {
@@ -200,8 +219,20 @@ test.describe("página de erro", () => {
 
 test.describe("movimento reduzido", () => {
   const LOADING_PAGES = [
-    { path: MARQUES_DE_POMBAL_PATH, apiRoute: "**/api/waiting/*", loadingElement: ".skeleton-block" },
-    { path: "/lisboa/linhas", apiRoute: "**/api/status", loadingElement: ".status-card.loading" },
+    {
+      path: MARQUES_DE_POMBAL_PATH,
+      apiRoute: "**/api/waiting/*",
+      // O primeiro cartão cinzento está invisível, debaixo do comboio.
+      loadingElement: ".departure-cards-skeleton > article .skeleton-block",
+      animation: "waiting-pass-alternate",
+    },
+    {
+      path: "/lisboa/estacoes/oriente",
+      apiRoute: "**/api/waiting/*",
+      loadingElement: ".waiting-track svg",
+      animation: "waiting-pass",
+    },
+    { path: "/lisboa/linhas", apiRoute: "**/api/status", loadingElement: ".status-card.loading", animation: null },
   ];
 
   function endlessAnimationNames(page: Page) {
@@ -210,14 +241,16 @@ test.describe("movimento reduzido", () => {
       .map((animation) => (animation instanceof CSSAnimation ? animation.animationName : animation.id)));
   }
 
-  for (const { path, apiRoute, loadingElement } of LOADING_PAGES) {
+  for (const { path, apiRoute, loadingElement, animation } of LOADING_PAGES) {
     test(`o carregamento não fica a animar quando se pede menos movimento (${path})`, async ({ page }) => {
       // Sem resposta, a página fica no estado de carregamento.
       await page.route(apiRoute, () => {});
       await page.goto(path);
       await expect(page.locator(loadingElement).first()).toBeVisible();
       // Sem a preferência há animações; confirma que o teste as deteta.
-      expect(await endlessAnimationNames(page)).not.toEqual([]);
+      const animations = await endlessAnimationNames(page);
+      expect(animations).not.toEqual([]);
+      if (animation) expect(animations).toContain(animation);
 
       await page.emulateMedia({ reducedMotion: "reduce" });
 
@@ -239,4 +272,26 @@ test.describe("movimento reduzido", () => {
     expect(paddingBottom.before).not.toBe("200px");
     expect(paddingBottom.after).toBe("200px");
   });
+
+  for (const { name, path, track } of [
+    { name: "estação", path: MARQUES_DE_POMBAL_PATH, track: ".waiting-track" },
+    { name: "favoritos", path: "/lisboa", track: ".waiting-mini-track" },
+  ]) {
+    test(`o comboio da espera fica parado e centrado (${name})`, async ({ page }) => {
+      await seedLocalStorage(page, lisbonFavoriteGroups([defaultFavoriteGroup(["MP"])]));
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.route("**/api/waiting/*", () => {});
+      await page.goto(path);
+
+      // Aparece depois do atraso inicial, mesmo sem animações.
+      await expect(page.locator(track)).toHaveCSS("opacity", "1");
+      // Numa estação com duas linhas, a segunda não passa: só se vê um comboio.
+      await expect(page.locator(`${track} svg`).filter({ visible: true })).toHaveCount(1);
+      const trackBox = await page.locator(track).boundingBox();
+      const trainBox = await page.locator(`${track} svg`).first().boundingBox();
+      if (!trackBox || !trainBox) throw new Error("O carril e o comboio têm de estar visíveis.");
+      expect(Math.abs(trainBox.x + trainBox.width / 2 - (trackBox.x + trackBox.width / 2))).toBeLessThanOrEqual(1);
+      expect(await endlessAnimationNames(page)).toEqual([]);
+    });
+  }
 });
