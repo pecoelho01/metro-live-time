@@ -1,0 +1,95 @@
+name: Horário de Lisboa
+
+# Verifica todas as semanas se o Metro de Lisboa publicou um horário novo e, se a tabela da app mudar, abre um PR.
+# Precisa da opção do repositório "Allow GitHub Actions to create and approve pull requests"
+# (Settings > Actions > General).
+on:
+  schedule:
+    # Segundas-feiras, 06:17 UTC (06:17 ou 07:17 em Lisboa).
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: horario-lisboa
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  atualizar:
+    name: Atualizar o horário
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      TIMETABLE_FILE: apps/web/src/app/lib/metro/lisbon/timetable-data.ts
+      UPDATE_BRANCH: chore/horario-lisboa
+
+    steps:
+      - name: Obter o código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      # Cópia do GTFS oficial mantida pela Mobility Database; o site do Metro recusa descargas automáticas.
+      - name: Descarregar o GTFS
+        run: |
+          curl --fail --location --proto '=https' --max-time 120 --max-filesize 20000000 \
+            --output "$RUNNER_TEMP/gtfs.zip" https://files.mobilitydatabase.org/tld-716/latest.zip
+          unzip -q "$RUNNER_TEMP/gtfs.zip" '*.txt' -d "$RUNNER_TEMP/gtfs"
+
+      - name: Gerar a tabela
+        run: node scripts/generate-lisbon-timetable.mjs "$RUNNER_TEMP/gtfs"
+
+      - name: Abrir ou atualizar o PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash # Com pipefail, para o job parar se o ls-remote falhar.
+        run: |
+          if git diff --quiet -- "$TIMETABLE_FILE"; then
+            echo "O horário não mudou."
+            exit 0
+          fi
+
+          gh auth setup-git
+
+          # Uma falha de rede para o job; só uma resposta vazia significa que a branch não existe.
+          remote_sha=$(git ls-remote origin "refs/heads/$UPDATE_BRANCH" | cut -f1)
+          if [ -n "$remote_sha" ]; then
+            git fetch --depth=1 origin "$remote_sha"
+          fi
+
+          # Só faz push quando a branch ainda não tem esta tabela, para não reiniciar o PR nem apagar commits manuais.
+          if [ -z "$remote_sha" ] || ! git diff --quiet "$remote_sha" -- "$TIMETABLE_FILE"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch --create "$UPDATE_BRANCH"
+            git commit -m "chore(metro): atualizar o horário de Lisboa" -- "$TIMETABLE_FILE"
+            git push --force-with-lease="refs/heads/$UPDATE_BRANCH:$remote_sha" origin "HEAD:refs/heads/$UPDATE_BRANCH"
+          fi
+
+          open_pull_requests=$(gh pr list --head "$UPDATE_BRANCH" --base main --state open \
+            --json isCrossRepository --jq 'map(select(.isCrossRepository | not)) | length')
+          if [ "$open_pull_requests" = "0" ]; then
+            gh pr create --head "$UPDATE_BRANCH" --base main \
+              --title "chore(metro): atualizar o horário de Lisboa" \
+              --body "O GTFS do Metro de Lisboa mudou e a tabela de horários foi gerada de novo.
+
+          - Para o CI arrancar, fecha e volta a abrir este PR: os PRs criados com o GITHUB_TOKEN não o iniciam.
+          - O script confirmou todas as partidas da tabela com o GTFS.
+          - As capturas do mapa mostram a frequência e podem ter de ser geradas de novo.
+          - Este PR é regenerado pelo workflow: commits manuais na branch perdem-se se o horário voltar a mudar."
+          fi
+
+      # No fim, para o PR com o horário mais recente ser aberto mesmo quando está a expirar.
+      - name: Confirmar a validade do horário
+        run: node scripts/generate-lisbon-timetable.mjs --check-validity
